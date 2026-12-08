@@ -191,6 +191,17 @@ var S = {token:null, name:null, group:null, session:null, view:'login',
          admin:null, adminGroupId:null, chat:[], lastCode:null, loginRole:'student'};
 
 var OWNER_MAIL = (window.Cloud && Cloud.OWNER_EMAIL) || 'hany44hany4444@gmail.com';
+var AR2EN = {'ا':'a','أ':'a','إ':'e','آ':'a','ب':'b','ت':'t','ث':'th','ج':'j','ح':'h','خ':'kh','د':'d','ذ':'dh','ر':'r','ز':'z','س':'s','ش':'sh','ص':'s','ض':'d','ط':'t','ظ':'z','ع':'a','غ':'gh','ف':'f','ق':'q','ك':'k','ل':'l','م':'m','ن':'n','ه':'h','و':'w','ي':'y','ى':'a','ة':'h','ء':'','ؤ':'o','ئ':'e','ـ':''};
+function suggestUser(name){
+  var out='';
+  String(name||'').split('').forEach(function(ch){ out += (AR2EN[ch]!==undefined ? AR2EN[ch] : ch) });
+  return out.toLowerCase().replace(/[^a-z0-9_]/g,'').slice(0,20);
+}
+function sanitizeUser(v){
+  var s=String(v||'');
+  if (s.indexOf('@')>-1) s=s.split('@')[0];
+  return s.replace(/[^A-Za-z0-9_]/g,'').toLowerCase().slice(0,20);
+}
 function $(id){return document.getElementById(id)}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function toast(msg){var t=$('toast');t.textContent=msg;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(function(){t.classList.remove('show')},2600)}
@@ -637,14 +648,19 @@ function ownerSetupCard(){
   }
   return '<div class="card" style="margin-top:14px">'+
       '<h2 style="font-size:19px;color:var(--green)">أول مرة؟ اعمل حساب المالك</h2>'+
-      '<p class="lead">حساب واحد للمالك: اسم مستخدم وكلمة سر، ومربوط بجيميلك عشان الاسترجاع.</p>'+
-      '<div style="margin-top:10px"><input id="ownerName" type="text" placeholder="اسمك"></div>'+
-      '<div style="margin-top:8px"><input id="ownerUser" type="text" placeholder="اسم المستخدم (إنجليزي، ٣ حروف على الأقل)" autocapitalize="none" autocomplete="username"></div>'+
-      '<div style="margin-top:8px"><input id="ownerEmail" type="email" value="'+esc(OWNER_MAIL)+'" readonly style="background:#f1f4f2;color:#6b7b74"></div>'+
-      '<div style="margin-top:8px"><input id="ownerPass" type="password" placeholder="كلمة السر (٦ على الأقل)" autocomplete="new-password"></div>'+
+      '<p class="lead">حساب واحد للمالك: اسم مستخدم وكلمة سر.</p>'+
+      '<div style="margin-top:10px"><input id="ownerName" type="text" placeholder="اسمك (زي: هاني)"></div>'+
+      '<div style="margin-top:8px"><input id="ownerUser" type="text" placeholder="اسم المستخدم — زي: hany" autocapitalize="none" autocomplete="username" dir="ltr" style="text-align:left"></div>'+
+      '<div style="font-size:11.5px;color:#6b7b74;margin-top:4px;line-height:1.5">اسم المستخدم بحروف إنجليزي وأرقام و _ بس، من غير @ ولا مسافات. ولو كتبت جيميل بالغلط، هناخد اللي قبل @ تلقائي.</div>'+
+      '<div style="margin-top:10px;background:#f1f4f2;border-radius:12px;padding:10px 12px">'+
+        '<div style="font-size:11.5px;color:#6b7b74;font-weight:800">الجيميل المرتبط بحساب المالك</div>'+
+        '<div dir="ltr" style="text-align:left;font-size:14px;font-weight:800;color:#12261d">'+esc(OWNER_MAIL)+'</div>'+
+        '<div style="font-size:11px;color:#6b7b74;margin-top:2px">مش خانة كتابة — مربوط تلقائيًا، وعليه بيتبعت تأكيد الحساب واسترجاع كلمة السر.</div>'+
+      '</div>'+
+      '<div style="margin-top:10px"><input id="ownerPass" type="password" placeholder="كلمة السر (٦ على الأقل)" autocomplete="new-password"></div>'+
       '<div id="ownerMsg"></div>'+
       '<div style="margin-top:12px"><button class="btn" id="claimOwner">إنشاء حساب المالك</button></div>'+
-      '<p class="hint">الجيميل بيتأكد مرة واحدة، وبيبقى طريق استرجاع كلمة السر لو نسيتها.</p>'+
+      '<p class="hint">هيتبعت لينك تأكيد على الجيميل ده، لازم تضغطه مرة واحدة.</p>'+
     '</div>';
 }
 
@@ -985,6 +1001,22 @@ document.addEventListener('click', function(e){
   }
 });
 
+document.addEventListener('input', function(e){
+  var t=e.target; if (!t || !t.id) return;
+  if (t.id==='ownerUser'){
+    var v=sanitizeUser(t.value);
+    if (v!==t.value) t.value=v;
+    S.userTouched=true;
+    return;
+  }
+  if (t.id==='ownerName'){
+    if (S.userTouched) return;
+    var u=$('ownerUser'); if(!u) return;
+    var sug=suggestUser(t.value);
+    if (sug.length>=2) u.value=sug;
+  }
+});
+
 document.addEventListener('change', function(e){
   var t=e.target;
   if (t.getAttribute && t.getAttribute('data-assign')){ assignSupervisor(t.getAttribute('data-assign'), t.checked) }
@@ -1010,7 +1042,8 @@ document.addEventListener('keydown', function(e){
 function claimOwner(){
   var box=$('ownerMsg');
   var name = $('ownerName') ? ($('ownerName').value||'').trim() : '';
-  var user = $('ownerUser') ? ($('ownerUser').value||'').trim() : '';
+  var user = $('ownerUser') ? sanitizeUser($('ownerUser').value||'') : '';
+  if ($('ownerUser') && $('ownerUser').value !== user) $('ownerUser').value = user;
   var mail = $('ownerEmail') ? ($('ownerEmail').value||'').trim() : OWNER_MAIL;
   var pass = $('ownerPass') ? ($('ownerPass').value||'') : '';
   if (!S.pendingOwner){
