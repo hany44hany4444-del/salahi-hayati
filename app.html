@@ -636,11 +636,11 @@ function ownerSetupCard(){
   if (!S.noOwner && !S.pendingOwner) return '';
   if (S.pendingOwner){
     return '<div class="card" style="margin-top:14px">'+
-      '<h2 style="font-size:19px;color:var(--green)">آخر خطوة: فعّل حساب المالك</h2>'+
+      '<h2 style="font-size:19px;color:var(--green)">آخر خطوة: كمّل تسجيل المالك</h2>'+
       '<p class="lead">الحساب اتعمل على جيميل '+esc(S.pendingOwner)+'. لو ضغطت لينك التأكيد اللي وصلك، اضغط «تأكيد وتفعيل».</p>'+
       (S.ownerNote ? '<div class="ok">'+esc(S.ownerNote)+'</div>' : '')+
       '<div id="ownerMsg"></div>'+
-      '<div style="margin-top:12px"><button class="btn" id="claimOwner">تأكيد وتفعيل</button></div>'+
+      '<div style="margin-top:12px"><button class="btn" id="claimOwner">كمّل تسجيل المالك</button></div>'+
       '<div style="margin-top:8px"><button class="btn sm ghost" id="resendVerify">ابعت لينك التأكيد تاني</button></div>'+
       '<div style="margin-top:10px;display:flex;gap:16px;justify-content:center;flex-wrap:wrap">'+
         '<button class="link-btn" id="toOwnerLogin" type="button">عندك حساب؟ ادخل</button>'+
@@ -1100,7 +1100,16 @@ function doOwnerLogin(){
   if (!login || !pass){ box.innerHTML='<div class="err">اكتب اسم المستخدم وكلمة السر.</div>'; return }
   box.innerHTML='<div class="hint">لحظة...</div>';
   API.call('ownerSignIn',{login:login, password:pass}).then(function(r){
+    if (r && r.pendingVerify){
+      S.pendingOwner = r.email || OWNER_MAIL;
+      S.ownerNote = r.error;
+      S.noOwner = true;
+      S.view='login';
+      render();
+      return;
+    }
     if (!r || !r.ok){ box.innerHTML='<div class="err">'+esc((r&&r.error)||'مش قادر أدخل')+'</div>'; return }
+    S.noOwner=false; S.pendingOwner=null; S.ownerNote=null; S.ownerChecked=true;
     enterAdmin(r);
   }).catch(function(e){ box.innerHTML='<div class="err">'+esc(e.message)+'</div>' });
 }
