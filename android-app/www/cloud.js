@@ -856,6 +856,13 @@
             return {id:g.id, name:g.name, kids:kids[g.id]||0,
                     sups: staff.filter(function(s){ return (s.groupIds||[]).indexOf(g.id)>-1 }).length};
           });
+          // تصحيح ذاتي: نخزّن uid العضو على مستند الطاقم عشان أي شاشة تقدر تفتح محادثة
+          if (admin){
+            staff.concat(managers).forEach(function(x){
+              if (!x.uid) return;
+              try { db.collection('staff').doc(x.id).update({uid:x.uid}).catch(function(){}) } catch(e){}
+            });
+          }
           return {ok:true, role:m.role, name:m.name,
             groups: out,
             supervisors: admin ? staff.map(function(s){
@@ -887,7 +894,7 @@
         res[2].forEach(function(d){
           var s=d.data();
           if (s.role!=='supervisor') return;
-          if ((s.groupIds||[]).indexOf(gid)>-1) supervisors.push({id:d.id, name:s.name, used:!!s.used});
+          if ((s.groupIds||[]).indexOf(gid)>-1) supervisors.push({id:d.id, name:s.name, used:!!s.used, uid:s.uid||''});
         });
         if (sup && !supervisors.length) supervisors.push({id:'me', name:m.name, used:true});
         var moreKids = children.length===KIDS_PAGE;
