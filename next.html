@@ -624,6 +624,7 @@ function render(){
   else if (S.view==='group') app.innerHTML = viewGroup();
   else if (S.view==='child') app.innerHTML = viewChild();
   else if (S.view==='room')  app.innerHTML = viewRoom();
+  else if (S.view==='managers') app.innerHTML = viewManagers();
 }
 
 function brand(){
@@ -811,7 +812,7 @@ function viewAdminHome(){
       '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">'+(isManager?'المجموعات':'مجموعاتي')+'</h2>'+
         '<button class="link-btn" id="logout">خروج</button></div>'+
       '<div class="groups">'+
-        (isManager?'<button class="gtab" id="openTeam">الفريق</button>':'')+
+        (isManager?'<button class="gtab" id="openManagers">المديرين</button><button class="gtab" id="openTeam">الفريق</button>':'')+
         '<button class="gtab" id="openRoomStaff">الغرفة الإدارية</button>'+
       '</div>'+
       '<div class="glist">'+groups+'</div>'+
@@ -828,20 +829,8 @@ function viewTeam(){
       '<td style="font-size:12px">'+esc((s.groupNames||[]).join('\u060C ')||'\u2014')+'</td>'+
       '<td>'+(s.used?'<span class="chip ok">دخل</span>':'<span class="chip wait">لسه</span>')+'</td></tr>';
   }).join('') : '<tr><td colspan="4" class="empty">مفيش مشرفين بعد.</td></tr>';
-  var mgrBtn = (a.role==='owner') ? '<button class="btn sm ghost" id="toggleMgr">دعوة مدير</button>' : '';
+  var mgrBtn = '';
   var mgr = '';
-  if (a.role==='owner' && S.showMgr){
-    mgr = '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">مديرو المشرفين</h2>'+
-      '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>كود الدعوة</th><th>الحالة</th></tr></thead><tbody>'+
-        ((a.managers||[]).length ? a.managers.map(function(m){
-          return '<tr><td>'+esc(m.name)+'</td><td><span class="code">'+esc(m.code)+'</span></td>'+
-            '<td>'+(m.used?'<span class="chip ok">دخل</span>':'<span class="chip wait">لسه</span>')+'</td></tr>';
-        }).join('') : '<tr><td colspan="3" class="empty">مفيش نواب.</td></tr>')+
-      '</tbody></table></div>'+
-      '<div class="row" style="margin-top:10px"><input id="mgrName" type="text" placeholder="اسم مدير جديد"><button class="btn" id="addManager" style="flex:0 0 auto;width:auto">دعوة</button></div>'+
-      '<div id="mgrCodeBox">'+inviteBoxHtml('mgr')+'</div>'+
-    '</div>';
-  }
   return '<div class="wrap wide">'+brand()+
     '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">الفريق</h2>'+
       '<button class="link-btn" id="backBtn">رجوع</button></div>'+
@@ -851,6 +840,42 @@ function viewTeam(){
       '<p class="hint">أكواد المشرفين بتتولد من جوه المجموعة، من تاب «المشرفون».</p>'+
     '</div>'+
     mgr+
+  '</div>';
+}
+
+function openManagers(){ S.view='managers'; render(); chOpen('admin', null, S.adminToken, S.adminName); }
+
+function viewManagers(){
+  var a = S.home || {managers:[]};
+  var isOwner = (a.role==='owner');
+  var rows = (a.managers||[]).length ? a.managers.map(function(m){
+    return '<tr><td>'+esc(m.name)+'</td><td><span class="code">'+esc(m.code)+'</span></td>'+
+      '<td>'+(m.used?'<span class="chip ok">دخل</span>':'<span class="chip wait">لسه</span>')+'</td></tr>';
+  }).join('') : '<tr><td colspan="3" class="empty">مفيش مديرين لسه.</td></tr>';
+  var add = isOwner ? '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">مدير جديد</h2>'+
+      '<div class="row"><input id="mgrName" type="text" placeholder="اسم المدير"><button class="btn" id="addManager" style="flex:0 0 auto;width:auto">توليد كود</button></div>'+
+      '<div id="mgrCodeBox">'+inviteBoxHtml('mgr')+'</div>'+
+    '</div>' : '';
+  return '<div class="wrap wide">'+brand()+
+    '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">المديرين</h2>'+
+      '<button class="link-btn" id="backBtn">رجوع</button></div>'+
+    '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">المديرون</h2>'+
+      '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>كود الدعوة</th><th>الحالة</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+    '</div>'+
+    add+
+    '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">محادثة المديرين</h2>'+
+      '<div class="msgs" id="msgs"><div class="empty">بيتحمّل…</div></div>'+
+      '<div id="emojiPanel" class="emoji-panel" style="display:none"></div>'+
+      '<div class="composer">'+
+        '<button class="cbtn" id="emojiBtn" type="button">\u{1F60A}</button>'+
+        '<button class="cbtn" id="attachBtn" type="button">\u{1F4CE}</button>'+
+        '<input id="msgInput" type="text" placeholder="اكتب رسالتك" maxlength="300">'+
+        '<button class="cbtn" id="micChat" type="button">\u{1F3A4}</button>'+
+        '<button class="sendbtn" id="sendMsg" type="button">\u27A4</button>'+
+      '</div>'+
+      '<input type="file" id="imgFile" accept="image/*" style="display:none">'+
+      '<p class="hint">محادثة المديرين بس: المالك والمديرين. المشرفين والأطفال مش بيدخلوها.</p>'+
+    '</div>'+
   '</div>';
 }
 
@@ -1007,6 +1032,7 @@ function goBack(){
   else if (v==='child'){ S.view='group'; S.gtab='kids'; render() }
   else if (v==='group'){ S.view='adminHome'; render() }
   else if (v==='team'){ S.view='adminHome'; render() }
+  else if (v==='managers'){ S.view='adminHome'; render() }
   else { S.view='adminHome'; render() }
 }
 
@@ -1067,7 +1093,7 @@ document.addEventListener('click', function(e){
   if (t.id==='addChild'){ addChild(); return }
   if (t.id==='openChat'){ openChat(); return }
   if (t.id==='openTeam'){ S.view='team'; S.showMgr=false; render(); return }
-  if (t.id==='toggleMgr'){ S.showMgr=!S.showMgr; render(); return }
+  if (t.id==='openManagers'){ openManagers(); return }
   if (t.id==='openRoomStaff'){ openRoom('staff','adminHome'); return }
   if (t.id==='sendMsg'){ sendMsg(); return }
   if (t.id==='emojiBtn'){ toggleEmoji(); return }
@@ -1383,10 +1409,10 @@ function copyText(txt){
 /* ============ الغرفة (مكوّن واحد للتلات غرف) ============ */
 var CH = {kind:'kids', gid:null, token:null, me:'', canDel:false, timer:null, last:-1, msgs:[]};
 
-function chListName(){ return CH.kind==='sup' ? 'supChatList' : (CH.kind==='staff' ? 'staffList' : 'chatList'); }
-function chSendName(){ return CH.kind==='sup' ? 'supChatSend' : (CH.kind==='staff' ? 'staffSend' : 'chatSend'); }
-function chDelName(){ return CH.kind==='sup' ? 'supChatDelete' : (CH.kind==='staff' ? 'staffDelete' : 'chatDelete'); }
-function chSeenName(){ return CH.kind==='sup' ? 'supChatSeen' : (CH.kind==='staff' ? 'staffSeen' : 'chatSeen'); }
+function chListName(){ return CH.kind==='sup' ? 'supChatList' : (CH.kind==='staff' ? 'staffList' : (CH.kind==='admin' ? 'adminChatList' : 'chatList')); }
+function chSendName(){ return CH.kind==='sup' ? 'supChatSend' : (CH.kind==='staff' ? 'staffSend' : (CH.kind==='admin' ? 'adminChatSend' : 'chatSend')); }
+function chDelName(){ return CH.kind==='sup' ? 'supChatDelete' : (CH.kind==='staff' ? 'staffDelete' : (CH.kind==='admin' ? 'adminChatDelete' : 'chatDelete')); }
+function chSeenName(){ return CH.kind==='sup' ? 'supChatSeen' : (CH.kind==='staff' ? 'staffSeen' : (CH.kind==='admin' ? 'adminChatSeen' : 'chatSeen')); }
 
 function chCall(name, arg){
   arg = arg || {};
