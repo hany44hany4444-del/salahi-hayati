@@ -172,7 +172,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="cloud.js?v=20"></script>
+<script src="cloud.js?v=21"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -775,7 +775,7 @@ function msgHtml(m, me, delAttr){
   var bot = !!m.bot, kind = m.kind || 'text';
   var body;
   if (kind==='sticker') body = '<div class="stk">'+esc(m.text)+'</div>';
-  else if (kind==='image') body = '<img class="chatimg" src="'+esc(m.media||'')+'" alt="صورة">';
+  else if (kind==='image') body = '<img class="chatimg" loading="lazy" decoding="async" style="max-height:220px;max-width:220px;object-fit:cover;border-radius:10px" src="'+esc(m.media||'')+'" alt="صورة">';
   else if (kind==='file') body = '<a class="chatfile" href="'+esc(m.media||'')+'" download="'+esc(m.fname||'ملف')+'" style="display:inline-block;background:#fff;border:1px solid rgba(13,79,60,.18);border-radius:10px;padding:8px 10px;color:#0b6b4f;font-weight:800;text-decoration:none">\u{1F4CE} '+esc(m.fname||'ملف')+'</a>';
   else if (kind==='voice') body = '<div style="display:flex;align-items:center;gap:6px">🎤 <audio controls preload="none" src="'+esc(m.media||'')+'" style="height:34px;max-width:190px"></audio>'+(m.dur?'<span style="font-size:11px;color:#6b7a72">'+esc(m.dur)+'</span>':'')+'</div>';
   else body = '<div class="txt">'+esc(m.text)+'</div>';
@@ -1550,18 +1550,20 @@ function chOpen(kind, gid, token, me){
   CH.canDel = (kind!=='kids') || (CH.token===S.adminToken && !!S.adminToken);
   CH.last = -1; CH.msgs = [];
   chPull(true);
-  CH.timer = setInterval(function(){ chPull(false) }, 8000);
+  CH.timer = setInterval(function(){ chPull(false) }, 20000);
 }
 
 function chPull(first){
+  if (!first && document.hidden) return;
   chCall(chListName()).then(function(r){
     if (!r || !r.ok){
       if (first){ var b=$('msgs'); if (b) b.innerHTML='<div class="empty">'+esc((r&&r.error)||'مش مسموح')+'</div>' }
       return;
     }
     var list = r.messages || [];
-    if (list.length !== CH.last || first){
-      CH.last = list.length; CH.msgs = list;
+    var sig = list.length ? (list.length + ':' + list[list.length-1].id) : '0';
+    if (sig !== CH.last || first){
+      CH.last = sig; CH.msgs = list;
       paintMsgs(list);
     }
   }).catch(function(){});
@@ -1631,11 +1633,11 @@ function pickFile(){ var f=$('docFile'); if(f){ f.value=''; f.click() } }
 function onFilePicked(ev){
   var file = ev.target.files && ev.target.files[0];
   if (!file) return;
-  if (file.size > 700000){ toast('الملف كبير — خليه أقل من ٧٠٠ كيلو'); return }
+  if (file.size > 400000){ toast('الملف كبير — خليه أقل من ٤٠٠ كيلو'); return }
   var fr=new FileReader();
   fr.onload=function(){
     var data=String(fr.result);
-    if (data.length>800000){ toast('الملف كبير — جرّب ملف أصغر'); return }
+    if (data.length>450000){ toast('الملف كبير — جرّب ملف أصغر'); return }
     toast('بيبعت الملف...');
     chCall(chSendName(), {kind:'file', media:data, fname:(file.name||'ملف').slice(0,60)}).then(function(r){
       if(!r||!r.ok){ toast((r&&r.error)||'الملف مبعتش'); return } chPull(true);
@@ -1650,13 +1652,13 @@ function onImagePicked(ev){
   var img=new Image(), fr=new FileReader();
   fr.onload=function(){
     img.onload=function(){
-      var max=760, w=img.width, h=img.height;
+      var max=640, w=img.width, h=img.height;
       if (w>max || h>max){ var r=Math.min(max/w, max/h); w=Math.round(w*r); h=Math.round(h*r) }
       var c=document.createElement('canvas'); c.width=w; c.height=h;
       c.getContext('2d').drawImage(img,0,0,w,h);
-      var data=c.toDataURL('image/jpeg',0.6);
-      if (data.length>700000) data=c.toDataURL('image/jpeg',0.4);
-      if (data.length>800000){ toast('الصورة كبيرة \u2014 جرّب صورة تانية'); return }
+      var data=c.toDataURL('image/jpeg',0.5);
+      if (data.length>300000) data=c.toDataURL('image/jpeg',0.35);
+      if (data.length>320000){ toast('الصورة كبيرة \u2014 جرّب صورة تانية'); return }
       toast('بيبعت الصورة...');
       chCall(chSendName(), {kind:'image', media:data}).then(function(r){
         if(!r||!r.ok){ toast((r&&r.error)||'الصورة مبعتتش'); return } chPull(true);
@@ -1680,6 +1682,7 @@ function chatMic(){
     var rec=new MediaRecorder(stream);
     CREC.rec=rec; CREC.chunks=[]; CREC.t0=Date.now();
     rec.ondataavailable=function(e){ if (e.data && e.data.size) CREC.chunks.push(e.data) };
+    setTimeout(function(){ try{ if (rec.state==='recording') rec.stop() }catch(e){} }, 45000);
     rec.onstop=function(){
       stream.getTracks().forEach(function(t){ t.stop() });
       var sec=Math.max(1, Math.round((Date.now()-CREC.t0)/1000));
@@ -1687,7 +1690,7 @@ function chatMic(){
       var fr=new FileReader();
       fr.onload=function(){
         var data=String(fr.result);
-        if (data.length>750000){ toast('التسجيل طويل \u2014 خليه أقصر'); setMicUI(false); return }
+        if (data.length>320000){ toast('التسجيل طويل \u2014 خليه أقصر'); setMicUI(false); return }
         chCall(chSendName(), {kind:'voice', media:data, dur:sec+'ث'}).then(function(r){
           if(!r||!r.ok){ toast((r&&r.error)||'الصوت مبعتش'); return } chPull(true);
         }).catch(function(er){ toast(er.message) });
