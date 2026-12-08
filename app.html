@@ -134,6 +134,9 @@
   .emoji-panel{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;background:#fff;border-radius:12px;padding:8px;margin-top:8px;max-height:190px;overflow:auto}
   .emoji-panel span{font-size:22px;text-align:center;cursor:pointer;padding:2px;border-radius:8px}
   .emoji-panel span.stk{font-size:30px}
+  .pw{position:relative}
+  .pw input{padding-inline-end:44px}
+  .eye{position:absolute;inset-inline-end:6px;top:50%;transform:translateY(-50%);background:none;border:none;font-size:17px;cursor:pointer;opacity:.75;padding:6px;line-height:1}
   .msg .txt{font-size:15px;white-space:pre-wrap;word-break:break-word;color:#12261d}
   .msg .at{font-size:10.5px;color:#6b7a72;margin-top:4px;direction:ltr;text-align:left;display:flex;gap:8px;align-items:center}
   .delmsg{background:none;border:0;color:#c0392b;font-size:11px;font-weight:800;cursor:pointer;padding:0}
@@ -652,7 +655,7 @@ function ownerSetupCard(){
         '<div dir="ltr" style="text-align:left;font-size:14px;font-weight:800;color:#12261d">'+esc(OWNER_MAIL)+'</div>'+
         '<div style="font-size:11px;color:#6b7b74;margin-top:2px">مش خانة كتابة — مربوط تلقائيًا، وعليه بيتبعت تأكيد الحساب واسترجاع كلمة السر.</div>'+
       '</div>'+
-      '<div style="margin-top:10px"><input id="ownerPass" type="password" placeholder="كلمة السر (٦ على الأقل)" autocomplete="new-password"></div>'+
+      '<div class="pw" style="margin-top:10px"><input id="ownerPass" type="password" placeholder="كلمة السر (٦ على الأقل)" autocomplete="new-password"><button class="eye" type="button" data-eye="ownerPass">👁</button></div>'+
       '<div id="ownerMsg"></div>'+
       '<div style="margin-top:12px"><button class="btn" id="claimOwner">إنشاء حساب المالك</button></div>'+
       '<p class="hint">هيتبعت لينك تأكيد على الجيميل ده، لازم تضغطه مرة واحدة.</p>'+
@@ -668,7 +671,7 @@ function viewLogin(){
     body = '<h2 style="font-size:20px;color:var(--green)">دخول المالك</h2>'+
       '<p class="lead">اسم المستخدم وكلمة السر اللي عملتهم أول مرة.</p>'+
       '<div style="margin-top:14px"><input id="ownerLoginUser" type="text" placeholder="اسم المستخدم أو الجيميل" autocapitalize="none" autocomplete="username"></div>'+
-      '<div style="margin-top:8px"><input id="ownerLoginPass" type="password" placeholder="كلمة السر" autocomplete="current-password"></div>'+
+      '<div class="pw" style="margin-top:8px"><input id="ownerLoginPass" type="password" placeholder="كلمة السر" autocomplete="current-password"><button class="eye" type="button" data-eye="ownerLoginPass">👁</button></div>'+
       '<div id="loginMsg"></div>'+
       '<div style="margin-top:14px"><button class="btn" id="doOwnerLogin">دخول</button></div>'+
       '<div style="margin-top:10px;text-align:center"><button class="link-btn" id="forgotPass">نسيت كلمة السر؟</button></div>'+
@@ -993,6 +996,8 @@ document.addEventListener('click', function(e){
     var a7=t.getAttribute('data-delstaff'); if (a7){ delStaffMsg(a7); return }
     var a8=t.getAttribute('data-emo'); if (a8){ insertEmoji(a8); return }
     var a9=t.getAttribute('data-stk'); if (a9){ sendSticker(a9); return }
+    var ae=t.getAttribute('data-eye');
+    if (ae){ var inp=$(ae); if (inp){ var show=(inp.type==='password'); inp.type=show?'text':'password'; t.textContent=show?'🙈':'👁' } return }
   }
 });
 
