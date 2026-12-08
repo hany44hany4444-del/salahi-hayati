@@ -387,7 +387,17 @@
       return u.updateProfile({displayName:name}).catch(function(){})
         .then(function(){ return u.sendEmailVerification().catch(function(){}) })
         .then(function(){ return finishOwner(u, name, username, email, true) });
-    }).catch(function(e){ return {ok:false, error:authErrMsg(e)} });
+    }).catch(function(e){
+      if (e && e.code === 'auth/email-already-in-use'){
+        return auth.signInWithEmailAndPassword(email, password).then(function(cred){
+          pendSet({name:name, username:username, email:email});
+          return finishOwner(cred.user, name, username, email, false);
+        }).catch(function(){
+          return {ok:false, error:'الجيميل ده عليه حساب مالك بالفعل، بس كلمة السر مش مطابقة. اضغط «نسيت كلمة السر؟» وتسترجعها، وبعدها ادخل من «عندك حساب؟ ادخل».'};
+        });
+      }
+      return {ok:false, error:authErrMsg(e)};
+    });
   };
 
   Cloud.ownerResend = function(){
