@@ -25,7 +25,8 @@
   .wrap{max-width:520px;margin:0 auto;padding:18px 16px 40px}
   .wrap.wide{max-width:920px}
   h1,h2,h3{margin:0;font-weight:800;letter-spacing:0}
-  .topbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px}
+  .topbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px;flex-wrap:wrap}
+  .topbar .pbar{flex:1 1 100%;margin-top:8px}
   .brand{display:flex;align-items:center;gap:10px}
   .mark{width:38px;height:38px;flex:0 0 38px;border-radius:12px;background:var(--green);
         display:grid;place-items:center;box-shadow:0 4px 14px rgba(13,79,60,.25)}
@@ -191,6 +192,21 @@
   .msg .q .qn{display:block;font-size:12px;font-weight:800;color:#0b6b4f;margin-bottom:1px}
   .msg .q .qt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13px;color:#4a5a52;line-height:1.4;word-break:break-word}
   .msg.flash .bub{outline:2px solid #c79a24;outline-offset:2px;transition:outline .2s}
+  .brand b,.brand span{white-space:nowrap}
+  .bellbtn{position:relative;margin-inline-start:8px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);
+    color:#fbf7ec;width:34px;height:34px;border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center;flex:0 0 34px;padding:0}
+  .bellbtn .bic{font-size:15px;font-weight:800;line-height:1}
+  .bellbtn:active{background:rgba(255,255,255,.26)}
+  .bellbadge{position:absolute;top:-4px;inset-inline-end:-4px;min-width:18px;height:18px;border-radius:9px;background:#e8453c;color:#fff;
+    font-size:11px;font-weight:800;display:none;align-items:center;justify-content:center;padding:0 4px;border:2px solid #0b6b4f}
+  .inbox-item{display:flex;gap:10px;align-items:flex-start;background:#fff;border:1px solid #e8e2cf;border-radius:14px;padding:11px 12px;margin-bottom:9px;cursor:pointer;text-align:start;width:100%}
+  .inbox-item.unread{border-color:#bcd9c9;box-shadow:0 3px 10px rgba(13,79,60,.08)}
+  .inbox-item .ii{width:36px;height:36px;flex:0 0 36px;border-radius:11px;display:flex;align-items:center;justify-content:center;background:var(--cream);font-size:17px}
+  .inbox-item .ib{flex:1;min-width:0}
+  .inbox-item .it{display:block;font-size:14.5px;font-weight:800;color:var(--green)}
+  .inbox-item .is{display:block;font-size:12.5px;color:var(--muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .inbox-item .ib{display:block}
+  .inbox-item .ih{font-size:11px;color:#9aa5a1;flex:0 0 auto}
   .replystrip{display:none;align-items:center;gap:8px;background:#fff;border:1px solid #dbe7e0;border-inline-start:4px solid #0b6b4f;
     border-radius:12px;padding:7px 10px;margin-bottom:6px;box-shadow:0 2px 6px rgba(13,79,60,.07)}
   .replystrip.on{display:flex}
@@ -786,11 +802,13 @@ function render(){
   else if (S.view==='team')  app.innerHTML = viewTeam();
   else if (S.view==='group') app.innerHTML = viewGroup();
   else if (S.view==='child') app.innerHTML = viewChild();
+  else if (S.view==='inbox') app.innerHTML = viewInbox();
   else if (S.view==='room')  app.innerHTML = viewRoom();
   else if (S.view==='managers') app.innerHTML = viewManagers();
   document.body.classList.toggle('chatmode', S.view==='room'||S.view==='chat'||S.view==='proom');
   if (S.view==='proom') paintMsgs(CH.msgs);
   var vl = document.getElementById('verLbl'); if (vl) vl.textContent = window.APP_VERSION || '';
+  try{ inboxBadge() }catch(e){}
   pbarLoad();
 }
 
@@ -832,7 +850,9 @@ function brand(){
   return '<div class="topbar"><div class="brand">'+
     '<div class="mark"><svg viewBox="0 0 24 24" fill="none"><path d="M16.5 3.5a8.5 8.5 0 1 0 0 17 9.5 9.5 0 0 1 0-17z" fill="#e8c766"/>'+
     '<path d="M19.5 8.5l.7 1.6 1.6.7-1.6.7-.7 1.6-.7-1.6-1.6-.7 1.6-.7z" fill="#e8c766"/></svg></div>'+
-    '<div><b>صلاتي حياتي</b><span>سجل صلوات الأطفال</span></div></div>'+pbarNow()+'</div>';
+    '<div><b>صلاتي حياتي</b><span>سجل صلوات الأطفال</span></div>'+
+    '<button class="bellbtn" id="bellBtn" type="button" title="الوارد" aria-label="الوارد"><span class="bic">\u0663</span><span class="bellbadge" id="bellBadge">0</span></button></div>'+
+    pbarNow()+'</div>';
 }
 
 function roleBtn(k,label){
@@ -1337,6 +1357,7 @@ function groupKidsTab(g){
       '<td><span class="code">'+esc(c.code)+'</span></td>'+
       '<td>'+(c.used?'<span class="chip ok">مستخدم</span>':'<span class="chip wait">لسه</span>')+'</td>'+
       '<td style="font-size:12px;color:#6b7b74">'+esc(c.last||'\u2014')+'</td>'+
+      '<td style="text-align:left"><button class="link-btn" data-msgchild="'+esc(c.uid||'')+'" data-name="'+esc(c.name)+'" type="button" style="font-size:12px">رسالة</button></td>'+
       '<td style="text-align:left;color:#9aa5a1">\u203A</td></tr>';
   }).join('') : '<tr><td colspan="5" class="empty">مفيش أطفال في المجموعة دي.</td></tr>';
   return '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">إضافة طفل</h2>'+
@@ -1661,6 +1682,9 @@ document.addEventListener('click', function(e){
     var el2=near('[data-rankrange]'); if (el2){ openRank(el2.getAttribute('data-rankrange')); return }
     var el3=near('[data-playlog]'); if (el3){ playLog(el3.getAttribute('data-playlog')); return }
     var e2=near('[data-open-group]'); if (e2){ openGroup(e2.getAttribute('data-open-group')); return }
+    if (t.id==='bellBtn'){ openInbox(); return }
+    var eib=near('[data-inbox]'); if (eib){ inboxTap(eib.getAttribute('data-inbox')); return }
+    var emc=near('[data-msgchild]'); if (emc){ msgChild(emc.getAttribute('data-msgchild'), emc.getAttribute('data-name')); return }
     var e3=near('[data-child]'); if (e3){ openChild(e3.getAttribute('data-child')); return }
     var e4=near('[data-room]'); if (e4){ openRoom(e4.getAttribute('data-room'), (S.view==='group'?'group':(S.view==='team'?'team':(S.view==='managers'?'managers':'adminHome')))); return }
     var e5=near('[data-delchild]'); if (e5){ delChild(e5.getAttribute('data-delchild'), e5.getAttribute('data-name')); return }
@@ -1882,6 +1906,7 @@ function loadHome(){
     S.name=r.name; S.group=r.group; S.session=r;
     S.view='home'; render();
     try{ if (window.NOTIF) NOTIF.schedulePrayers(10) }catch(e){}
+    try{ inboxSyncAll() }catch(e){}
     try{
       var pend = localStorage.getItem('salah_open_prayer');
       if (pend){ localStorage.removeItem('salah_open_prayer'); setTimeout(function(){ flashPrayer(pend) }, 600) }
@@ -1936,6 +1961,7 @@ function loadAdminHome(){ /* menu */
     S.homeStale = false; S.homeLoading = false; S.homeErr = null;
     S.home=r; writeHomeCache(r);
     try{ if (window.NOTIF){ NOTIF.scheduleWeekly(); refreshSupervisorReminder(); } }catch(e){}
+    try{ inboxSyncAll() }catch(e){}
     if (S.view!=='groups') S.view='adminHome';
     render();
     perfMark('home:paint(server)');
@@ -2765,6 +2791,100 @@ function exportPdf(){
   }).catch(function(){ toast('مش قادر أطلع PDF هنا') });
 }
 
+/* ===== الوارد (لكل واحد صندوقه) ===== */
+function inboxKey(){ return 'salah_inbox_' + String(S.adminToken||S.token||'anon').slice(0,12) }
+function inboxAll(){ try{ return JSON.parse(localStorage.getItem(inboxKey())||'[]') }catch(e){ return [] } }
+function inboxSave(a){ try{ localStorage.setItem(inboxKey(), JSON.stringify(a.slice(0,120))) }catch(e){} }
+function inboxAdd(it){
+  if (!it || !it.id) return;
+  var a = inboxAll();
+  for (var i=0;i<a.length;i++) if (a[i].id===it.id) return;
+  a.unshift(it); inboxSave(a); inboxBadge();
+}
+function inboxUnread(){ var n=0; inboxAll().forEach(function(x){ if(!x.read) n++ }); return n }
+function inboxBadge(){
+  var b = document.getElementById('bellBadge'); if (!b) return;
+  var n = inboxUnread();
+  b.textContent = n > 9 ? '9+' : String(n);
+  b.style.display = n ? 'flex' : 'none';
+}
+function inboxMarkAll(){ var a=inboxAll(); a.forEach(function(x){ x.read=true }); inboxSave(a); inboxBadge() }
+function inboxTime(ts){
+  try{ var d=new Date(ts); return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2) }catch(e){ return '' }
+}
+function viewInbox(){
+  var a = inboxAll();
+  var rows = a.length ? a.map(function(x){
+    var ic = x.kind==='prayer' ? '\u0635' : (x.kind==='msg' ? '\u0631' : (x.kind==='weekly' ? '\u0645' : '\u0663'));
+    return '<button class="inbox-item'+(x.read?'':' unread')+'" data-inbox="'+esc(x.id)+'">'+
+      '<span class="ii">'+ic+'</span>'+
+      '<span class="ib"><span class="it">'+esc(x.title||'')+'</span><span class="is">'+esc(x.body||'')+'</span></span>'+
+      '<span class="ih">'+esc(inboxTime(x.ts))+'</span></button>';
+  }).join('') : '<div class="empty" style="padding:26px 10px;text-align:center">الوارد فاضي.</div>';
+  return '<div class="wrap"><div class="topbar"><button class="cback" id="backBtn" type="button" style="color:#fff;background:transparent;border:none;font-size:26px;line-height:1;cursor:pointer">\u2039</button>'+
+    '<div class="brand"><div><b>الوارد</b><span>إشعاراتك ورسايل المشرف</span></div></div></div>'+
+    '<div style="margin-top:12px">'+rows+'</div></div>';
+}
+function openInbox(){ S.view='inbox'; render(); setTimeout(inboxMarkAll, 900); }
+function inboxTap(id){
+  var a = inboxAll(), it = null;
+  a.forEach(function(x){ if (x.id===id) it=x });
+  if (!it) return;
+  a.forEach(function(x){ if (x.id===id) x.read=true }); inboxSave(a); inboxBadge();
+  if (it.kind==='prayer'){
+    if (S.token){ S.view='home'; render(); loadHome(); setTimeout(function(){ flashPrayer(it.ref&&it.ref.prayer) }, 600) }
+    return;
+  }
+  if (it.kind==='msg'){ try{ openChat() }catch(e){} return }
+  if (it.kind==='weekly'){
+    try{ S.view='adminHome'; render(); var g=(S.home&&S.home.groups&&S.home.groups[0])?S.home.groups[0].id:null;
+      if (g){ openLogTab('week'); setTimeout(function(){ try{ exportPdf() }catch(e){} }, 1800) } }catch(e){}
+    return;
+  }
+}
+function inboxSyncPrayers(){
+  try{
+    var raw = S.session && S.session.today;
+    var list = Array.isArray(raw) ? raw : ((raw && raw.prayers) || []);
+    var now = new Date(), hm = ('0'+now.getHours()).slice(-2)+':'+('0'+now.getMinutes()).slice(-2);
+    var day = (window.NOTIF && NOTIF.iso) ? NOTIF.iso(now) : '';
+    list.forEach(function(p){
+      if (!p || p.recordedAt) return;
+      if (!p.adhan || p.adhan > hm) return;
+      inboxAdd({id:'pr-'+day+'-'+p.key, ts:Date.now(), kind:'prayer', read:false,
+        title:'فاتك تسجل صلاة '+p.label, body:'الأذان كان '+p.adhan+' — اضغط تسجلها', ref:{prayer:p.key}});
+    });
+  }catch(e){}
+}
+function inboxSyncMessages(){
+  if (!S.token) return;
+  API.call('chatList', {token: S.token}).then(function(r){
+    if (!r || !r.ok) return;
+    (r.messages||[]).forEach(function(m){
+      var to = m.to || '';
+      if (!to) return;
+      if (to !== 'all' && to !== S.token) return;
+      if (m.uid === S.token) return;
+      inboxAdd({id:'msg-'+m.id, ts: m.ts || Date.now(), kind:'msg', read:false,
+        title: (m.name||'المشرف'), body: m.text || ''});
+    });
+  }).catch(function(){});
+}
+function inboxSyncWeekly(){
+  if (!S.adminToken) return;
+  var d = new Date();
+  if (d.getDay() !== 5 || d.getHours() < 19) return;
+  var wk = (window.NOTIF && NOTIF.iso) ? NOTIF.iso(d) : '';
+  inboxAdd({id:'wk-'+wk, ts:Date.now(), kind:'weekly', read:false,
+    title:'ملخص الأسبوع جاهز', body:'اضغط يفتح السجلات ويطلعلك PDF', ref:{}});
+}
+function inboxSyncAll(){
+  try{ inboxSyncPrayers() }catch(e){}
+  try{ inboxSyncMessages() }catch(e){}
+  try{ inboxSyncWeekly() }catch(e){}
+  inboxBadge();
+}
+
 /* ===== الإشعارات المحلية ===== */
 function flashPrayer(p){
   if (!p) return;
@@ -2798,6 +2918,17 @@ function handleNotifTap(ex){
     }catch(e){}
   }
 }
+function msgChild(uid, name){
+  if (!uid){ toast('الطفل ده لسه ما فتحش التطبيق — مش عارفين حسابه'); return }
+  var txt = prompt('رسالة لـ' + (name||'الطفل') + ':');
+  if (!txt || !String(txt).trim()) return;
+  var gid = S.groupId || (S.group && S.group.id) || null;
+  API.call('chatSend', {token: S.adminToken, groupId: gid, text: String(txt).trim().slice(0,300), to: uid}).then(function(r){
+    if (!r || !r.ok){ toast((r && r.error) || 'الرسالة مبعتتش'); return }
+    toast('اتبعتت لـ' + (name||'الطفل'));
+  }).catch(function(e){ toast(e.message) });
+}
+
 function computeMissing(){
   if (!S.adminToken || !S.home || !S.home.groups) return Promise.resolve(null);
   var gs = (S.home.groups || []).slice(0, 3);

@@ -237,7 +237,7 @@
         .then(function(snap){
           var list=[];
           snap.forEach(function(d){ var r=d.data();
-            list.push({id:d.id, name:r.name, text:r.text, time:r.time, ts:r.ts||0, bot:!!r.bot, kind:r.kind||'text', media:r.media||'', dur:r.dur||'', fname:r.fname||'', uid:r.uid||'', seen:r.seen||[], reply:r.reply||null}) });
+            list.push({id:d.id, name:r.name, text:r.text, time:r.time, ts:r.ts||0, bot:!!r.bot, kind:r.kind||'text', media:r.media||'', dur:r.dur||'', fname:r.fname||'', uid:r.uid||'', seen:r.seen||[], reply:r.reply||null, to:r.to||''}) });
           return {ok:true, messages:list, more:list.length===CHAT_PAGE};
         });
     });
@@ -254,6 +254,7 @@
     return requireMember(uid).then(function(m){
       var d = {name:m.name, text:txt, time:nowHM(), ts:Date.now(), uid:uid, role:m.role, kind:kind, seen:[]};
       var rp = cleanReply(arg && arg.reply); if (rp) d.reply = rp;
+      if (arg && arg.to) d.to = String(arg.to).slice(0,80);
       if (arg && arg.prayer && ['fajr','dhuhr','asr','maghrib','isha'].indexOf(String(arg.prayer))>=0) d.prayer = String(arg.prayer);
       if (media) d.media = media;
       if (arg && arg.dur) d.dur = String(arg.dur).slice(0,6);
@@ -291,7 +292,7 @@
       return db.collection('groups').doc(gid).collection('supchat').orderBy('ts').limitToLast(30).get()
         .then(function(q){
           var list=[];
-          q.forEach(function(d){ var r=d.data(); list.push({id:d.id, name:r.name, text:r.text, time:r.time, bot:!!r.bot, kind:r.kind||'text', media:r.media||'', dur:r.dur||'', uid:r.uid||'', seen:r.seen||[], reply:r.reply||null}) });
+          q.forEach(function(d){ var r=d.data(); list.push({id:d.id, name:r.name, text:r.text, time:r.time, bot:!!r.bot, kind:r.kind||'text', media:r.media||'', dur:r.dur||'', uid:r.uid||'', seen:r.seen||[], reply:r.reply||null, to:r.to||''}) });
           return {ok:true, messages:list};
         });
     });
@@ -310,6 +311,7 @@
         throw new Error('المجموعة دي مش تحت إشرافك');
       var d = {name:m.name, text:txt, time:nowHM(), ts:Date.now(), uid:uid, role:m.role, kind:kind, seen:[]};
       var rp = cleanReply(arg && arg.reply); if (rp) d.reply = rp;
+      if (arg && arg.to) d.to = String(arg.to).slice(0,80);
       if (media) d.media = media;
       if (arg && arg.dur) d.dur = String(arg.dur).slice(0,6);
       if (arg && arg.fname) d.fname = String(arg.fname).slice(0,60);
@@ -343,7 +345,7 @@
       if (m.role==='child') throw new Error('مش مسموح');
       return db.collection('staffchat').orderBy('ts').limitToLast(40).get().then(function(q){
         var list=[];
-          q.forEach(function(d){ var r=d.data(); list.push({id:d.id, name:r.name, role:r.role, text:r.text, time:r.time, kind:r.kind||'text', media:r.media||'', dur:r.dur||'', uid:r.uid||'', seen:r.seen||[], reply:r.reply||null}) });
+          q.forEach(function(d){ var r=d.data(); list.push({id:d.id, name:r.name, role:r.role, text:r.text, time:r.time, kind:r.kind||'text', media:r.media||'', dur:r.dur||'', uid:r.uid||'', seen:r.seen||[], reply:r.reply||null, to:r.to||''}) });
         return {ok:true, messages:list, me:m.name, role:m.role};
       });
     });
@@ -361,6 +363,7 @@
       if (m.role==='child') throw new Error('مش مسموح');
       var d = {name:m.name, role:m.role, text:txt, time:nowHM(), ts:Date.now(), uid:uid, kind:kind, seen:[]};
       var rp = cleanReply(arg && arg.reply); if (rp) d.reply = rp;
+      if (arg && arg.to) d.to = String(arg.to).slice(0,80);
       if (media) d.media = media;
       if (arg && arg.dur) d.dur = String(arg.dur).slice(0,6);
       if (arg && arg.fname) d.fname = String(arg.fname).slice(0,60);
@@ -397,7 +400,7 @@
     return requireManagerRole(uid).then(function(){
       return db.collection('adminchat').orderBy('ts').limitToLast(30).get().then(function(q){
         var list=[];
-        q.forEach(function(d){ var r=d.data(); list.push({id:d.id, name:r.name, role:r.role, text:r.text, time:r.time, kind:r.kind||'text', media:r.media||'', dur:r.dur||'', uid:r.uid||'', seen:r.seen||[], reply:r.reply||null}) });
+        q.forEach(function(d){ var r=d.data(); list.push({id:d.id, name:r.name, role:r.role, text:r.text, time:r.time, kind:r.kind||'text', media:r.media||'', dur:r.dur||'', uid:r.uid||'', seen:r.seen||[], reply:r.reply||null, to:r.to||''}) });
         return {ok:true, messages:list};
       });
     });
@@ -414,6 +417,7 @@
     return requireManagerRole(uid).then(function(m){
       var d = {name:m.name, role:m.role, text:txt, time:nowHM(), ts:Date.now(), uid:uid, kind:kind, seen:[]};
       var rp = cleanReply(arg && arg.reply); if (rp) d.reply = rp;
+      if (arg && arg.to) d.to = String(arg.to).slice(0,80);
       if (media) d.media = media;
       if (arg && arg.dur) d.dur = String(arg.dur).slice(0,6);
       if (arg && arg.fname) d.fname = String(arg.fname).slice(0,60);
