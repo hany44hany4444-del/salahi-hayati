@@ -25,6 +25,9 @@ jobs:
       - name: add android platform
         working-directory: android-app
         run: npx cap add android
+      - name: patch icons
+        working-directory: android-app
+        run: python3 patch_icons.py
       - name: sync plugins
         working-directory: android-app
         run: npx cap sync android
