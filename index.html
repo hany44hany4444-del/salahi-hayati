@@ -308,12 +308,12 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="72">
-<script>window.APP_VERSION="72";</script>
-<script src="fb-sdk-10.12.2.min.js?v=72"></script>
+<meta name="app-version" content="73">
+<script>window.APP_VERSION="73";</script>
+<script src="fb-sdk-10.12.2.min.js?v=73"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=72"></script>
-<script src="cloud.js?v=72"></script>
+<script src="localdb.js?v=73"></script>
+<script src="cloud.js?v=73"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -1645,6 +1645,7 @@ document.addEventListener('click', function(e){
   if (t.id==='openPMsgs'){ openPrayerMsgs(); return }
   if (t.getAttribute && t.getAttribute('data-prayer-msgs')){ openPrayerRoom(t.getAttribute('data-prayer-msgs')); return }
   if (t.id==='chatRetry'){ var cb=$('msgs'); if (cb) cb.innerHTML=loadingHtml('بيجيب الرسايل\u2026'); chPull(true); return }
+  if (t.id==='chatRelogin'){ doLogout(); return }
   if (t.id==='retryHome'){ S.homeErr=null; S.homeLoading=true; render(); loadAdminHome(); return }
   if (t.id==='openGroups'){ S.view='groups'; render(); return }
   if (t.id==='openTeam'){ S.view='team'; render(); return }
@@ -2169,7 +2170,10 @@ function chPull(first){
       if (b0){
         var msg = String((r&&r.error)||'مش مسموح');
         if (msg.indexOf('permission') > -1 || msg.indexOf('insufficient') > -1){
-          msg = 'مش مسموح تقرا رسايل الجروب ده بحسابك الحالي. اتأكد إن حسابك لسه عضو في الجروب، أو جرّب تدخل تاني.';
+          b0.innerHTML = loadingHtml('بنتأكد من صلاحية حسابك\u2026');
+          API.call('whoAmI', {token: CH.token}).then(function(w){ chatDenied(b0, w, CH.gid) })
+            .catch(function(){ chatDenied(b0, null, CH.gid) });
+          return;
         }
         b0.innerHTML = '<div class="empty" style="padding:22px 12px;text-align:center">'+
           '<div style="color:var(--miss);font-weight:800;margin-bottom:12px">'+esc(msg)+'</div>'+
@@ -2186,6 +2190,35 @@ function chPull(first){
       if (S.view==='proom') updatePRoomTitle();
     }
   }).catch(function(){});
+}
+
+function chatDenied(box, w, gid){
+  if (!box) return;
+  var t='', hint='', relogin=false;
+  if (!w || w.ok === false){
+    t='مش قادرين نتأكد من حسابك على السيرفر.';
+    hint='غالبًا النت واقف شوية — جرّب تاني بعد لحظات.';
+  } else if (!w.exists){
+    t='حسابك على الجهاز مش متسجل في قاعدة البيانات.';
+    hint='يعني الجلسة بقت قديمة. سجّل خروج وادخل تاني بنفس الكود.';
+    relogin=true;
+  } else if (w.role==='child' && String(w.groupId||'')!==String(gid||'')){
+    t='حسابك مسجل في مجموعة تانية.';
+    hint='الجروب ده مش جروبك. اطلب من المشرف كود جديد للجروب الصح.';
+  } else if (w.role==='supervisor' && (w.groupIds||[]).indexOf(gid)<0){
+    t='الجروب ده مش تحت إشرافك.';
+    hint='اطلب من المالك يضيف الجروب ده لإشرافك.';
+  } else {
+    t='مش مسموح تقرا رسايل الجروب ده بحسابك الحالي.';
+    hint='اتأكد إن حسابك لسه عضو في الجروب، أو جرّب تدخل تاني.';
+    relogin=true;
+  }
+  box.innerHTML = '<div class="empty" style="padding:22px 12px;text-align:center">'+
+    '<div style="color:var(--miss);font-weight:800;margin-bottom:8px">'+esc(t)+'</div>'+
+    '<div style="color:var(--muted);font-size:13px;margin-bottom:14px;line-height:1.6">'+esc(hint)+'</div>'+
+    '<button class="btn" id="chatRetry" style="width:auto;padding:10px 22px">حاول تاني</button>'+
+    (relogin ? '<div><button class="btn" id="chatRelogin" style="width:auto;padding:10px 22px;margin-top:8px;background:#8a6a12">خروج ودخول تاني</button></div>' : '')+
+    '</div>';
 }
 
 function paintMsgs(list){

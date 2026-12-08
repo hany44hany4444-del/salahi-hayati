@@ -142,6 +142,15 @@
     });
   };
 
+  // تشخيص: بيرجّع سجل العضو بتاع الجلسة الحالية عشان نعرف سبب رفض الصلاحية
+  Cloud.whoAmI = function(arg){
+    var uid = arg && arg.token;
+    if (!uid) return Promise.resolve({ok:false, error:'no-token'});
+    return memberOf(uid).then(function(m){
+      return {ok:true, exists:!!m, role:(m&&m.role)||'', groupId:(m&&m.groupId)||'', groupIds:(m&&m.groupIds)||[]};
+    }).catch(function(e){ return {ok:false, error:String((e&&e.message)||e)} });
+  };
+
   Cloud.submitPrayer = function(arg){
     var uid = arg && arg.token, prayer = arg && arg.prayer;
     return requireMember(uid).then(function(m){
