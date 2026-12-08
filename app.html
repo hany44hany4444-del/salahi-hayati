@@ -1868,11 +1868,33 @@ function saveTemplates(){
 
 /* ============ تسجيل الصوت ============ */
 var REC = {prayer:null, recorder:null, chunks:[], blob:null, timer:null, sec:0, stream:null};
-var SPEECH = {rec:null, text:'', supported:false, lang:'ar-EG'};
+var SPEECH = {rec:null, text:'', supported:false, lang:'ar-EG', native:null};
+
+/* محرك الكلام: جوه التطبيق (أندرويد) بنستخدم محرك الجهاز، وفي المتصفح بنستخدم محرك المتصفح */
+function nativeSpeechPlugin(){
+  try { return (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SpeechRecognition) || null } catch(e){ return null }
+}
+function speechSupported(){ return !!(nativeSpeechPlugin() || window.SpeechRecognition || window.webkitSpeechRecognition) }
 
 function startSpeech(){
-  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   SPEECH.text=''; SPEECH.supported=false;
+  var NP = nativeSpeechPlugin();
+  if (NP){
+    SPEECH.native = NP; SPEECH.supported = true;
+    try {
+      NP.requestPermissions().then(function(pr){
+        var ok = !!(pr && (pr.speechRecognition==='granted' || pr.speechRecognition===true));
+        if (!ok) return;
+        NP.addListener('partialResults', function(d){
+          var t = (d && d.matches && d.matches.length) ? d.matches[0] : '';
+          if (t){ SPEECH.text = t; var el=$('recText'); if (el) el.textContent = 'اتفرّغ: '+t }
+        });
+        return NP.start({ language:'ar-EG', maxResults:1, partialResults:true, popup:false, prompt:'' });
+      }).catch(function(){});
+    } catch(e){}
+    return;
+  }
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) return;
   try {
     var r = new SR();
@@ -1889,7 +1911,50 @@ function startSpeech(){
   } catch(e){ SPEECH.supported = false }
 }
 function stopSpeech(){
+  if (SPEECH.native){
+    try { if (SPEECH.native.removeAllListeners) SPEECH.native.removeAllListeners() } catch(e){}
+    try { SPEECH.native.stop() } catch(e){}
+    SPEECH.native = null;
+  }
   if (SPEECH.rec){ try{ SPEECH.rec.stop() }catch(e){} SPEECH.rec=null }
+}
+
+/* نفهم الكلام: نطلّع منه اسم الصلاة والملاحظة */
+function normAr(v){
+  return String(v||'')
+    .replace(/[\u064B-\u0652\u0670\u0640]/g,'')
+    .replace(/[\u0623\u0625\u0622\u0671]/g,'\u0627')
+    .replace(/\u0649/g,'\u064A')
+    .replace(/\u0629/g,'\u0647')
+    .replace(/[^\u0600-\u06FF0-9 ]/g,' ')
+    .replace(/\s+/g,' ')
+    .trim();
+}
+var PRAYER_WORDS = {
+  fajr: ['الفجر','فجر','الصبح','صلاة الصبح'],
+  dhuhr: ['الظهر','ظهر'],
+  asr: ['العصر','عصر'],
+  maghrib: ['المغرب','مغرب'],
+  isha: ['العشاء','عشاء']
+};
+function parseReport(text){
+  var n = normAr(text), found = null;
+  ['fajr','dhuhr','asr','maghrib','isha'].forEach(function(k){
+    if (found) return;
+    (PRAYER_WORDS[k]||[]).forEach(function(w){ if (!found && n.indexOf(normAr(w))>-1) found = k });
+  });
+  return {prayer: found, text: String(text||'').trim()};
+}
+function showParsed(){
+  var box = $('recParsed'); if (!box) return;
+  var p = parseReport(SPEECH.text);
+  var chosen = p.prayer || REC.prayer;
+  var opts = ['fajr','dhuhr','asr','maghrib','isha'].map(function(k){
+    return '<option value="'+k+'"'+(k===chosen?' selected':'')+'>'+prayerLabel(k)+'</option>';
+  }).join('');
+  var line = p.prayer ? ('فهمنا إنك صليت <b>'+prayerLabel(p.prayer)+'</b>') : 'مسمعناش اسم الصلاة — اختارها إنت:';
+  box.innerHTML = '<div class="rec-note" style="margin-top:10px">'+line+'</div>'+
+    '<div class="row" style="margin-top:6px"><select id="recPrayerSel" style="flex:1;padding:10px;border-radius:12px;border:1px solid #cfd8d3;font:inherit;background:#fff">'+opts+'</select></div>';
 }
 
 function markPrayer(prayer){
@@ -1901,17 +1966,18 @@ function markPrayer(prayer){
 }
 
 function openRecord(prayer){
-  REC.prayer = prayer; REC.blob=null;
+  REC.prayer = prayer; REC.blob=null; SPEECH.text='';
   $('sheetIn').innerHTML =
     '<h3>'+esc(prayerLabel(prayer))+' — اتسجلت ✓</h3>'+
-    '<p class="rec-note" style="margin-top:6px">تحب تبعت تسجيل صوتك؟ (اختياري)</p>'+
+    '<p class="rec-note" style="margin-top:6px">اتكلم وقول صليت إيه — إحنا نفهم ونكتبها في السجل (اختياري)</p>'+
     '<div class="mic-wrap"><button class="mic" id="micBtn"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round">'+
       '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg></button></div>'+
     '<div class="timer" id="recTimer"></div>'+
     '<div class="hint" id="recText"></div>'+
+    '<div id="recParsed"></div>'+
     '<div id="recPreview"></div>'+
     '<div class="row" style="margin-top:14px"><button class="btn ghost" id="skipAudio">خلصت</button>'+
-    '<button class="btn" id="sendAudio" disabled>ابعت الصوت</button></div>';
+    '<button class="btn" id="sendAudio" disabled>ابعت</button></div>';
   $('sheet').classList.add('open');
 }
 
@@ -1953,11 +2019,14 @@ function toggleRec(){
     REC.recorder.onstop = function(){
       var type=(REC.chunks[0]&&REC.chunks[0].type)||mime||'audio/webm';
       REC.blob = new Blob(REC.chunks,{type:type});
+      stopSpeech();
+      var rt=$('recText'); if (rt && SPEECH.text) rt.textContent='اتفرّغ: '+SPEECH.text;
+      if (!SPEECH.text && speechSupported() && rt) rt.textContent='مسمعناش كلام واضح — جرّب تاني';
+      showParsed();
       $('recPreview').innerHTML = '<audio controls src="'+URL.createObjectURL(REC.blob)+'"></audio>'+
         '<p class="hint">المدة: '+REC.sec+' ثانية. تقدر تعيد التسجيل.</p>';
       $('sendAudio').disabled=false;
       $('micBtn').classList.remove('rec');
-      stopSpeech();
       stopRec();
     };
     REC.recorder.start();
@@ -1974,13 +2043,15 @@ function toggleRec(){
 function sendAudio(){
   if (!REC.blob) return;
   $('sendAudio').disabled=true; $('sendAudio').textContent='بيبعت…';
+  var sel=$('recPrayerSel');
+  var parsedPrayer = sel ? sel.value : null;
   var reader=new FileReader();
   reader.onloadend=function(){
     var base64=String(reader.result).split(',')[1]||'';
-    API.call('attachAudio',{token:S.token, prayer:REC.prayer, audio:base64, mime:REC.blob.type, text:SPEECH.text||''}).then(function(r){
-      if (r && r.ok){ closeSheet(); toast('وصلت للمشرف، ربنا يتقبل'); loadHome() }
-      else { $('sendAudio').disabled=false; $('sendAudio').textContent='ابعت الصوت'; toast((r&&r.error)||'حصلت مشكلة') }
-    }).catch(function(e){ $('sendAudio').disabled=false; $('sendAudio').textContent='ابعت الصوت'; toast(e.message) });
+    API.call('voiceReport',{token:S.token, prayer:REC.prayer, parsedPrayer:parsedPrayer, audio:base64, mime:REC.blob.type, text:SPEECH.text||''}).then(function(r){
+      if (r && r.ok){ closeSheet(); toast('اتسجلت صلاة '+prayerLabel(r.prayer)+' — ربنا يتقبل'); loadHome() }
+      else { $('sendAudio').disabled=false; $('sendAudio').textContent='ابعت'; toast((r&&r.error)||'حصلت مشكلة') }
+    }).catch(function(e){ $('sendAudio').disabled=false; $('sendAudio').textContent='ابعت'; toast(e.message) });
   };
   reader.readAsDataURL(REC.blob);
 }
