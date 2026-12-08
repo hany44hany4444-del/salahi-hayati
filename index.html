@@ -587,6 +587,14 @@ function roleBtn(k,label){
   return '<button class="rolebtn'+(on?' on':'')+'" data-role="'+k+'">'+label+'</button>';
 }
 function viewLogin(){
+  var setup = S.noOwner ? (
+    '<div class="card" style="margin-top:14px">'+
+      '<h2 style="font-size:19px;color:var(--green)">أول مرة؟ اعمل حساب المالك</h2>'+
+      '<p class="lead">ده بيحصل مرة واحدة بس: أول حساب بيبقى مالك التطبيق، ومنه تعمل مديري المشرفين والمشرفين.</p>'+
+      '<div class="row" style="margin-top:10px"><input id="ownerName" type="text" placeholder="اسمك"><button class="btn" id="claimOwner" style="flex:0 0 auto;width:auto">إنشاء حساب المالك</button></div>'+
+      '<div id="ownerMsg"></div>'+
+    '</div>'
+  ) : '';
   return '<div class="wrap">'+brand()+
     '<div class="card">'+
       '<h2 style="font-size:20px;color:var(--green)">ادخل بالكود</h2>'+
@@ -599,6 +607,7 @@ function viewLogin(){
       '<div style="margin-top:14px"><button class="btn" id="doLogin">دخول</button></div>'+
       '<p class="hint">الكود بيجي من المشرف أو المدير، وبيتستخدم مرة واحدة بس.</p>'+
     '</div>'+
+    setup+
     '<p class="foot">كل صلاة بتتسجل بتوصل للمشرف بالوقت.</p>'+
   '</div>';
 }
@@ -696,6 +705,7 @@ function viewAdminHome(){
       '</tbody></table></div>'+
       '<div class="row" style="margin-top:10px"><input id="mgrName" type="text" placeholder="اسم مدير جديد"><button class="btn" id="addManager" style="flex:0 0 auto;width:auto">دعوة</button></div>'+
       '<div id="mgrCodeBox">'+inviteBoxHtml('mgr')+'</div>'+
+      (a.role==='owner' ? '<div style="margin-top:10px"><button class="btn sm" id="ownerCode">كود دخول احتياطي للمالك</button></div>' : '')+
     '</div>'
   ) : '';
 
@@ -859,12 +869,32 @@ document.addEventListener('keydown', function(e){
   if (e.target && e.target.id==='groupName'){ addGroup() }
   if (e.target && e.target.id==='supName'){ addSupervisor() }
   if (e.target && e.target.id==='mgrName'){ addManager() }
+  if (e.target && e.target.id==='claimOwner'){ claimOwner() }
+  if (e.target && e.target.id==='ownerCode'){ makeOwnerCode() }
   if (e.key==='Enter' && e.target && e.target.id==='supMsg'){ sendSupMsg() }
   if (e.key==='Enter' && e.target && e.target.id==='staffMsg'){ sendStaff() }
   if (e.target && e.target.id==='msgInput'){ sendMsg() }
 });
 
 /* ============ منطق ============ */
+function claimOwner(){
+  var el=$('ownerName'), box=$('ownerMsg');
+  var name=((el&&el.value)||'').trim();
+  if (name.length<2){ box.innerHTML='<div class="err">اكتب اسمك.</div>'; return }
+  box.innerHTML='<div class="hint">جاري الإنشاء...</div>';
+  API.call('setupOwner',{name:name}).then(function(r){
+    if (!r||!r.ok){ box.innerHTML='<div class="err">'+esc((r&&r.error)||'حصلت مشكلة')+'</div>'; return }
+    S.noOwner=false; enterAdmin(r);
+  }).catch(function(e){ box.innerHTML='<div class="err">'+esc(e.message)+'</div>' });
+}
+
+function makeOwnerCode(){
+  API.call('addOwnerCode',{token:S.adminToken, name:S.adminName||'المالك'}).then(function(r){
+    if (!r||!r.ok){ toast('مش قادر أعمل الكود'); return }
+    toast('كود الدخول الاحتياطي: '+r.code+' — اختار «مدير مشرفين» واكتبه.');
+  }).catch(function(){ toast('مش قادر أعمل الكود') });
+}
+
 function doLogin(){
   var el=$('code'); if(!el) return;
   var code = el.value.replace(/[^0-9]/g,'');
@@ -1242,7 +1272,10 @@ function delStaffMsg(id){ API.call('staffDelete',{token:S.adminToken, id:id}).th
   }
   var tok = localStorage.getItem('salah_token');
   if (tok){ S.token=tok; S.name=localStorage.getItem('salah_name')||''; loadHome(); return }
-  S.view='login'; render();
+  API.call('ownerExists',{}).then(function(r){
+    S.noOwner = !(r && r.exists);
+    S.view='login'; render();
+  }).catch(function(){ S.view='login'; render() });
 })();
 </script>
 </body>
