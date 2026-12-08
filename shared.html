@@ -146,7 +146,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="cloud.js?v=9"></script>
+<script src="cloud.js?v=10"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -602,15 +602,18 @@ function roleBtn(k,label){
   var on = (S.loginRole||'student')===k;
   return '<button class="rolebtn'+(on?' on':'')+'" data-role="'+k+'">'+label+'</button>';
 }
-function viewLogin(){
-  var setup = S.noOwner ? (
-    '<div class="card" style="margin-top:14px">'+
+function ownerSetupCard(){
+  if (!S.noOwner) return '';
+  return '<div class="card" style="margin-top:14px">'+
       '<h2 style="font-size:19px;color:var(--green)">أول مرة؟ اعمل حساب المالك</h2>'+
       '<p class="lead">ده بيحصل مرة واحدة بس: أول حساب بيبقى مالك التطبيق، ومنه تعمل مديري المشرفين والمشرفين.</p>'+
       '<div class="row" style="margin-top:10px"><input id="ownerName" type="text" placeholder="اسمك"><button class="btn" id="claimOwner" style="flex:0 0 auto;width:auto">إنشاء حساب المالك</button></div>'+
       '<div id="ownerMsg"></div>'+
-    '</div>'
-  ) : '';
+    '</div>';
+}
+
+function viewLogin(){
+  var setup = ownerSetupCard();
   return '<div class="wrap">'+brand()+
     '<div class="card">'+
       '<h2 style="font-size:20px;color:var(--green)">ادخل بالكود</h2>'+
@@ -699,6 +702,7 @@ function viewAdminLogin(){
       '<div style="margin-top:14px"><input id="pin" type="password" inputmode="numeric" placeholder="الرقم السري أو كود الدعوة"></div>'+
       '<div id="adminMsg"></div>'+
       '<div style="margin-top:14px"><button class="btn" id="doAdminLogin">دخول</button></div>'+
+      ownerSetupCard()+
       '<p class="hint">رقم المدير الافتراضي 1234.</p>'+
     '</div>'+
   '</div>';
