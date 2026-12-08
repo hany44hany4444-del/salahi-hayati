@@ -156,6 +156,10 @@
   .gtab{padding:9px 14px;border-radius:999px;border:2px solid rgba(13,79,60,.15);background:#fff;
     font:inherit;font-weight:800;font-size:14px;color:var(--green);cursor:pointer}
   .gtab.on{background:var(--green);color:#fff;border-color:var(--green)}
+  .pbar{position:sticky;top:0;z-index:30;display:flex;justify-content:space-between;align-items:center;gap:8px;
+    background:rgba(13,79,60,.96);color:#fff;border-radius:0 0 14px 14px;padding:8px 14px;margin:-2px -2px 10px;
+    font-size:13px;font-weight:800;box-shadow:0 2px 10px rgba(13,79,60,.18)}
+  .pbar .np{color:#e8c766}
   @media(min-width:640px){ .prayer{padding:16px 18px} }
 </style>
 </head>
@@ -168,7 +172,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="cloud.js?v=19"></script>
+<script src="cloud.js?v=20"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -625,13 +629,48 @@ function render(){
   else if (S.view==='child') app.innerHTML = viewChild();
   else if (S.view==='room')  app.innerHTML = viewRoom();
   else if (S.view==='managers') app.innerHTML = viewManagers();
+  pbarLoad();
 }
+
+var PBAR={day:null, t:null};
+function arNum(x){ return String(x).replace(/[0-9]/g, function(d){ return '٠١٢٣٤٥٦٧٨٩'[+d] }) }
+function hmMin(hm){ var p=String(hm||'').split(':'); return (parseInt(p[0],10)||0)*60 + (parseInt(p[1],10)||0) }
+function arClock(hm){
+  var p=String(hm||'').split(':'); var h=parseInt(p[0],10), m=parseInt(p[1],10);
+  if (isNaN(h)) return '';
+  var ap = h<12 ? 'ص' : 'م'; var h12 = h%12; if (h12===0) h12=12;
+  return arNum(h12)+':'+arNum(('0'+m).slice(-2))+' '+ap;
+}
+var P_ORDER=[['fajr','الفجر'],['dhuhr','الظهر'],['asr','العصر'],['maghrib','المغرب'],['isha','العشاء']];
+function pbarNow(){
+  var t=PBAR.t;
+  if (!t) return '<div class="pbar" id="pbar"><span>مواقيت الصلاة…</span></div>';
+  var d=new Date(), mins=d.getHours()*60+d.getMinutes();
+  var cur=null, next=null;
+  for (var i=0;i<P_ORDER.length;i++){ if (mins>=hmMin(t[P_ORDER[i][0]])) cur=P_ORDER[i] }
+  if (!cur) cur=P_ORDER[P_ORDER.length-1];
+  for (var j=0;j<P_ORDER.length;j++){ if (hmMin(t[P_ORDER[j][0]])>mins){ next=P_ORDER[j]; break } }
+  if (!next) next=P_ORDER[0];
+  return '<div class="pbar" id="pbar">'+
+    '<span>صلاة '+cur[1]+'</span>'+
+    '<span class="np">التالية: '+next[1]+' '+arClock(t[next[0]])+'</span>'+
+  '</div>';
+}
+function pbarRefresh(){ var el=$('pbar'); if (el && PBAR.t) el.outerHTML=pbarNow() }
+function pbarLoad(){
+  var d=new Date(); var key=d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate();
+  if (PBAR.t && PBAR.day===key){ pbarRefresh(); return }
+  API.call('prayerTimes',{}).then(function(r){
+    if (r && r.ok){ PBAR.t=r.times; PBAR.day=key; pbarRefresh() }
+  }).catch(function(){});
+}
+setInterval(function(){ pbarLoad(); pbarRefresh() }, 60000);
 
 function brand(){
   return '<div class="topbar"><div class="brand">'+
     '<div class="mark"><svg viewBox="0 0 24 24" fill="none"><path d="M16.5 3.5a8.5 8.5 0 1 0 0 17 9.5 9.5 0 0 1 0-17z" fill="#e8c766"/>'+
     '<path d="M19.5 8.5l.7 1.6 1.6.7-1.6.7-.7 1.6-.7-1.6-1.6-.7 1.6-.7z" fill="#e8c766"/></svg></div>'+
-    '<div><b>صلاتي حياتي</b><span>سجل صلوات الأطفال</span></div></div></div>';
+    '<div><b>صلاتي حياتي</b><span>سجل صلوات الأطفال</span></div></div>'+pbarNow()+'</div>';
 }
 
 function roleBtn(k,label){
@@ -787,7 +826,7 @@ function chatPageHtml(title, backLabel){
       '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">'+esc(title)+'</h2>'+
         '<button class="link-btn" id="backBtn">'+esc(backLabel)+'</button></div>'+
       '<div class="msgs" id="msgs"><div class="empty">بيتحمّل…</div></div>'+
-      '+composerHtml()+'
+      composerHtml()+
       '<p class="hint">الرسايل باسمك. ممنوع اللينكات، والمشرف يقدر يمسح أي رسالة.</p>'+
     '</div>'+
   '</div>';
@@ -869,7 +908,7 @@ function viewTeam(){
     add+
     '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">شات المشرفين</h2>'+
       '<div class="msgs" id="msgs"><div class="empty">بيتحمّل…</div></div>'+
-      '+composerHtml()+'
+      composerHtml()+
       '<p class="hint">شات المشرفين والمديرين. الأطفال مش بيدخلوه.</p>'+
     '</div>'+
   '</div>';
@@ -925,7 +964,7 @@ function viewManagers(){
     add+
     '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">محادثة المديرين</h2>'+
       '<div class="msgs" id="msgs"><div class="empty">بيتحمّل…</div></div>'+
-      '+composerHtml()+'
+      composerHtml()+
       '<p class="hint">محادثة المديرين بس: المالك والمديرين. المشرفين والأطفال مش بيدخلوها.</p>'+
     '</div>'+
   '</div>';
