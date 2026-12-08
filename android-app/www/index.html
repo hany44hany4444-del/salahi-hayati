@@ -358,13 +358,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="100">
-<script>window.APP_VERSION="100";</script>
-<script src="fb-sdk-10.12.2.min.js?v=100"></script>
+<meta name="app-version" content="101">
+<script>window.APP_VERSION="101";</script>
+<script src="fb-sdk-10.12.2.min.js?v=101"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=100"></script>
-<script src="cloud.js?v=100"></script>
-<script src="notify.js?v=100"></script>
+<script src="localdb.js?v=101"></script>
+<script src="cloud.js?v=101"></script>
+<script src="notify.js?v=101"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -1298,7 +1298,7 @@ function canDeletePerson(o){
   if (kind==='mgr')   return (r==='owner');
   return false;
 }
-function closeSheet(){ var el = $('pSheet'); if (el && el.parentNode) el.parentNode.removeChild(el) }
+function closeSheet(){ try{ var all=document.querySelectorAll('#pSheet'); for (var i=0;i<all.length;i++){ if (all[i].parentNode) all[i].parentNode.removeChild(all[i]) } }catch(err){} }
 function personSheet(o){
   o = o || {};
   S.sheet = o;
@@ -1318,9 +1318,10 @@ function personSheet(o){
       ev.stopPropagation();
       var b = (ev.target && ev.target.closest) ? ev.target.closest('button') : null;
       var cur = S.sheet || {};
-      if (b && b.getAttribute('data-sheet-dm')!==null){ closeSheet(); openDM(cur.uid, cur.name); return }
-      if (b && b.getAttribute('data-sheet-del')!==null){ closeSheet(); deletePerson(cur); return }
-      closeSheet();
+      var kill = function(){ try{ if (bg && bg.parentNode) bg.parentNode.removeChild(bg) }catch(e){} closeSheet() };
+      if (b && b.getAttribute('data-sheet-dm')!==null){ kill(); openDM(cur.uid, cur.name); return }
+      if (b && b.getAttribute('data-sheet-del')!==null){ kill(); deletePerson(cur); return }
+      kill();
     }, true);
   }catch(err){}
 }

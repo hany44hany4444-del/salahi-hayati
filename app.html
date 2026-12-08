@@ -1288,7 +1288,7 @@ function canDeletePerson(o){
   if (kind==='mgr')   return (r==='owner');
   return false;
 }
-function closeSheet(){ var el = $('pSheet'); if (el && el.parentNode) el.parentNode.removeChild(el) }
+function closeSheet(){ try{ var all=document.querySelectorAll('#pSheet'); for (var i=0;i<all.length;i++){ if (all[i].parentNode) all[i].parentNode.removeChild(all[i]) } }catch(err){} }
 function personSheet(o){
   o = o || {};
   S.sheet = o;
@@ -1308,9 +1308,10 @@ function personSheet(o){
       ev.stopPropagation();
       var b = (ev.target && ev.target.closest) ? ev.target.closest('button') : null;
       var cur = S.sheet || {};
-      if (b && b.getAttribute('data-sheet-dm')!==null){ closeSheet(); openDM(cur.uid, cur.name); return }
-      if (b && b.getAttribute('data-sheet-del')!==null){ closeSheet(); deletePerson(cur); return }
-      closeSheet();
+      var kill = function(){ try{ if (bg && bg.parentNode) bg.parentNode.removeChild(bg) }catch(e){} closeSheet() };
+      if (b && b.getAttribute('data-sheet-dm')!==null){ kill(); openDM(cur.uid, cur.name); return }
+      if (b && b.getAttribute('data-sheet-del')!==null){ kill(); deletePerson(cur); return }
+      kill();
     }, true);
   }catch(err){}
 }
