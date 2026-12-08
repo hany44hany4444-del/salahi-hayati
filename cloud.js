@@ -801,6 +801,41 @@
     });
   };
 
+  /* حذف حساب مشرف/مدير: المدير والمالك يحذفوا المشرفين، والمالك بس يحذف المديرين.
+     رسايل الشخص المحذوف تفضل في الغرف باسمه (قرار هاني). */
+  Cloud.deleteStaff = function(arg){
+    var uid = arg && arg.token, staffId = (arg && arg.staffId) || null;
+    return requireMember(uid).then(function(m){
+      if (m.role==='child') throw new Error('مش مسموح');
+      var find = staffId
+        ? db.collection('staff').doc(staffId).get().then(function(d){ return d.exists ? d : null })
+        : db.collection('staff').where('code','==',(m.code||'__none__')).limit(1).get().then(function(q){ return q.empty ? null : q.docs[0] });
+      return find.then(function(d){
+        if (!d) throw new Error('الحساب مش موجود');
+        var s = d.data();
+        var self = !!(m.code && s.code === m.code);
+        if (s.role==='owner') throw new Error('حساب المالك مش بيتحذف');
+        if (s.role==='manager' && !self && m.role!=='owner') throw new Error('حذف المديرين للمالك بس');
+        if (s.role==='supervisor' && !self && !isAdminRole(m.role)) throw new Error('مش مسموح');
+        var batch = db.batch();
+        batch.delete(d.ref);
+        if (s.code) batch.delete(db.collection('codes').doc(s.code));
+        return batch.commit().then(function(){
+          var jobs = [];
+          if (s.code) jobs.push(db.collection('members').where('code','==',s.code).get().then(function(q){
+            var b = db.batch(); q.forEach(function(x){ b.delete(x.ref) }); return b.commit();
+          }).catch(function(){}));
+          if (self) jobs.push(db.collection('members').doc(uid).delete().catch(function(){}));
+          return Promise.all(jobs);
+        }).then(function(){
+          Cloud.clearCache();
+          return {ok:true, name:s.name||''};
+        });
+      });
+    });
+  };
+  Cloud.deleteMyAccount = function(arg){ return Cloud.deleteStaff({token: arg && arg.token}); };
+
   Cloud.deleteChild = function(arg){
     var uid = arg && arg.token, childId = arg && arg.childId;
     return requireMember(uid).then(function(m){
