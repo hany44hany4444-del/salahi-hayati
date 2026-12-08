@@ -1003,7 +1003,7 @@ function addChild(){
 
 function delChild(id, name){
   if (!confirmDelete(name)) return;
-  API.call('deleteChild',{token:S.adminToken, childId:id}).then(function(r){
+  API.call('deleteChild',{token:S.adminToken, childId:id, groupId:S.groupId}).then(function(r){
     if (r&&r.ok){ toast('اتحذف '+name); S.lastCode=null; reloadGroup() } else { toast((r&&r.error)||'مش اتحذف') }
   });
 }
@@ -1016,7 +1016,7 @@ function confirmDelete(name){
 }
 
 function newChildCode(id, name){
-  API.call('newChildCode',{token:S.adminToken, childId:id}).then(function(r){
+  API.call('newChildCode',{token:S.adminToken, childId:id, groupId:S.groupId}).then(function(r){
     if (!r||!r.ok){ toast('حصلت مشكلة'); return }
     S.lastCode={name:name, code:r.code};
     reloadGroup();
