@@ -302,8 +302,12 @@
     return requireMember(uid).then(function(m){
       var gid = gidFor(m,arg);
       if (m.role==='child') throw new Error('مش مسموح');
-      return db.collection('groups').doc(gid).collection('chat').doc(id).delete()
-        .then(function(){ return {ok:true} });
+      var ref = db.collection('groups').doc(gid).collection('chat').doc(id);
+      // الحذف على مستند مش موجود بيرجع نجاح من غير ما يمسح حاجة — فبنتأكد الأول
+      return ref.get().then(function(snap){
+        if (!snap.exists) return {ok:false, error:'الرسالة مش موجودة في الجروب ده'};
+        return ref.delete().then(function(){ return {ok:true} });
+      });
     });
   };
 
