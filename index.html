@@ -122,6 +122,9 @@
     border-radius:14px;padding:12px 14px;font:inherit;cursor:pointer;text-align:right;width:100%}
   .grow b{color:var(--green);font-size:16px}
   .grow span{font-size:12.5px;color:var(--muted);font-weight:700}
+  .rolebtn{flex:1;padding:11px 6px;border-radius:12px;border:1.5px solid rgba(13,79,60,.18);background:#fff;
+    color:#4b5f57;font:inherit;font-weight:800;font-size:14px;cursor:pointer}
+  .rolebtn.on{background:var(--green);border-color:var(--green);color:#fff}
   .chk{display:flex;align-items:center;gap:8px;padding:8px 0;font-weight:700;font-size:15px;border-bottom:1px solid rgba(13,79,60,.06)}
   .groups{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}
   .gtab{padding:9px 14px;border-radius:999px;border:2px solid rgba(13,79,60,.15);background:#fff;
@@ -157,7 +160,7 @@ var STATUS = {
 };
 var S = {token:null, name:null, group:null, session:null, view:'login',
          adminToken:null, supToken:null, supGroup:null, supName:null,
-         admin:null, adminGroupId:null, chat:[], lastCode:null};
+         admin:null, adminGroupId:null, chat:[], lastCode:null, loginRole:'student'};
 
 function $(id){return document.getElementById(id)}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
@@ -321,7 +324,12 @@ var Local = (function(){
     },
 
     chatDelete: function(arg){
-      var d=db();
+      var d=db(), r=roleOf(d, arg&&arg.token);
+      if(!r) return {ok:false, error:'مش مسموح'};
+      var msg=null;
+      d.chat.forEach(function(m){ if(m.id===arg.id) msg=m });
+      if(!msg) return {ok:false, error:'الرسالة مش موجودة'};
+      if(r.role==='supervisor' && (r.groupIds||[]).indexOf(msg.groupId)<0) return {ok:false, error:'المجموعة دي مش تحت إشرافك'};
       d.chat.forEach(function(m){ if(m.id===arg.id) m.deleted=true });
       save(d); return {ok:true};
     },
@@ -386,6 +394,7 @@ var Local = (function(){
       d.managers.forEach(function(m){ if(m.code===code){ hit=m; role='manager' } });
       if(!hit) d.supervisors.forEach(function(s){ if(s.code===code){ hit=s; role='supervisor' } });
       if(!hit) return {ok:false, error:'كود الدعوة مش صح.'};
+      if(arg&&arg.expect && arg.expect!==role) return {ok:false, error:'الكود ده بتاع '+(role==='manager'?'مدير مشرفين':'مشرف')+'.'};
       if(hit.used) return {ok:false, error:'كود الدعوة ده اتستخدم قبل كده.'};
       hit.used=true; hit.token='t-'+Math.random().toString(36).slice(2); save(d);
       return {ok:true, token:hit.token, role:role, name:hit.name, groupIds:hit.groupIds||[]};
@@ -567,17 +576,24 @@ function brand(){
     '<button class="link-btn" id="toAdmin">أنا المشرف</button></div>';
 }
 
+function roleBtn(k,label){
+  var on = (S.loginRole||'student')===k;
+  return '<button class="rolebtn'+(on?' on':'')+'" data-role="'+k+'">'+label+'</button>';
+}
 function viewLogin(){
   return '<div class="wrap">'+brand()+
     '<div class="card">'+
-      '<h2 style="font-size:20px;color:var(--green)">اكتب الكود السري</h2>'+
-      '<p class="lead">الكود بيجي من المشرف، وبيتستخدم مرة واحدة بس.</p>'+
-      '<div style="margin-top:14px"><input id="code" class="code-input" type="tel" inputmode="numeric" maxlength="6" placeholder="——————" autocomplete="one-time-code"></div>'+
+      '<h2 style="font-size:20px;color:var(--green)">ادخل بالكود</h2>'+
+      '<p class="lead">اكتب الكود، واختار انت مين، ونوديك على صفحتك.</p>'+
+      '<div style="display:flex;gap:8px;margin:14px 0">'+
+        roleBtn('student','طالب')+roleBtn('supervisor','مشرف')+roleBtn('manager','مدير مشرفين')+
+      '</div>'+
+      '<input id="code" class="code-input" type="tel" inputmode="numeric" maxlength="6" placeholder="——————" autocomplete="one-time-code">'+
       '<div id="loginMsg"></div>'+
       '<div style="margin-top:14px"><button class="btn" id="doLogin">دخول</button></div>'+
-      '<p class="hint">لو الكود ضاع، المشرف يقدر يطلعلك كود جديد.</p>'+
+      '<p class="hint">الكود بيجي من المشرف أو المدير، وبيتستخدم مرة واحدة بس.</p>'+
     '</div>'+
-    '<p class="foot">كل صلاة تسجلها بتوصل للمشرف بالوقت.</p>'+
+    '<p class="foot">كل صلاة بتتسجل بتوصل للمشرف بالوقت.</p>'+
   '</div>';
 }
 
@@ -788,6 +804,12 @@ document.addEventListener('click', function(e){
   var t = e.target;
   if (t.id==='toAdmin'){ S.view='adminLogin'; render(); return }
   if (t.id==='doLogin'){ doLogin(); return }
+  if (t.getAttribute && t.getAttribute('data-role')){
+    S.loginRole = t.getAttribute('data-role');
+    var rb = document.querySelectorAll('.rolebtn');
+    for (var i=0;i<rb.length;i++){ rb[i].className = 'rolebtn' + (rb[i].getAttribute('data-role')===S.loginRole ? ' on' : '') }
+    return;
+  }
   if (t.id==='doAdminLogin'){ doAdminLogin(); return }
   if (t.id==='logout'){ localStorage.removeItem('salah_token'); localStorage.removeItem('salah_name');
     sessionStorage.removeItem('salah_admin');
@@ -840,15 +862,32 @@ function doLogin(){
   var el=$('code'); if(!el) return;
   var code = el.value.replace(/[^0-9]/g,'');
   var box=$('loginMsg');
-  if (code.length!==6){ box.innerHTML='<div class="err">الكود ٦ أرقام.</div>'; return }
+  var role = S.loginRole || 'student';
+  if (code.length < 4){ box.innerHTML='<div class="err">اكتب الكود اللي وصلك.</div>'; return }
   box.innerHTML='';
-  API.call('loginWithCode',{code:code}).then(function(r){
-    if (!r || !r.ok){ box.innerHTML='<div class="err">'+esc((r&&r.error)||'حصلت مشكلة')+'</div>'; return }
-    S.token=r.token; S.name=r.name;
-    localStorage.setItem('salah_token', r.token);
-    localStorage.setItem('salah_name', r.name);
-    loadHome();
-  }).catch(function(err){ box.innerHTML='<div class="err">'+esc(err.message)+'</div>' });
+  if (role==='student'){
+    API.call('loginWithCode',{code:code}).then(function(r){
+      if (!r || !r.ok){ box.innerHTML='<div class="err">'+esc((r&&r.error)||'حصلت مشكلة')+'</div>'; return }
+      S.token=r.token; S.name=r.name;
+      localStorage.setItem('salah_token', r.token);
+      localStorage.setItem('salah_name', r.name);
+      loadHome();
+    }).catch(function(err){ box.innerHTML='<div class="err">'+esc(err.message)+'</div>' });
+    return;
+  }
+  var want = role==='manager' ? 'manager' : 'supervisor';
+  var other = want==='manager' ? 'مشرف' : 'مدير مشرفين';
+  API.call('inviteLogin',{code:code, expect:want}).then(function(r){
+    if (r && r.ok){ enterAdmin(r); return }
+    if (want==='manager'){
+      API.call('adminLogin',{pin:code}).then(function(r2){
+        if (r2 && r2.ok){ enterAdmin(r2); return }
+        box.innerHTML='<div class="err">'+esc((r&&r.error)||'الكود مش صح')+'</div>';
+      });
+      return;
+    }
+    box.innerHTML='<div class="err">'+esc((r&&r.error)||'الكود مش صح')+'</div>';
+  });
 }
 
 function doAdminLogin(){
