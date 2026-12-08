@@ -230,16 +230,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="54">
-<link rel="manifest" href="manifest.json">
-<link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
-<link rel="apple-touch-icon" href="icon-192.png">
-<script>window.APP_VERSION="54";</script>
+<meta name="app-version" content="55">
+<script>window.APP_VERSION="55";</script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="cloud.js?v=54"></script>
+<script src="cloud.js?v=55"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -279,12 +276,6 @@ function sanitizeUser(v){
 function $(id){return document.getElementById(id)}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function toast(msg){var t=$('toast');t.textContent=msg;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(function(){t.classList.remove('show')},2600)}
-window.addEventListener('error', function(ev){
-  try{ console.error('APP ERROR:', ev.message, ev.filename, ev.lineno); toast('حصل خطأ في الصفحة، جرّب تحدّث') }catch(e){}
-});
-window.addEventListener('unhandledrejection', function(ev){
-  try{ console.error('APP PROMISE ERROR:', (ev.reason&&ev.reason.message)||ev.reason) }catch(e){}
-});
 function hasLink(txt){
   return /(https?:\/\/|www\.|\b[a-z0-9-]+\.(com|net|org|io|me|ly|co|app|info|xyz)\b|t\.me|wa\.me|@[a-z0-9_]{3,})/i.test(txt);
 }
@@ -988,7 +979,7 @@ function viewTeam(){
     var mine = s.groupIds || [];
     var tr = '<tr><td><b style="color:var(--green)">'+esc(s.name)+'</b></td>'+
       '<td style="font-size:12.5px">'+esc((s.groupNames||[]).join('\u060C ')||'\u2014')+'</td>'+
-      '<td><span class="code">'+esc(s.code)+'</span> <button class="btn sm ghost" data-copy="'+esc(s.code)+'">نسخ</button></td>'+
+      '<td><span class="code">'+esc(s.code)+'</span></td>'+
       '<td>'+(s.used?'<span class="chip ok">دخل</span>':'<span class="chip wait">لسه</span>')+'</td>'+
       (isManager?'<td><button class="btn sm ghost" data-sup="'+esc(s.id)+'">'+(S.expandSup===s.id?'إخفاء':'توزيع')+'</button></td>':'')+
       (isManager?'<td><button class="btn sm danger" data-delsup="'+esc(s.id)+'" data-name="'+esc(s.name)+'">حذف</button></td>':'')+
@@ -1056,7 +1047,7 @@ function viewManagers(){
   var a = S.home || {managers:[]};
   var isOwner = (a.role==='owner');
   var rows = (a.managers||[]).length ? a.managers.map(function(m){
-    return '<tr><td>'+esc(m.name)+'</td><td><span class="code">'+esc(m.code)+'</span> <button class="btn sm ghost" data-copy="'+esc(m.code)+'">نسخ</button></td>'+
+    return '<tr><td>'+esc(m.name)+'</td><td><span class="code">'+esc(m.code)+'</span></td>'+
       '<td>'+(m.used?'<span class="chip ok">دخل</span>':'<span class="chip wait">لسه</span>')+'</td>'+(isOwner?'<td><button class="btn sm danger" data-delmanager="'+esc(m.id)+'" data-name="'+esc(m.name)+'">حذف</button></td>':'')+'</tr>';
   }).join('') : '<tr><td '+(isOwner?'4':'3')+' class="empty">مفيش مديرين لسه.</td></tr>';
   var add = isOwner ? '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">مدير جديد</h2>'+
@@ -1083,14 +1074,13 @@ function viewGroup(){
       '<button class="link-btn" id="backBtn">رجوع</button></div>';
   };
   if (!tab){
-    var nKids=(typeof g.kidsCount==='number') ? g.kidsCount : (g.children||[]).length;
-    var nSups=(g.supervisors||[]).length;
+    var nKids=(g.children||[]).length, nSups=(g.supervisors||[]).length, nLog=(g.log||[]).length;
     var row = function(attr, val, title, sub){
       return '<button class="grow" '+attr+'="'+val+'"><b>'+title+'</b><span>'+sub+'</span></button>';
     };
     var rows = '';
     rows += row('data-gtab','kids','الأطفال', nKids ? (nKids+' طفل \u00B7 كود دخول لكل طفل') : 'مفيش أطفال لسه');
-    rows += row('data-gtab','log','سجلات الصلوات','النهاردة والأسبوع والشهر + مواظبة كل طفل');
+    rows += row('data-gtab','log','سجلات الصلوات', nLog ? (nLog+' تسجيل النهارده') : 'مفيش تسجيلات النهارده');
     rows += row('data-gtab','rank','المواظبة والترتيب','نسبة الالتزام وترتيب الأطفال من الأفضل');
     rows += row('data-room','kids','المحادثة','غرفة الأطفال \u2014 صفحة شات كاملة لوحدها');
     rows += row('data-gtab','sups','المشرفون', nSups ? (nSups+' مشرف على الجروب') : 'مفيش مشرفين لسه');
@@ -1110,26 +1100,6 @@ function viewGroup(){
   '</div>';
 }
 
-function moreKidsBtn(g){
-  var total = (typeof g.kidsCount==='number') ? g.kidsCount : null;
-  var shown = (g.children||[]).length;
-  if (!g.moreKids && (total===null || total<=shown)) return '';
-  var left = (total!==null) ? (total-shown) : null;
-  return '<div style="text-align:center;margin-top:10px"><button class="btn ghost" data-morekids="1">عرض المزيد'+(left!==null?' ('+left+' فاضل)':'')+'</button></div>';
-}
-
-function loadMoreKids(){
-  var g = S.group; if (!g) return;
-  var kids = g.children || [];
-  var after = kids.length ? kids[kids.length-1].id : null;
-  API.call('groupKids',{token:S.adminToken, groupId:S.groupId, after:after, limit:50}).then(function(r){
-    if (!r||!r.ok){ toast((r&&r.error)||'مش قادر أجيب الأطفال'); return }
-    S.group.children = kids.concat(r.children||[]);
-    S.group.moreKids = !!r.more;
-    render();
-  }).catch(function(e){ toast((e&&e.message)||'حصلت مشكلة') });
-}
-
 function groupKidsTab(g){
   var kids = (g.children||[]).length ? g.children.map(function(c){
     return '<tr style="cursor:pointer" data-child="'+esc(c.id)+'">'+
@@ -1145,7 +1115,6 @@ function groupKidsTab(g){
     '</div>'+
     '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">الأطفال</h2>'+
       '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>الكود</th><th>الحالة</th><th>آخر تسجيل</th><th></th></tr></thead><tbody>'+kids+'</tbody></table></div>'+
-      moreKidsBtn(g)+
       '<p class="hint">دوس على اسم الطفل تشوف صلواته النهارده وتاخد كود جديد لو محتاج.</p>'+
     '</div>';
 }
@@ -1159,7 +1128,7 @@ function rangeChips(cur, attr){
 }
 
 function openLogTab(range){
-  S.gtab='log'; S.logRange=range||'day'; S.logData=null; S.logErr=null; S.logShown=40; S.view='group'; render();
+  S.gtab='log'; S.logRange=range||'day'; S.logData=null; S.logErr=null; S.view='group'; render();
   API.call('groupLog',{token:S.adminToken, groupId:S.groupId, range:S.logRange}).then(function(r){
     if (!r||!r.ok){ S.logErr=(r&&r.error)||'مش قادر أجيب السجلات'; render(); return }
     S.logData=r; render();
@@ -1200,9 +1169,7 @@ function groupLogTab(g){
   var box = rangeChips(S.logRange||'day','data-logrange');
   if (S.logErr) return box+'<div class="card"><div class="err">'+esc(S.logErr)+'</div></div>';
   if (!S.logData) return box+'<div class="card"><div class="hint">بيحمّل السجلات…</div></div>';
-  var allRows = (S.logData.rows||[]);
-  var shown = S.logShown || 40;
-  var rows = allRows.slice(0, shown).map(function(r){
+  var rows = (S.logData.rows||[]).map(function(r){
     var st = STATUS[r.status] || STATUS.pending;
     var audio = r.hasAudio ? '<button class="btn sm ghost" data-playlog="'+esc(r.id)+'">▶ تشغيل</button>'
                            : '<span style="color:#9aa5a1">—</span>';
@@ -1215,12 +1182,14 @@ function groupLogTab(g){
   var head = (S.logRange==='day') ? '<th>الاسم</th><th>الصلاة</th><th>الوقت</th><th>الحالة</th><th>النص</th><th>الصوت</th>'
                                   : '<th>اليوم</th><th>الاسم</th><th>الصلاة</th><th>الوقت</th><th>الحالة</th><th>النص</th><th>الصوت</th>';
   return box+
-    '<div class="card"><div class="admin-head" style="margin-bottom:10px">'+
-      '<h2 style="font-size:19px;color:var(--green)">سجل '+({day:'النهاردة',week:'الأسبوع',month:'الشهر'}[S.logRange]||'')+'</h2>'+
-      '<button class="btn sm" id="exportLog" style="width:auto">تحميل شيت</button></div>'+
+    '<div class="card"><div style="margin-bottom:10px">'+
+      '<h2 style="font-size:19px;color:var(--green);margin-bottom:8px">سجل '+({day:'النهاردة',week:'الأسبوع',month:'الشهر'}[S.logRange]||'')+'</h2>'+
+      '<div class="row" style="gap:8px">'+
+        '<button class="btn sm" id="exportLog" style="width:auto;white-space:nowrap">مشاركة شيت</button>'+
+        '<button class="btn sm ghost" id="exportPdf" style="width:auto;white-space:nowrap">مشاركة PDF</button>'+
+      '</div></div>'+
     '<div style="overflow:auto"><table class="table"><thead><tr>'+head+'</tr></thead><tbody>'+rows+'</tbody></table></div>'+
-    (allRows.length>shown ? '<div style="text-align:center;margin-top:10px"><button class="btn ghost" data-morelog="1">عرض المزيد ('+(allRows.length-shown)+' فاضل)</button></div>' : '')+
-    '<p class="hint">«مفيش تسجيل» معناها إنه ما سجلش، مش إنه ما صلاش.</p></div>'+
+    '<p class="hint">«مفيش تسجيل» معناها إنه ما سجلش، مش إنه ما صلاش. الزرارين بيبعتوا الملف على واتساب أو إيميل أو تفتحه في إكسل.</p></div>'+
     '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">مواظبة الأطفال</h2>'+
       statsTable(S.logData.stats||[], false)+
       '<p class="hint">النسبة = عدد الصلوات المسجلة ÷ (٥ صلوات × '+(S.logData.daysTotal||1)+' يوم).</p></div>';
@@ -1369,21 +1338,6 @@ function codeBoxHtml(){
     '<p class="hint">الكود بيتستخدم مرة واحدة. سلّمه للطفل أو ابعتله اللينك.</p>';
 }
 
-function copyText(txt){
-  var done=function(){ toast('اتنسخ: '+txt) };
-  var fallback=function(){
-    try{
-      var ta=document.createElement('textarea'); ta.value=txt; ta.setAttribute('readonly','');
-      ta.style.position='fixed'; ta.style.top='-1000px'; document.body.appendChild(ta);
-      ta.select(); ta.setSelectionRange(0,ta.value.length);
-      var ok=document.execCommand('copy'); document.body.removeChild(ta);
-      if(ok) done(); else toast('مقدرتش أنسخ، دوّس مطوّل على الكود');
-    }catch(e){ toast('مقدرتش أنسخ، دوّس مطوّل على الكود') }
-  };
-  if (navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(txt).then(done).catch(fallback) }
-  else fallback();
-}
-
 function chatRows(list){
   if (!list || !list.length) return '<tr><td colspan="4" class="empty">مفيش رسايل.</td></tr>';
   return list.map(function(m){
@@ -1395,45 +1349,43 @@ function chatRows(list){
 /* ============ الأحداث ============ */
 document.addEventListener('click', function(e){
   var t = e.target;
-  if (t && t.nodeType!==1) t = t.parentNode;
-  var tid = (t && t.id) || '';
-  if (!tid && t && t.closest){ var _h = t.closest('[id]'); if (_h && _h.id && _h.id!=='app' && _h.id!=='toast') tid = _h.id }
-  if (tid==='doLogin'){ doLogin(); return }
+  if (t.id==='doLogin'){ doLogin(); return }
   if (t.getAttribute && t.getAttribute('data-role')){
     S.loginRole = t.getAttribute('data-role');
     render();
     return;
   }
-  if (tid==='logout'){ doLogout(); return }
-  if (tid==='delMyAccount'){ delMyAccount(); return }
-  if (tid==='backBtn'){ goBack(); return }
-  if (tid==='resetDemo'){ Local.resetDemo(); toast('اتصفّرت التجربة'); loadAdminHome(); return }
-  if (tid==='addGroup'){ addGroup(); return }
-  if (tid==='addSupervisor'){ addSupervisor(); return }
-  if (tid==='addManager'){ addManager(); return }
-  if (tid==='claimOwner'){ claimOwner(); return }
-  if (tid==='resendVerify'){ resendVerify(); return }
-  if (tid==='doOwnerLogin'){ doOwnerLogin(); return }
-  if (tid==='forgotPass'){ forgotPass(); return }
-  if (tid==='toOwnerLogin'){ S.loginRole='owner'; render(); return }
-  if (tid==='forgotFromSignup'){ forgotFromSignup(); return }
-  if (tid==='exportLog'){ exportSheet(); return }
-  if (tid==='saveTpl'){ saveTemplates(); return }
-  if (tid==='addChild'){ addChild(); return }
-  if (tid==='openChat'){ openChat(); return }
-  if (tid==='openGroups'){ S.view='groups'; render(); return }
-  if (tid==='openTeam'){ S.view='team'; render(); return }
-  if (tid==='openManagers'){ openManagers(); return }
-  if (tid==='attachToggle'){ var ar=$('attachRow'); if(ar) ar.style.display=(ar.style.display==='flex'?'none':'flex'); return }
-  if (tid==='sendMsg'){ sendMsg(); return }
-  if (tid==='emojiBtn'){ toggleEmoji(); return }
-  if (tid==='attachBtn'){ pickImage(); return }
-  if (tid==='micChat'){ chatMic(); return }
-  if (tid==='stickerBtn'){ sendSticker(STICKERS[Math.floor(Math.random()*STICKERS.length)]); return }
-  if (tid==='fileBtn'){ pickFile(); return }
-  if (tid==='micBtn'){ toggleRec(); return }
-  if (tid==='sendAudio'){ sendAudio(); return }
-  if (tid==='skipAudio'){ closeSheet(); return }
+  if (t.id==='logout'){ doLogout(); return }
+  if (t.id==='delMyAccount'){ delMyAccount(); return }
+  if (t.id==='backBtn'){ goBack(); return }
+  if (t.id==='resetDemo'){ Local.resetDemo(); toast('اتصفّرت التجربة'); loadAdminHome(); return }
+  if (t.id==='addGroup'){ addGroup(); return }
+  if (t.id==='addSupervisor'){ addSupervisor(); return }
+  if (t.id==='addManager'){ addManager(); return }
+  if (t.id==='claimOwner'){ claimOwner(); return }
+  if (t.id==='resendVerify'){ resendVerify(); return }
+  if (t.id==='doOwnerLogin'){ doOwnerLogin(); return }
+  if (t.id==='forgotPass'){ forgotPass(); return }
+  if (t.id==='toOwnerLogin'){ S.loginRole='owner'; render(); return }
+  if (t.id==='forgotFromSignup'){ forgotFromSignup(); return }
+  if (t.id==='exportLog'){ exportSheet(); return }
+  if (t.id==='exportPdf'){ exportPdf(); return }
+  if (t.id==='saveTpl'){ saveTemplates(); return }
+  if (t.id==='addChild'){ addChild(); return }
+  if (t.id==='openChat'){ openChat(); return }
+  if (t.id==='openGroups'){ S.view='groups'; render(); return }
+  if (t.id==='openTeam'){ S.view='team'; render(); return }
+  if (t.id==='openManagers'){ openManagers(); return }
+  if (t.id==='attachToggle'){ var ar=$('attachRow'); if(ar) ar.style.display=(ar.style.display==='flex'?'none':'flex'); return }
+  if (t.id==='sendMsg'){ sendMsg(); return }
+  if (t.id==='emojiBtn'){ toggleEmoji(); return }
+  if (t.id==='attachBtn'){ pickImage(); return }
+  if (t.id==='micChat'){ chatMic(); return }
+  if (t.id==='stickerBtn'){ sendSticker(STICKERS[Math.floor(Math.random()*STICKERS.length)]); return }
+  if (t.id==='fileBtn'){ pickFile(); return }
+  if (t.id==='micBtn'){ toggleRec(); return }
+  if (t.id==='sendAudio'){ sendAudio(); return }
+  if (t.id==='skipAudio'){ closeSheet(); return }
   if (t.getAttribute){
     var near = function(sel){ return t.closest ? t.closest(sel) : null };
     var e1=near('[data-gtab]'); if (e1){ var gt=e1.getAttribute('data-gtab');
@@ -1466,10 +1418,6 @@ document.addEventListener('click', function(e){
       }
       return }
 
-    var eo=near('[data-older]'); if (eo){ chLoadOlder(); return }
-    var emk=near('[data-morekids]'); if (emk){ loadMoreKids(); return }
-    var eml=near('[data-morelog]'); if (eml){ S.logShown=(S.logShown||40)+40; render(); return }
-    var ecp=near('[data-copy]'); if (ecp){ copyText(ecp.getAttribute('data-copy')); return }
     var er=near('[data-reply]'); if (er){ var ri=$('msgInput'); if(ri){ ri.value='@'+er.getAttribute('data-reply')+': '; ri.focus() } var rb=er.parentNode; if(rb) rb.style.display='none'; return }
     var ep=near('[data-play]'); if (ep){ var au=ep.parentNode.querySelector('audio'); if(au){ if(au.paused){ au.play(); ep.textContent='\u275A\u275A' } else { au.pause(); ep.textContent='\u25B6' } } return }
     var e7=near('[data-delmsg]'); if (e7){ delMsg(e7.getAttribute('data-delmsg')); return }
@@ -1677,7 +1625,6 @@ function loadAdminHome(){ /* menu */
 
 function openGroup(gid){
   S.groupId=gid;
-  Cloud.clearCache();
   API.call('groupData',{token:S.adminToken, groupId:gid}).then(function(r){
     if (!r||!r.ok){ toast((r&&r.error)||'مش قادر أفتح المجموعة'); return }
     S.group=r; S.gtab = null; S.view='group'; render();
@@ -1685,7 +1632,6 @@ function openGroup(gid){
 }
 
 function reloadGroup(){
-  Cloud.clearCache();
   API.call('groupData',{token:S.adminToken, groupId:S.groupId}).then(function(r){
     if (r&&r.ok){ S.group=r; S.view='group'; render() }
   });
@@ -1807,6 +1753,12 @@ function assignSupervisor(supId, on){
   });
 }
 
+function copyText(txt){
+  if (navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(txt).then(function(){toast('اتنسخ')},function(){toast('انسخه يدوي')});
+  } else { toast('انسخه يدوي') }
+}
+
 /* ============ الغرفة (مكوّن واحد للتلات غرف) ============ */
 var CH = {kind:'kids', gid:null, token:null, me:'', canDel:false, timer:null, last:-1, msgs:[]};
 
@@ -1843,7 +1795,6 @@ function chPull(first){
       return;
     }
     var list = r.messages || [];
-    CH.more = !!r.more;
     var sig = list.length ? (list.length + ':' + list[list.length-1].id) : '0';
     if (sig !== CH.last || first){
       CH.last = sig; CH.msgs = list;
@@ -1852,30 +1803,13 @@ function chPull(first){
   }).catch(function(){});
 }
 
-function paintMsgs(list, keepScroll){
+function paintMsgs(list){
   var box=$('msgs'); if (!box) return;
-  var prevH = box.scrollHeight, prevTop = box.scrollTop;
-  var older = CH.more ? '<div style="text-align:center;padding:6px 0"><button class="btn sm ghost" data-older="1">'+(CH.olderBusy?'بيحمّل…':'حمّل أقدم')+'</button></div>' : '';
-  box.innerHTML = older + ((list||[]).map(function(m){
+  box.innerHTML = (list||[]).map(function(m){
     return msgHtml(m, m.name===CH.me, CH.canDel ? 'data-delmsg' : null);
-  }).join('') || '<div class="empty">مفيش رسايل لسه. ابدأ انت.</div>');
-  box.scrollTop = keepScroll ? (box.scrollHeight - prevH + prevTop) : box.scrollHeight;
+  }).join('') || '<div class="empty">مفيش رسايل لسه. ابدأ انت.</div>';
+  box.scrollTop = box.scrollHeight;
   chMarkSeen(list);
-}
-
-function chLoadOlder(){
-  if (CH.olderBusy || !CH.msgs || !CH.msgs.length) return;
-  CH.olderBusy = true; paintMsgs(CH.msgs, true);
-  var first = CH.msgs[0];
-  chCall(chListName(), {before: first.ts || 0}).then(function(r){
-    CH.olderBusy = false;
-    if (!r || !r.ok){ toast((r&&r.error)||'مش قادر أجيب الأقدم'); paintMsgs(CH.msgs, true); return }
-    var older = r.messages || [];
-    if (!older.length){ CH.more = false; paintMsgs(CH.msgs, true); return }
-    CH.msgs = older.concat(CH.msgs);
-    CH.more = !!r.more;
-    paintMsgs(CH.msgs, true);
-  }).catch(function(e){ CH.olderBusy=false; toast((e&&e.message)||'حصلت مشكلة'); paintMsgs(CH.msgs, true) });
 }
 
 function chMarkSeen(list){
@@ -2135,26 +2069,270 @@ function openRecord(prayer){
 
 function closeSheet(){ stopRec(); stopSpeech(); $('sheet').classList.remove('open'); $('sheetIn').innerHTML='' }
 
-function exportSheet(){
+/* ============ تصدير ومشاركة السجلات (شيت CSV + PDF) ============ */
+var LOG_STATUS_AR = {ontime:'في الوقت', late:'متأخر', missing:'ناقص', pending:'لسه'};
+var LOG_RANGE_AR = {day:'النهاردة', week:'الأسبوع', month:'الشهر'};
+
+function logGroupName(){
+  try{ if (S.group && S.group.group && S.group.group.name) return S.group.group.name }catch(e){}
+  return 'المجموعة';
+}
+function logPeriodLabel(){
+  var r = S.logRange || 'day';
+  var from = (S.logData && S.logData.from) || '';
+  var to = (S.logData && S.logData.to) || '';
+  var base = LOG_RANGE_AR[r] || '';
+  if (r === 'day') return base + (from ? ' — ' + from : '');
+  if (from && to && from !== to) return base + ' — من ' + from + ' لـ ' + to;
+  return base;
+}
+function logExportRows(){
+  var data = (S.logData && S.logData.rows) ? S.logData.rows : ((S.group && S.group.log) || []);
+  return data.map(function(r){
+    return {
+      name: r.name || '',
+      date: r.date || '',
+      prayer: prayerLabel(r.prayer),
+      time: r.time || '',
+      status: (LOG_STATUS_AR[r.status] || LOG_STATUS_AR.pending),
+      text: r.text || '',
+      audio: (r.hasAudio || r.audio) ? 'متاح في التطبيق' : 'مفيش'
+    };
+  });
+}
+function logFileBase(){
+  var n = logGroupName().replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim();
+  return 'صلوات-' + n + '-' + (S.logRange || 'day');
+}
+function nowStamp(){
+  var d = new Date(), p = function(n){ return ('0' + n).slice(-2) };
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+function downloadBlob(blob, name){
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(function(){ try{ URL.revokeObjectURL(a.href) }catch(e){} }, 5000);
+}
+function blobToBase64(blob){
+  return new Promise(function(res, rej){
+    var fr = new FileReader();
+    fr.onload = function(){ var s = String(fr.result || ''); res(s.slice(s.indexOf(',') + 1)) };
+    fr.onerror = function(){ rej(new Error('read failed')) };
+    fr.readAsDataURL(blob);
+  });
+}
+function capPlugin(name){
+  try{ if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins[name]) return window.Capacitor.Plugins[name] }catch(e){}
+  return null;
+}
+function downloadFallback(blob, filename){
+  var inApp = false;
+  try{ inApp = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) }catch(e){}
+  if (inApp){ toast('المشاركة محتاجة نسخة التطبيق الجديدة'); return 'failed' }
+  try{ downloadBlob(blob, filename); toast('الملف اتحمّل على الجهاز'); return 'downloaded' }
+  catch(e){ toast('مش قادر أحفظ الملف هنا'); return 'failed' }
+}
+function shareNative(blob, filename){
+  var FS = capPlugin('Filesystem'), SH = capPlugin('Share');
+  if (!FS || !SH) return Promise.resolve(downloadFallback(blob, filename));
+  return blobToBase64(blob).then(function(b64){
+    return FS.writeFile({path: filename, data: b64, directory: 'CACHE', recursive: true});
+  }).then(function(w){
+    return FS.getUri({path: filename, directory: 'CACHE'}).then(function(u){
+      return SH.share({title: filename, files: [(u && u.uri) || w.uri]});
+    });
+  }).then(function(){ return 'shared' })
+  .catch(function(){ return downloadFallback(blob, filename) });
+}
+/* بيشارك الملف: Web Share API الأول، وبعدها بلجن Capacitor الأصلي، وبعدها تنزيل */
+function shareFile(blob, filename, mime){
+  var file = null;
+  try{ file = new File([blob], filename, {type: mime}) }catch(e){}
+  if (file && navigator.canShare && navigator.share){
+    try{
+      if (navigator.canShare({files: [file]})){
+        return navigator.share({files: [file], title: filename})
+          .then(function(){ return 'shared' })
+          .catch(function(e){
+            if (e && e.name === 'AbortError') return 'cancelled';
+            return shareNative(blob, filename);
+          });
+      }
+    }catch(e){}
+  }
+  return shareNative(blob, filename);
+}
+
+function buildLogCsv(){
   var rows = [['الاسم','اليوم','الصلاة','الوقت','الحالة','النص','الصوت']];
-  var data = (S.logData && S.logData.rows) ? S.logData.rows : [];
-  if (!data.length && S.group && S.group.log) data = S.group.log;
-  data.forEach(function(r){
-    rows.push([r.name, r.date||'', prayerLabel(r.prayer), r.time, (r.status==='ontime'?'في الوقت':'متأخر'),
-               (r.text||'غير متاح'), ((r.hasAudio||r.audio)?'متاح في التطبيق':'مفيش')]);
+  logExportRows().forEach(function(r){
+    rows.push([r.name, r.date, r.prayer, r.time, r.status, (r.text || 'غير متاح'), r.audio]);
   });
   var csv = '\ufeff' + rows.map(function(row){
-    return row.map(function(c){ return '"' + String(c==null?'':c).replace(/"/g,'""') + '"' }).join(',');
+    return row.map(function(c){ return '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"' }).join(',');
   }).join('\r\n');
-  var name = 'صلوات-' + (S.group&&S.group.group?S.group.group.name:'المجموعة') + '-' + (S.logRange||'day') + '.csv';
-  try {
-    var blob = new Blob([csv], {type:'text/csv;charset=utf-8'});
-    var a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = name;
-    document.body.appendChild(a); a.click(); document.body.removeChild(a);
-    toast('الشيت اتحمّل');
-  } catch(e){ toast('مش قادر أحمّل الشيت هنا') }
+  return new Blob([csv], {type: 'text/csv;charset=utf-8'});
+}
+function exportSheet(){
+  if (!logExportRows().length){ toast('مفيش تسجيلات في الفترة دي'); return }
+  toast('بجهّز الشيت…');
+  shareFile(buildLogCsv(), logFileBase() + '.csv', 'text/csv').then(function(how){
+    if (how === 'shared') toast('الشيت جاهز — اختار واتساب أو إيميل أو إكسل');
+    else if (how === 'cancelled') toast('اتلغى');
+  }).catch(function(){ toast('مش قادر أطلع الشيت هنا') });
+}
+
+/* ---- PDF عربي RTL ---- */
+function loadScriptOnce(src){
+  window.__ls = window.__ls || {};
+  if (window.__ls[src]) return window.__ls[src];
+  var p = new Promise(function(res, rej){
+    var sc = document.createElement('script');
+    sc.src = src; sc.async = true;
+    sc.onload = function(){ res(true) };
+    sc.onerror = function(){ rej(new Error('load failed')) };
+    document.head.appendChild(sc);
+  });
+  window.__ls[src] = p;
+  return p;
+}
+function ensurePdfLibs(){
+  var a = window.html2canvas ? Promise.resolve(true)
+        : loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
+  var b = (window.jspdf && window.jspdf.jsPDF) ? Promise.resolve(true)
+        : loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+  return Promise.all([a, b]);
+}
+var PDF_W = 794, PDF_H = 1123, PDF_ROWS = 26;
+function ltrText(x){
+  return '<span dir="ltr" style="unicode-bidi:isolate;white-space:nowrap">' + esc(x) + '</span>';
+}
+function pdfShell(inner){
+  var d = document.createElement('div');
+  d.setAttribute('dir', 'rtl');
+  d.style.cssText = 'position:fixed;left:-20000px;top:0;width:' + PDF_W + 'px;height:' + PDF_H + 'px;' +
+    'background:#ffffff;color:#1d2a24;padding:34px 30px;box-sizing:border-box;overflow:hidden;' +
+    'font-family:"Tajawal","Cairo","Noto Naskh Arabic",system-ui,sans-serif;';
+  d.innerHTML = inner;
+  return d;
+}
+function pdfHead(extra){
+  var from = (S.logData && S.logData.from) || '', to = (S.logData && S.logData.to) || '';
+  var rng = LOG_RANGE_AR[S.logRange || 'day'] || '';
+  var period = 'الفترة: ' + esc(rng) + (from ? ' · ' + ltrText(from) + (to && to !== from ? ' ← ' + ltrText(to) : '') : '');
+  return '<div style="display:flex;align-items:flex-start;justify-content:space-between;' +
+      'border-bottom:3px solid #0d4f3c;padding-bottom:10px">' +
+      '<div><div style="font-size:25px;font-weight:800;color:#0d4f3c">صلاتي حياتي</div>' +
+      '<div style="font-size:15px;color:#3f4f49;margin-top:5px">سجل الصلوات — ' + esc(logGroupName()) + '</div></div>' +
+      '<div style="text-align:left;font-size:12px;color:#6b7b74;line-height:1.8">' +
+        '<div>' + period + '</div>' +
+        '<div>اتطبع: ' + ltrText(nowStamp()) + '</div>' +
+      '</div></div>' + (extra || '');
+}
+function pdfTable(rows){
+  var th = 'style="background:#0d4f3c;color:#fbf7ec;font-size:12px;font-weight:700;padding:6px 6px;border:1px solid #0d4f3c"';
+  var td = 'style="font-size:12px;padding:6px;border:1px solid #dfe5e2;height:30px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"';
+  var head = '<tr><th ' + th + '>اليوم</th><th ' + th + '>الاسم</th><th ' + th + '>الصلاة</th>' +
+             '<th ' + th + '>الوقت</th><th ' + th + '>الحالة</th><th ' + th + ' style="background:#0d4f3c;color:#fbf7ec;font-size:12px;font-weight:700;padding:6px;border:1px solid #0d4f3c">النص</th></tr>';
+  var body = rows.map(function(r, i){
+    var bg = i % 2 ? '#f6f9f7' : '#ffffff';
+    return '<tr style="background:' + bg + '">' +
+      '<td ' + td + '>' + ltrText(r.date) + '</td>' +
+      '<td ' + td + '><b style="color:#0d4f3c">' + esc(r.name) + '</b></td>' +
+      '<td ' + td + '>' + esc(r.prayer) + '</td>' +
+      '<td ' + td + '>' + esc(r.time) + '</td>' +
+      '<td ' + td + '>' + esc(r.status) + '</td>' +
+      '<td ' + td + ' style="font-size:11px;padding:6px;border:1px solid #dfe5e2;height:30px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:210px">' + esc(r.text || '—') + '</td></tr>';
+  }).join('');
+  return '<table style="width:100%;border-collapse:collapse;table-layout:fixed;margin-top:12px">' +
+    '<colgroup><col style="width:88px"><col style="width:120px"><col style="width:70px"><col style="width:66px"><col style="width:82px"><col></colgroup>' +
+    '<thead>' + head + '</thead><tbody>' + body + '</tbody></table>';
+}
+function pdfFoot(pageNo, pageCount){
+  return '<div style="position:absolute;bottom:18px;left:30px;right:30px;display:flex;' +
+    'justify-content:space-between;font-size:10px;color:#8a9a94;border-top:1px solid #e6ebe8;padding-top:6px">' +
+    '<div>صلاتي حياتي — ' + esc(logGroupName()) + '</div>' +
+    '<div>صفحة ' + (pageNo + 1) + ' من ' + pageCount + '</div></div>';
+}
+function pdfPageNode(rows, pageNo, pageCount){
+  return pdfShell(pdfHead() + pdfTable(rows) + pdfFoot(pageNo, pageCount));
+}
+function statsTableHtml(list){
+  var th = 'style="background:#0d4f3c;color:#fbf7ec;font-size:12px;font-weight:700;padding:6px;border:1px solid #0d4f3c"';
+  var td = 'style="font-size:12px;padding:6px;border:1px solid #dfe5e2;height:28px"';
+  var rows = list.map(function(r, i){
+    return '<tr style="background:' + (i % 2 ? '#f6f9f7' : '#ffffff') + '">' +
+      '<td ' + td + '>' + (i + 1) + '</td><td ' + td + '><b style="color:#0d4f3c">' + esc(r.name) + '</b></td>' +
+      '<td ' + td + '>' + r.total + '</td><td ' + td + '>' + r.ontime + '</td>' +
+      '<td ' + td + '>' + r.rate + '%</td><td ' + td + '>' + r.missed + '</td></tr>';
+  }).join('');
+  return '<table style="width:100%;border-collapse:collapse;table-layout:fixed;margin-top:10px">' +
+    '<thead><tr><th ' + th + '>#</th><th ' + th + '>الطفل</th><th ' + th + '>صلوات</th>' +
+    '<th ' + th + '>في الوقت</th><th ' + th + '>الالتزام</th><th ' + th + '>أيام غياب</th></tr></thead>' +
+    '<tbody>' + rows + '</tbody></table>';
+}
+function statsNoteHtml(){
+  return '<p style="font-size:11px;color:#6b7b74;margin-top:8px">النسبة = عدد الصلوات المسجلة ÷ (٥ صلوات × ' +
+    ((S.logData && S.logData.daysTotal) || 1) + ' يوم).</p>';
+}
+function pdfCombinedNode(rows, list, pageNo, pageCount){
+  return pdfShell(pdfHead() + pdfTable(rows) +
+    '<div style="font-size:16px;font-weight:800;color:#0d4f3c;margin-top:16px">مواظبة الأطفال</div>' +
+    statsTableHtml(list) + statsNoteHtml() + pdfFoot(pageNo, pageCount));
+}
+function pdfStatsNode(pageNo, pageCount){
+  var list = (S.logData && S.logData.stats) || [];
+  return pdfShell(pdfHead('<div style="font-size:16px;font-weight:800;color:#0d4f3c;margin-top:14px">مواظبة الأطفال</div>' +
+    statsTableHtml(list) + statsNoteHtml()) + pdfFoot(pageNo, pageCount));
+}
+function makePdfBlob(){
+  return ensurePdfLibs().then(function(){
+    var rows = logExportRows();
+    var stats = (S.logData && S.logData.stats) || [];
+    var pages = [];
+    for (var i = 0; i < rows.length; i += PDF_ROWS) pages.push(rows.slice(i, i + PDF_ROWS));
+    if (!pages.length) pages.push([]);
+    var merged = !!(stats.length && (pages[pages.length - 1].length + stats.length + 2 <= PDF_ROWS));
+    var total = pages.length + ((stats.length && !merged) ? 1 : 0);
+    var pdf = new window.jspdf.jsPDF({unit: 'pt', format: 'a4', orientation: 'portrait', compress: true});
+    var PW = pdf.internal.pageSize.getWidth(), PH = pdf.internal.pageSize.getHeight();
+    var seq = [];
+    pages.forEach(function(pr, idx){
+      seq.push(function(){
+        if (merged && idx === pages.length - 1) return pdfCombinedNode(pr, stats, idx, total);
+        return pdfPageNode(pr, idx, total);
+      });
+    });
+    if (stats.length && !merged) seq.push(function(){ return pdfStatsNode(pages.length, total) });
+    var chain = Promise.resolve();
+    seq.forEach(function(build, idx){
+      chain = chain.then(function(){
+        var node = build();
+        document.body.appendChild(node);
+        var done = function(){ if (node.parentNode) node.parentNode.removeChild(node) };
+        return window.html2canvas(node, {scale: 2, backgroundColor: '#ffffff', logging: false, useCORS: true})
+          .then(function(cv){
+            if (idx) pdf.addPage();
+            var h = cv.height * PW / cv.width;
+            pdf.addImage(cv.toDataURL('image/jpeg', 0.95), 'JPEG', 0, 0, PW, Math.min(h, PH));
+            done();
+          }, function(e){ done(); throw e });
+      });
+    });
+    return chain.then(function(){ return pdf.output('blob') });
+  });
+}
+function exportPdf(){
+  if (!logExportRows().length){ toast('مفيش تسجيلات في الفترة دي'); return }
+  toast('بجهّز PDF…');
+  makePdfBlob().then(function(blob){
+    return shareFile(blob, logFileBase() + '.pdf', 'application/pdf');
+  }).then(function(how){
+    if (how === 'shared') toast('الـPDF جاهز — اختار واتساب أو إيميل');
+    else if (how === 'cancelled') toast('اتلغى');
+  }).catch(function(){ toast('مش قادر أطلع PDF هنا') });
 }
 
 function stopRec(){
