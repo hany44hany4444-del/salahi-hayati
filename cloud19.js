@@ -625,7 +625,7 @@
           return {ok:true, role:m.role, name:m.name,
             groups: out,
             supervisors: admin ? staff.map(function(s){
-              return {id:s.id, name:s.name, code:s.code, used:s.used,
+              return {id:s.id, name:s.name, code:s.code, used:s.used, groupIds:(s.groupIds||[]),
                 groupNames: out.filter(function(g){ return (s.groupIds||[]).indexOf(g.id)>-1 }).map(function(g){return g.name})};
             }) : [],
             managers: admin ? managers : []};
