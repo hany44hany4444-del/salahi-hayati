@@ -663,11 +663,16 @@
       if (m.role==='child') throw new Error('مش مسموح');
       var admin = isAdminRole(m.role);
       // المدير بيقرا كل المجموعات وكل الطاقم. المشرف بيقرا مجموعاته هو بس (باليـ id)
+      function groupRow(id, data){
+        var x = data || {};
+        var kc = (typeof x.kidsCount === 'number' && x.kidsCount >= 0) ? x.kidsCount : null;
+        return {id:id, name:x.name, kidsCount: kc};
+      }
       var groupsP = admin
-        ? db.collection('groups').get().then(function(q){ var a=[]; q.forEach(function(d){ a.push({id:d.id, name:d.data().name}) }); return a; })
+        ? db.collection('groups').get().then(function(q){ var a=[]; q.forEach(function(d){ a.push(groupRow(d.id, d.data())) }); return a; })
         : Promise.all((m.groupIds||[]).map(function(gid){
             return db.collection('groups').doc(gid).get().then(function(d){
-              return d.exists ? {id:d.id, name:d.data().name} : null;
+              return d.exists ? groupRow(d.id, d.data()) : null;
             });
           })).then(function(a){ return a.filter(function(x){ return !!x }) });
       var staffP = admin
@@ -682,12 +687,17 @@
           if (s.role==='supervisor') staff.push({id:d.id, name:s.name, code:s.code, used:!!s.used, groupIds:s.groupIds||[]});
           else if (s.role==='manager') managers.push({id:d.id, name:s.name, code:s.code, used:!!s.used});
         });
-        return Promise.all(myGroups.map(function(g){
+        // الأعداد بقت على مستند الجروب (kidsCount) — بنقرا الأطفال بس للجروبات القديمة اللي مفيهاش عدّاد
+        var needCount = myGroups.filter(function(g){ return g.kidsCount === null });
+        return Promise.all(needCount.map(function(g){
           return db.collection('groups').doc(g.id).collection('children').get().then(function(q){
             kids[g.id]=q.size;
+            try{ db.collection('groups').doc(g.id).update({kidsCount:q.size}).catch(function(){}) }catch(e){}
             return q.size;
-          });
+          }).catch(function(){ kids[g.id]=kids[g.id]||0; return 0 });
         })).then(function(){
+          myGroups.forEach(function(g){ if (g.kidsCount !== null) kids[g.id] = g.kidsCount });
+        }).then(function(){
           var out = myGroups.map(function(g){
             return {id:g.id, name:g.name, kids:kids[g.id]||0,
                     sups: staff.filter(function(s){ return (s.groupIds||[]).indexOf(g.id)>-1 }).length};
