@@ -237,7 +237,7 @@
         .then(function(snap){
           var list=[];
           snap.forEach(function(d){ var r=d.data();
-            list.push({id:d.id, name:r.name, text:r.text, time:r.time, ts:r.ts||0, bot:!!r.bot, kind:r.kind||'text', media:r.media||'', dur:r.dur||'', fname:r.fname||'', uid:r.uid||'', seen:r.seen||[], reply:r.reply||null, to:r.to||''}) });
+            list.push({id:d.id, name:r.name, text:r.text, time:r.time, ts:r.ts||0, bot:!!r.bot, kind:r.kind||'text', media:r.media||'', dur:r.dur||'', fname:r.fname||'', uid:r.uid||'', seen:r.seen||[], reply:r.reply||null, to:r.to||'', dm:r.dm||''}) });
           return {ok:true, messages:list, more:list.length===CHAT_PAGE};
         });
     });
@@ -280,6 +280,67 @@
       if (m.role==='child') throw new Error('مش مسموح');
       return db.collection('groups').doc(gid).collection('chat').doc(id).delete()
         .then(function(){ return {ok:true} });
+    });
+  };
+
+  /* ---------- المحادثات المباشرة (شخص لشخص) ---------- */
+  function dmPair(a,b){
+    a=String(a||''); b=String(b||'');
+    if (!a || !b || a===b) return '';
+    return (a<b) ? (a+'__'+b) : (b+'__'+a);
+  }
+  function dmPeerOk(m, gid, peer){
+    if (!peer) return Promise.resolve(false);
+    return memberOf(peer).then(function(p){
+      if (!p) return false;
+      if (isAdminRole(p.role)) return true;
+      if (p.groupId===gid) return true;
+      if ((p.groupIds||[]).indexOf(gid)>=0) return true;
+      return false;
+    }).catch(function(){ return false });
+  }
+  Cloud.dmList = function(arg){
+    var uid = arg && arg.token, peer = String((arg&&arg.peer)||'');
+    return requireMember(uid).then(function(m){
+      var gid = gidFor(m,arg);
+      var pair = dmPair(uid, peer);
+      if (!pair) throw new Error('مفيش شخص');
+      return dmPeerOk(m, gid, peer).then(function(ok){
+        if (!ok) throw new Error('مش مسموح');
+        return db.collection('groups').doc(gid).collection('chat').where('dm','==',pair).limit(100).get()
+          .then(function(snap){
+            var list=[];
+            snap.forEach(function(d){ var r=d.data();
+              list.push({id:d.id, name:r.name||'', text:r.text||'', time:r.time||'', ts:r.ts||0, uid:r.uid||'',
+                         kind:r.kind||'text', media:r.media||'', dur:r.dur||'', fname:r.fname||'', reply:r.reply||null}) });
+            list.sort(function(a,b){ return (a.ts||0)-(b.ts||0) });
+            return {ok:true, messages:list, peer:peer};
+          });
+      });
+    });
+  };
+  Cloud.dmSend = function(arg){
+    var uid = arg && arg.token, peer = String((arg&&arg.peer)||'');
+    var kind = String((arg&&arg.kind)||'text');
+    var txt = String((arg&&arg.text)||'').trim().slice(0,300);
+    var media = String((arg&&arg.media)||'');
+    if (['text','sticker','image','voice','file'].indexOf(kind)<0) kind='text';
+    if (kind==='text' && !txt) return Promise.resolve({ok:false, error:'الرسالة فاضية'});
+    if (media && media.length>800000) return Promise.resolve({ok:false, error:'الملف كبير — جرّب حاجة أصغر'});
+    if (txt && hasLink(txt)) return Promise.resolve({ok:false, error:'ممنوع تبعت روابط'});
+    return requireMember(uid).then(function(m){
+      var gid = gidFor(m,arg);
+      var pair = dmPair(uid, peer);
+      if (!pair) throw new Error('مفيش شخص');
+      return dmPeerOk(m, gid, peer).then(function(ok){
+        if (!ok) throw new Error('مش مسموح');
+        var d = {name:m.name, text:txt, time:nowHM(), ts:Date.now(), uid:uid, role:m.role, kind:kind, seen:[], dm:pair, to:peer};
+        var rp = cleanReply(arg && arg.reply); if (rp) d.reply = rp;
+        if (media) d.media = media;
+        if (arg && arg.dur) d.dur = String(arg.dur).slice(0,6);
+        if (arg && arg.fname) d.fname = String(arg.fname).slice(0,60);
+        return db.collection('groups').doc(gid).collection('chat').add(d).then(function(){ return {ok:true} });
+      });
     });
   };
 
@@ -836,7 +897,7 @@
         res[0].forEach(function(d){ var r=d.data();
           rows.push({id:d.id, name:r.name, prayer:r.prayer, time:r.time, status:r.status, text:r.text||'',
                      hasAudio:!!r.audio, date:r.date, childId:r.childId||''}) });
-        res[1].forEach(function(d){ kids.push({id:d.id, name:d.data().name, gid:gid}) });
+        res[1].forEach(function(d){ kids.push({id:d.id, name:d.data().name, gid:gid, uid:d.data().uid||''}) });
         rows.sort(function(a,b){ return ((b.date||'')+(b.time||'')) < ((a.date||'')+(a.time||'')) ? -1 : 1 });
         var st=buildStats(kids, rows, rg);
         return {ok:true, rows:rows, range:range, from:rg.from, to:rg.to, stats:st.list, daysTotal:st.daysTotal, children:kids};
@@ -1072,7 +1133,7 @@
     Cloud.groupData = function(a){ return memoCall('group:'+((a&&a.groupId)||''), 300000, function(){ return _group(a) }) };
     Cloud.groupLog = function(a){ return memoCall('log:'+((a&&a.groupId)||'')+':'+((a&&a.range)||'day'), 60000, function(){ return _log(a) }) };
     Cloud.rank = function(a){ return memoCall('rank:'+((a&&a.token)||'')+':'+((a&&a.range)||'month'), 60000, function(){ return _rank(a) }) };
-    var WRITES = ['addGroup','addChild','delChild','newChildCode','addSupervisor','assignSupervisor','addManager','markPrayer','saveTemplates','chatSend','supChatSend','staffSend','adminChatSend','chatDelete','supChatDelete','staffDelete','adminChatDelete','postAdhan','exportSheet'];
+    var WRITES = ['addGroup','addChild','delChild','newChildCode','addSupervisor','assignSupervisor','addManager','markPrayer','saveTemplates','chatSend','dmSend','supChatSend','staffSend','adminChatSend','chatDelete','supChatDelete','staffDelete','adminChatDelete','postAdhan','exportSheet'];
     WRITES.forEach(function(n){
       var f = Cloud[n]; if (typeof f !== 'function') return;
       Cloud[n] = function(a){ Cloud.clearCache(); return f(a) };
