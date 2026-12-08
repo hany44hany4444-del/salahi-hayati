@@ -123,6 +123,14 @@ service cloud.firestore {
       }
     }
 
+    // محادثة المديرين: المالك والمديرين بس
+    match /adminchat/{msgId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && request.resource.data.uid == request.auth.uid;
+      allow update: if isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen']);
+      allow delete: if isAdmin();
+    }
+
     // الغرفة الإدارية: مديرين ومشرفين بس، والأطفال ممنوعين
     match /staffchat/{msgId} {
       allow read, create, update: if isStaff() && request.resource.data.uid == request.auth.uid;
