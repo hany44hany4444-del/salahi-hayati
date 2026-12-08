@@ -27,7 +27,6 @@
   function memberOf(uid){
     return db.collection('members').doc(uid).get().then(function(d){ return d.exists ? d.data() : null });
   }
-  var MEMB={id:null, at:0, p:null};
   function requireMemberRaw(token){
     if (!token) return Promise.reject(new Error('الجلسة انتهت'));
     return memberOf(token).then(function(m){ if (!m) throw new Error('الجلسة انتهت'); return m });
@@ -41,7 +40,6 @@
     p.catch(function(){ if (MEMB.p===p){ MEMB.id=null; MEMB.p=null } });
     return p;
   }
-  Cloud.forgetMember = function(){ MEMB.id=null; MEMB.p=null; return {ok:true} };
   function isAdminRole(r){ return r==='owner' || r==='manager' }
   function adhanTimes(){
     if (TIMES.cache && TIMES.day===todayKey()) return Promise.resolve(TIMES.cache);
@@ -76,6 +74,7 @@
   }
 
   var Cloud = {};
+  var MEMB={id:null, at:0, p:null};  // كاش سجل العضو
 
   /* ---------- دخول الطفل ---------- */
   Cloud.loginWithCode = function(arg){
