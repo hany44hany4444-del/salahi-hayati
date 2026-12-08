@@ -156,6 +156,10 @@
   .gtab{padding:9px 14px;border-radius:999px;border:2px solid rgba(13,79,60,.15);background:#fff;
     font:inherit;font-weight:800;font-size:14px;color:var(--green);cursor:pointer}
   .gtab.on{background:var(--green);color:#fff;border-color:var(--green)}
+  .pbar{position:sticky;top:0;z-index:30;display:flex;justify-content:space-between;align-items:center;gap:8px;
+    background:rgba(13,79,60,.96);color:#fff;border-radius:0 0 14px 14px;padding:8px 14px;margin:-2px -2px 10px;
+    font-size:13px;font-weight:800;box-shadow:0 2px 10px rgba(13,79,60,.18)}
+  .pbar .np{color:#e8c766}
   @media(min-width:640px){ .prayer{padding:16px 18px} }
 </style>
 </head>
@@ -611,20 +615,57 @@ function render(){
       render();
     }).catch(function(){});
   }
-  if (S.view==='login')           app.innerHTML = viewLogin();
-  else if (S.view==='home')       app.innerHTML = viewHome();
-  else if (S.view==='chat')       app.innerHTML = viewChat();
-  else if (S.view==='adminLogin') app.innerHTML = viewAdminLogin();
-  else if (S.view==='adminHome')  app.innerHTML = viewAdminHome();
-  else if (S.view==='group')      app.innerHTML = viewGroup();
-  else if (S.view==='staff')      app.innerHTML = viewStaff();
+  if (S.view==='login')      app.innerHTML = viewLogin();
+  else if (S.view==='home')  app.innerHTML = viewHome();
+  else if (S.view==='chat')  app.innerHTML = viewChat();
+  else if (S.view==='adminHome') app.innerHTML = viewAdminHome();
+  else if (S.view==='team')  app.innerHTML = viewTeam();
+  else if (S.view==='group') app.innerHTML = viewGroup();
+  else if (S.view==='child') app.innerHTML = viewChild();
+  else if (S.view==='room')  app.innerHTML = viewRoom();
+  else if (S.view==='managers') app.innerHTML = viewManagers();
+  pbarLoad();
 }
+
+var PBAR={day:null, t:null};
+function arNum(x){ return String(x).replace(/[0-9]/g, function(d){ return '٠١٢٣٤٥٦٧٨٩'[+d] }) }
+function hmMin(hm){ var p=String(hm||'').split(':'); return (parseInt(p[0],10)||0)*60 + (parseInt(p[1],10)||0) }
+function arClock(hm){
+  var p=String(hm||'').split(':'); var h=parseInt(p[0],10), m=parseInt(p[1],10);
+  if (isNaN(h)) return '';
+  var ap = h<12 ? 'ص' : 'م'; var h12 = h%12; if (h12===0) h12=12;
+  return arNum(h12)+':'+arNum(('0'+m).slice(-2))+' '+ap;
+}
+var P_ORDER=[['fajr','الفجر'],['dhuhr','الظهر'],['asr','العصر'],['maghrib','المغرب'],['isha','العشاء']];
+function pbarNow(){
+  var t=PBAR.t;
+  if (!t) return '<div class="pbar" id="pbar"><span>مواقيت الصلاة…</span></div>';
+  var d=new Date(), mins=d.getHours()*60+d.getMinutes();
+  var cur=null, next=null;
+  for (var i=0;i<P_ORDER.length;i++){ if (mins>=hmMin(t[P_ORDER[i][0]])) cur=P_ORDER[i] }
+  if (!cur) cur=P_ORDER[P_ORDER.length-1];
+  for (var j=0;j<P_ORDER.length;j++){ if (hmMin(t[P_ORDER[j][0]])>mins){ next=P_ORDER[j]; break } }
+  if (!next) next=P_ORDER[0];
+  return '<div class="pbar" id="pbar">'+
+    '<span>صلاة '+cur[1]+'</span>'+
+    '<span class="np">التالية: '+next[1]+' '+arClock(t[next[0]])+'</span>'+
+  '</div>';
+}
+function pbarRefresh(){ var el=$('pbar'); if (el && PBAR.t) el.outerHTML=pbarNow() }
+function pbarLoad(){
+  var d=new Date(); var key=d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate();
+  if (PBAR.t && PBAR.day===key){ pbarRefresh(); return }
+  API.call('prayerTimes',{}).then(function(r){
+    if (r && r.ok){ PBAR.t=r.times; PBAR.day=key; pbarRefresh() }
+  }).catch(function(){});
+}
+setInterval(function(){ pbarLoad(); pbarRefresh() }, 60000);
 
 function brand(){
   return '<div class="topbar"><div class="brand">'+
     '<div class="mark"><svg viewBox="0 0 24 24" fill="none"><path d="M16.5 3.5a8.5 8.5 0 1 0 0 17 9.5 9.5 0 0 1 0-17z" fill="#e8c766"/>'+
     '<path d="M19.5 8.5l.7 1.6 1.6.7-1.6.7-.7 1.6-.7-1.6-1.6-.7 1.6-.7z" fill="#e8c766"/></svg></div>'+
-    '<div><b>صلاتي حياتي</b><span>سجل صلوات الأطفال</span></div></div></div>';
+    '<div><b>صلاتي حياتي</b><span>سجل صلوات الأطفال</span></div></div>'+pbarNow()+'</div>';
 }
 
 function roleBtn(k,label){
@@ -729,7 +770,8 @@ function msgHtml(m, me, delAttr){
   var bot = !!m.bot, kind = m.kind || 'text';
   var body;
   if (kind==='sticker') body = '<div class="stk">'+esc(m.text)+'</div>';
-  else if (kind==='image') body = '<img class="chatimg" src="'+esc(m.media||'')+'" alt="صورة">';
+  else if (kind==='image') body = '<img class="chatimg" loading="lazy" decoding="async" style="max-height:220px;max-width:220px;object-fit:cover;border-radius:10px" src="'+esc(m.media||'')+'" alt="صورة">';
+  else if (kind==='file') body = '<a class="chatfile" href="'+esc(m.media||'')+'" download="'+esc(m.fname||'ملف')+'" style="display:inline-block;background:#fff;border:1px solid rgba(13,79,60,.18);border-radius:10px;padding:8px 10px;color:#0b6b4f;font-weight:800;text-decoration:none">\u{1F4CE} '+esc(m.fname||'ملف')+'</a>';
   else if (kind==='voice') body = '<div style="display:flex;align-items:center;gap:6px">🎤 <audio controls preload="none" src="'+esc(m.media||'')+'" style="height:34px;max-width:190px"></audio>'+(m.dur?'<span style="font-size:11px;color:#6b7a72">'+esc(m.dur)+'</span>':'')+'</div>';
   else body = '<div class="txt">'+esc(m.text)+'</div>';
   var ticks = '';
@@ -758,127 +800,268 @@ function scrollMsgs(el){
   if (box) box.scrollTop = box.scrollHeight;
 }
 
-function viewChat(){
-  var msgs = (S.chat||[]).map(function(m){ return msgHtml(m, m.name===S.name) }).join('')
-             || '<div class="empty">مفيش رسايل لسه. ابدأ انت.</div>';
+function composerHtml(){
+  return '<div id="emojiPanel" class="emoji-panel" style="display:none"></div>'+
+    '<div class="composer">'+
+      '<button class="cbtn" id="emojiBtn" type="button" title="إيموجي">\u{1F60A}</button>'+
+      '<button class="cbtn" id="stickerBtn" type="button" title="ستيكر">\u2B50\uFE0F</button>'+
+      '<button class="cbtn" id="attachBtn" type="button" title="صورة">\u{1F5BC}\uFE0F</button>'+
+      '<button class="cbtn" id="fileBtn" type="button" title="ملف">\u{1F4CE}</button>'+
+      '<button class="cbtn" id="micChat" type="button" title="تسجيل صوتي">\u{1F3A4}</button>'+
+      '<input id="msgInput" type="text" placeholder="اكتب رسالتك" maxlength="300">'+
+      '<button class="sendbtn" id="sendMsg" type="button">\u27A4</button>'+
+    '</div>'+
+    '<input type="file" id="imgFile" accept="image/*" style="display:none">'+
+    '<input type="file" id="docFile" style="display:none">';
+}
+
+function chatPageHtml(title, backLabel){
   return '<div class="wrap">'+brand()+
     '<div class="card">'+
-      '<div class="admin-head"><h2 style="font-size:20px;color:var(--green)">غرفة '+esc(S.group||'المجموعة')+'</h2>'+
-        '<button class="link-btn" id="backHome">رجوع لصلواتي</button></div>'+
-      '<div class="msgs" id="msgs">'+msgs+'</div>'+
-      '<div id="emojiPanel" class="emoji-panel" style="display:none"></div>'+
-      '<div class="composer">'+
-        '<button class="cbtn" id="emojiBtn" type="button">😊</button>'+
-        '<button class="cbtn" id="attachBtn" type="button">📎</button>'+
-        '<input id="msgInput" type="text" placeholder="اكتب رسالتك" maxlength="300">'+
-        '<button class="cbtn" id="micChat" type="button">🎤</button>'+
-        '<button class="sendbtn" id="sendMsg" type="button">➤</button>'+
-      '</div>'+
-      '<input type="file" id="imgFile" accept="image/*" style="display:none">'+
+      '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">'+esc(title)+'</h2>'+
+        '<button class="link-btn" id="backBtn">'+esc(backLabel)+'</button></div>'+
+      '<div class="msgs" id="msgs"><div class="empty">بيتحمّل…</div></div>'+
+      composerHtml()+
       '<p class="hint">الرسايل باسمك. ممنوع اللينكات، والمشرف يقدر يمسح أي رسالة.</p>'+
     '</div>'+
   '</div>';
 }
 
-function viewAdminLogin(){
-  return '<div class="wrap">'+brand()+
-    '<div class="card">'+
-      '<h2 style="font-size:20px;color:var(--green)">دخول الإدارة</h2>'+
-      '<p class="lead">رقم مدير المشرفين، أو كود دعوة (مدير أو مشرف) — ٦ أرقام.</p>'+
-      '<div style="margin-top:14px"><input id="pin" type="password" inputmode="numeric" placeholder="الرقم السري أو كود الدعوة"></div>'+
-      '<div id="adminMsg"></div>'+
-      '<div style="margin-top:14px"><button class="btn" id="doAdminLogin">دخول</button></div>'+
-      ownerSetupCard()+
-      '<p class="hint">الكود بيجي من مالك التطبيق أو مدير المشرفين، وبيتستخدم مرة واحدة بس.</p>'+
-    '</div>'+
-  '</div>';
+function viewChat(){ return chatPageHtml('غرفة '+(S.group||'المجموعة'), 'رجوع لصلواتي'); }
+
+/* ============ صفحات الإدارة ============ */
+var PRAYERS_ALL = [['fajr','الفجر'],['dhuhr','الظهر'],['asr','العصر'],['maghrib','المغرب'],['isha','العشاء']];
+
+function childById(id){
+  var list = (S.group && S.group.children) || [];
+  for (var i=0;i<list.length;i++){ if (list[i].id===id) return list[i] }
+  return null;
 }
 
 function viewAdminHome(){
   var a = S.home || {groups:[], supervisors:[], managers:[]};
   var isManager = (a.role==='owner' || a.role==='manager');
-
   var groups = (a.groups||[]).map(function(g){
     return '<button class="grow" data-open-group="'+esc(g.id)+'">'+
       '<b>'+esc(g.name)+'</b>'+
-      '<span>'+g.kids+' طفل · '+g.sups+' مشرف</span></button>';
+      '<span>'+g.kids+' طفل \u00B7 '+g.sups+' مشرف</span></button>';
   }).join('') || '<div class="empty">مفيش مجموعات لسه.</div>';
-
-  var managerCard = isManager ? (
-    '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">مجموعة جديدة</h2>'+
-      '<div class="row"><input id="groupName" type="text" placeholder="اسم المجموعة"><button class="btn" id="addGroup" style="flex:0 0 auto;width:auto">إضافة</button></div>'+
-    '</div>'+
-    '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">المشرفون</h2>'+
-      '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>كود الدعوة</th><th>المجموعات</th><th>الحالة</th></tr></thead><tbody>'+
-        ((a.supervisors||[]).length ? a.supervisors.map(function(s){
-          return '<tr><td>'+esc(s.name)+'</td><td><span class="code">'+esc(s.code)+'</span></td>'+
-            '<td style="font-size:12px">'+esc((s.groupNames||[]).join('، ')||'—')+'</td>'+
-            '<td>'+(s.used?'<span class="chip ok">دخل</span>':'<span class="chip wait">لسه</span>')+'</td></tr>';
-        }).join('') : '<tr><td colspan="4" class="empty">مفيش مشرفين بعد.</td></tr>')+
-      '</tbody></table></div>'+
-      '<p class="hint">أكواد المشرفين بتتولد من جوه المجموعة نفسها، من كارت «مشرفو المجموعة».</p>'+
-    '</div>'+
-    (a.role==='owner' ? '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">مديرو المشرفين</h2>'+
-      '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>كود الدعوة</th><th>الحالة</th></tr></thead><tbody>'+
-        ((a.managers||[]).length ? a.managers.map(function(m){
-          return '<tr><td>'+esc(m.name)+'</td><td><span class="code">'+esc(m.code)+'</span></td>'+
-            '<td>'+(m.used?'<span class="chip ok">دخل</span>':'<span class="chip wait">لسه</span>')+'</td></tr>';
-        }).join('') : '<tr><td colspan="3" class="empty">مفيش نواب.</td></tr>')+
-      '</tbody></table></div>'+
-      '<div class="row" style="margin-top:10px"><input id="mgrName" type="text" placeholder="اسم مدير جديد"><button class="btn" id="addManager" style="flex:0 0 auto;width:auto">دعوة</button></div>'+
-      '<div id="mgrCodeBox">'+inviteBoxHtml('mgr')+'</div>'+
-    '</div>' : '')
-  ) : '';
-
-  return '<div class="wrap wide">'+brand()+
-    ownerSetupCard()+
+  var newGroup = isManager ? '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">جروب جديد</h2>'+
+      '<div class="row"><input id="groupName" type="text" placeholder="اسم الجروب"><button class="btn" id="addGroup" style="flex:0 0 auto;width:auto">إضافة</button></div>'+
+    '</div>' : '';
+  return '<div class="wrap wide">'+brand()+ownerSetupCard()+
     '<div class="card">'+
-      '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">'+
-        (a.role==='supervisor' ? 'مجموعاتي' : 'كل المجموعات')+'</h2>'+
+      '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">'+(isManager?'جروبات':'جروباتي')+'</h2>'+
         '<button class="link-btn" id="logout">خروج</button></div>'+
-      '<div style="margin-bottom:12px"><button class="btn sm" id="openStaff">الغرفة الإدارية (مديرين ومشرفين)</button></div>'+
+      '<div class="groups">'+
+        (isManager?'<button class="gtab" id="openManagers">المديرين</button>':'')+
+        '<button class="gtab" id="openTeam">المشرفين</button>'+
+      '</div>'+
       '<div class="glist">'+groups+'</div>'+
+      '<p class="hint">دوس على اسم الجروب تشوف المشرفين والأطفال والسجلات والمحادثة.</p>'+
     '</div>'+
-    managerCard+
+    newGroup+
+  '</div>';
+}
+
+function viewTeam(){
+  var a = S.home || {supervisors:[]};
+  var isManager = (a.role==='owner' || a.role==='manager');
+  var allGroups = (a.groups||[]);
+  var rows = (a.supervisors||[]).length ? a.supervisors.map(function(s){
+    var mine = s.groupIds || [];
+    var tr = '<tr><td><b style="color:var(--green)">'+esc(s.name)+'</b></td>'+
+      '<td style="font-size:12.5px">'+esc((s.groupNames||[]).join('\u060C ')||'\u2014')+'</td>'+
+      '<td><span class="code">'+esc(s.code)+'</span></td>'+
+      '<td>'+(s.used?'<span class="chip ok">دخل</span>':'<span class="chip wait">لسه</span>')+'</td>'+
+      (isManager?'<td><button class="btn sm ghost" data-sup="'+esc(s.id)+'">'+(S.expandSup===s.id?'إخفاء':'توزيع')+'</button></td>':'')+
+      '</tr>';
+    if (isManager && S.expandSup===s.id){
+      var boxes = allGroups.length ? allGroups.map(function(g){
+        var on = mine.indexOf(g.id)>-1;
+        return '<label class="chk"><input type="checkbox" data-supg="'+esc(g.id)+'" data-sup="'+esc(s.id)+'" '+(on?'checked':'')+'> '+esc(g.name)+'</label>';
+      }).join('') : '<div class="empty">مفيش مجموعات لسه.</div>';
+      tr += '<tr><td colspan="5" style="background:#f7faf8;padding:10px 12px">'+
+        '<div style="font-size:12px;font-weight:800;color:#0b6b4f;margin-bottom:4px">مجموعات '+esc(s.name)+'</div>'+boxes+
+        '<div style="margin-top:8px"><button class="btn sm ghost" data-supclear="'+esc(s.id)+'">شيل من كل المجموعات</button></div>'+
+        '</td></tr>';
+    }
+    return tr;
+  }).join('') : '<tr><td colspan="'+(isManager?'5':'4')+'" class="empty">مفيش مشرفين بعد.</td></tr>';
+  var listCard = isManager ? '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">المشرفون</h2>'+
+      '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>المجموعات</th><th>كود الدعوة</th><th>الحالة</th>'+(isManager?'<th>توزيع</th>':'')+'</tr></thead><tbody>'+rows+'</tbody></table></div>'+
+      '<p class="hint">التعيين في المجموعات من جوه المجموعة، من تاب «المشرفون».</p>'+
+    '</div>' : '';
+  var add = isManager ? '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">مشرف جديد</h2>'+
+      '<div class="row"><input id="supName" type="text" placeholder="اسم المشرف"><button class="btn" id="addSupervisor" style="flex:0 0 auto;width:auto">توليد كود</button></div>'+
+      '<div id="supCodeBox">'+inviteBoxHtml('sup')+'</div>'+
+    '</div>' : '';
+  return '<div class="wrap wide">'+brand()+
+    '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">المشرفين</h2>'+
+      '<button class="link-btn" id="backBtn">رجوع</button></div>'+
+    '<div class="card"><div class="glist"><button class="grow" data-room="staff"><b>شات المشرفين</b><span>المشرفين والمديرين — يفتح في صفحة كاملة لوحده</span></button></div></div>'+
+    listCard+
+    add+
+  '</div>';
+}
+
+function reloadTeam(){
+  API.call('adminHome',{token:S.adminToken}).then(function(r){
+    if (r && r.ok){ S.home=r; render(); if (CH.msgs && CH.msgs.length) paintMsgs(CH.msgs) }
+  });
+}
+
+function toggleSupGroup(supId, gid, on){
+  API.call('assignSupervisor',{token:S.adminToken, supervisorId:supId, groupId:gid, on:on}).then(function(r){
+    if (!r||!r.ok){ toast((r&&r.error)||'حصلت مشكلة'); return }
+    toast(on?'اتضاف للمجموعة':'اتشال من المجموعة');
+    reloadTeam();
+  });
+}
+
+function clearSupGroups(supId){
+  var a=S.home||{}; var s=((a.supervisors||[]).filter(function(x){return x.id===supId})[0])||null;
+  if (!s) return;
+  var ids=(s.groupIds||[]).slice();
+  if (!ids.length){ toast('مش مشرف على أي مجموعة'); return }
+  var i=0;
+  var step=function(){
+    if (i>=ids.length){ toast('اتشال من كل المجموعات'); reloadTeam(); return }
+    var gid=ids[i++];
+    API.call('assignSupervisor',{token:S.adminToken, supervisorId:supId, groupId:gid, on:false}).then(step).catch(step);
+  };
+  step();
+}
+
+function openManagers(){ S.view='managers'; render(); }
+
+function viewManagers(){
+  var a = S.home || {managers:[]};
+  var isOwner = (a.role==='owner');
+  var rows = (a.managers||[]).length ? a.managers.map(function(m){
+    return '<tr><td>'+esc(m.name)+'</td><td><span class="code">'+esc(m.code)+'</span></td>'+
+      '<td>'+(m.used?'<span class="chip ok">دخل</span>':'<span class="chip wait">لسه</span>')+'</td></tr>';
+  }).join('') : '<tr><td colspan="3" class="empty">مفيش مديرين لسه.</td></tr>';
+  var add = isOwner ? '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">مدير جديد</h2>'+
+      '<div class="row"><input id="mgrName" type="text" placeholder="اسم المدير"><button class="btn" id="addManager" style="flex:0 0 auto;width:auto">توليد كود</button></div>'+
+      '<div id="mgrCodeBox">'+inviteBoxHtml('mgr')+'</div>'+
+    '</div>' : '';
+  return '<div class="wrap wide">'+brand()+
+    '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">المديرين</h2>'+
+      '<button class="link-btn" id="backBtn">رجوع</button></div>'+
+    '<div class="card"><div class="glist"><button class="grow" data-room="admin"><b>محادثة المديرين</b><span>المالك والمديرين بس — صفحة كاملة لوحدها</span></button></div></div>'+
+    '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">المديرون</h2>'+
+      '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>كود الدعوة</th><th>الحالة</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+    '</div>'+
+    add+
   '</div>';
 }
 
 function viewGroup(){
-  var g = S.group || {group:{}, children:[], log:[], chat:[], supervisors:[]};
+  var g = S.group || {group:{name:''}, children:[], log:[], chat:[], supervisors:[]};
+  var gname = esc(g.group.name||'الجروب');
+  var tab = S.gtab || null;
+  var head = function(title){
+    return '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">'+title+'</h2>'+
+      '<button class="link-btn" id="backBtn">رجوع</button></div>';
+  };
+  if (!tab){
+    var nKids=(g.children||[]).length, nSups=(g.supervisors||[]).length, nLog=(g.log||[]).length;
+    var row = function(attr, val, title, sub){
+      return '<button class="grow" '+attr+'="'+val+'"><b>'+title+'</b><span>'+sub+'</span></button>';
+    };
+    var rows = '';
+    rows += row('data-gtab','sups','المشرفون', nSups ? (nSups+' مشرف على الجروب') : 'مفيش مشرفين لسه');
+    rows += row('data-gtab','kids','الأطفال', nKids ? (nKids+' طفل') : 'مفيش أطفال لسه');
+    rows += row('data-gtab','log','سجلات الصلوات', nLog ? (nLog+' تسجيل النهارده') : 'مفيش تسجيلات النهارده');
+    rows += row('data-room','kids','المحادثة','غرفة الأطفال \u2014 تفتح صفحة شات كاملة');
+    rows += row('data-room','sup','غرفة المشرفين','مشرفين الجروب بس');
+    rows += row('data-gtab','tpl','رسايل أوقات الصلاة','النص اللي بينزل مع الأذان');
+    return '<div class="wrap wide">'+brand()+
+      '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">'+gname+'</h2>'+
+        '<button class="link-btn" id="backBtn">رجوع</button></div>'+
+      '<div class="card"><div class="glist">'+rows+'</div></div>'+
+    '</div>';
+  }
+  var titles = {sups:'المشرفون', kids:'الأطفال', log:'سجلات الصلوات', tpl:'رسايل أوقات الصلاة'};
+  var body = tab==='log' ? groupLogTab(g) : (tab==='tpl' ? groupTplTab(g) : (tab==='sups' ? groupSupsTab(g) : groupKidsTab(g)));
+  return '<div class="wrap wide">'+brand()+head(titles[tab]||'الجروب')+
+    '<p class="hint" style="margin:-6px 2px 10px">'+gname+'</p>'+
+    body+
+  '</div>';
+}
+
+function groupKidsTab(g){
+  var kids = (g.children||[]).length ? g.children.map(function(c){
+    return '<tr style="cursor:pointer" data-child="'+esc(c.id)+'">'+
+      '<td><b style="color:var(--green)">'+esc(c.name)+'</b></td>'+
+      '<td><span class="code">'+esc(c.code)+'</span></td>'+
+      '<td>'+(c.used?'<span class="chip ok">مستخدم</span>':'<span class="chip wait">لسه</span>')+'</td>'+
+      '<td style="font-size:12px;color:#6b7b74">'+esc(c.last||'\u2014')+'</td>'+
+      '<td style="text-align:left;color:#9aa5a1">\u203A</td></tr>';
+  }).join('') : '<tr><td colspan="5" class="empty">مفيش أطفال في المجموعة دي.</td></tr>';
+  return '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">إضافة طفل</h2>'+
+      '<div class="row"><input id="kidName" type="text" placeholder="اسم الطفل"><button class="btn" id="addChild" style="flex:0 0 auto;width:auto">توليد كود</button></div>'+
+      '<div id="newCodeBox">'+codeBoxHtml()+'</div>'+
+    '</div>'+
+    '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">الأطفال</h2>'+
+      '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>الكود</th><th>الحالة</th><th>آخر تسجيل</th><th></th></tr></thead><tbody>'+kids+'</tbody></table></div>'+
+      '<p class="hint">دوس على اسم الطفل تشوف صلواته النهارده وتاخد كود جديد لو محتاج.</p>'+
+    '</div>';
+}
+
+function groupLogTab(g){
+  var log = (g.log||[]).length ? g.log.map(function(r){
+    var st = STATUS[r.status] || STATUS.pending;
+    var audio = r.audio ? '<audio controls preload="none" src="'+esc(r.audio)+'" style="height:32px;max-width:170px"></audio>'
+                        : '<span style="color:#9aa5a1">\u2014</span>';
+    var txt = r.text ? esc(r.text) : '<span style="color:#9aa5a1">غير متاح</span>';
+    return '<tr><td>'+esc(r.name)+'</td><td>'+esc(prayerLabel(r.prayer))+'</td><td class="code">'+esc(r.time)+'</td>'+
+      '<td><span class="chip '+st.cls+'">'+st.text+'</span></td>'+
+      '<td style="max-width:220px;font-size:13px">'+txt+'</td><td>'+audio+'</td></tr>';
+  }).join('') : '<tr><td colspan="6" class="empty">مفيش تسجيلات النهارده.</td></tr>';
+  return '<div class="card"><div class="admin-head" style="margin-bottom:10px">'+
+      '<h2 style="font-size:19px;color:var(--green)">سجل النهارده</h2>'+
+      '<button class="btn sm" id="exportLog" style="width:auto">تحميل شيت</button></div>'+
+    '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>الصلاة</th><th>الوقت</th><th>الحالة</th><th>النص</th><th>الصوت</th></tr></thead><tbody>'+log+'</tbody></table></div>'+
+    '<p class="hint">«مفيش تسجيل» معناها إنه ما سجلش، مش إنه ما صلاش.</p>'+
+  '</div>';
+}
+
+function groupTplTab(g){
   var TPL_AR = {fajr:'الفجر', dhuhr:'الظهر', asr:'العصر', maghrib:'المغرب', isha:'العشاء'};
   var tpl = (g.group && g.group.templates) || {};
-  var tplCard = '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">رسايل أوقات الصلاة</h2>'+
+  return '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">رسايل أوقات الصلاة</h2>'+
       '<p class="hint" style="margin-bottom:6px">النص اللي بينزل في غرفة الأطفال مع كل أذان. سيبه فاضي ويرجع للافتراضي.</p>'+
       ['fajr','dhuhr','asr','maghrib','isha'].map(function(k){
         return '<div style="margin-top:8px"><div style="font-size:12px;font-weight:800;color:#0b6b4f;margin-bottom:4px">'+TPL_AR[k]+'</div>'+
-          '<input class="tpl-in" data-prayer="'+k+'" type="text" value="'+esc(tpl[k]||'')+'" placeholder="حان وقت صلاة '+TPL_AR[k]+' — صلّي وسجّل"></div>';
+          '<input class="tpl-in" data-prayer="'+k+'" type="text" value="'+esc(tpl[k]||'')+'" placeholder="حان وقت صلاة '+TPL_AR[k]+' \u2014 صلّي وسجّل"></div>';
       }).join('')+
       '<div style="margin-top:10px"><button class="btn" id="saveTpl">حفظ القوالب</button></div>'+
       '<div id="tplMsg"></div>'+
     '</div>';
-  var kids = (g.children||[]).length ? g.children.map(function(c){
-    return '<tr><td>'+esc(c.name)+'</td><td><span class="code">'+esc(c.code)+'</span></td>'+
-      '<td>'+(c.used?'<span class="chip ok">مستخدم</span>':'<span class="chip wait">لسه</span>')+'</td>'+
-      '<td style="font-size:12px;color:#6b7b74">'+esc(c.last||'—')+'</td>'+
-      '<td style="white-space:nowrap"><button class="btn sm ghost" data-newcode="'+esc(c.id)+'" data-name="'+esc(c.name)+'">كود جديد</button> '+
-        '<button class="btn sm danger" data-delchild="'+esc(c.id)+'" data-name="'+esc(c.name)+'">حذف</button></td></tr>';
-  }).join('') : '<tr><td colspan="5" class="empty">مفيش أطفال في المجموعة دي.</td></tr>';
+}
 
-  var log = (g.log||[]).length ? g.log.map(function(r){
-    var st = STATUS[r.status] || STATUS.pending;
-    var audio = r.audio ? '<audio controls preload="none" src="'+esc(r.audio)+'" style="height:34px;max-width:190px"></audio>'
-                        : '<span style="color:#9aa5a1">—</span>';
-    var txt = r.text ? esc(r.text) : '<span style="color:#9aa5a1">غير متاح</span>';
-    return '<tr><td>'+esc(r.name)+'</td><td>'+esc(prayerLabel(r.prayer))+'</td><td class="code">'+esc(r.time)+'</td>'+
-      '<td><span class="chip '+st.cls+'">'+st.text+'</span></td>'+
-      '<td style="max-width:240px;font-size:13px">'+txt+'</td><td>'+audio+'</td></tr>';
-  }).join('') : '<tr><td colspan="6" class="empty">مفيش تسجيلات النهارده.</td></tr>';
+function groupRoomsTab(g){
+  var n = (g.chat||[]).length;
+  return '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">الغرف</h2>'+
+      '<div class="glist">'+
+        '<button class="grow" data-room="kids"><b>غرفة الأطفال</b><span>'+n+' رسالة \u00B7 الأطفال والمشرفين</span></button>'+
+        '<button class="grow" data-room="sup"><b>غرفة المشرفين</b><span>مشرفين المجموعة بس</span></button>'+
+      '</div>'+
+    '</div>';
+}
 
-  var supCard = '';
-  if (g.canManage){
-    var assignedIds = (g.supervisors||[]).map(function(s){ return s.id });
-    var all = (S.home && S.home.supervisors) || [];
-    supCard = '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">مشرفو المجموعة</h2>'+
+function groupSupsTab(g){
+  if (!g.canManage){
+    var mine = (g.supervisors||[]);
+    return '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">مشرفو الجروب</h2>'+
+      (mine.length ? mine.map(function(s){ return '<div class="chk">'+esc(s.name)+'</div>' }).join('') : '<div class="empty">مفيش مشرفين لسه.</div>')+
+      '<p class="hint">التوزيع بيتعمل من المدير في صفحة «المشرفين».</p></div>';
+  }
+  var assignedIds = (g.supervisors||[]).map(function(s){ return s.id });
+  var all = (S.home && S.home.supervisors) || [];
+  return '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">مشرفو المجموعة</h2>'+
       (all.length ? all.map(function(s){
         var on = assignedIds.indexOf(s.id)>-1;
         return '<label class="chk"><input type="checkbox" data-assign="'+esc(s.id)+'" '+(on?'checked':'')+'> '+esc(s.name)+
@@ -888,45 +1071,76 @@ function viewGroup(){
       '<div id="supCodeBox">'+inviteBoxHtml('sup')+'</div>'+
       '<p class="hint">الكود ده بيدخل بيه المشرف على المجموعة دي بس.</p>'+
     '</div>';
-  }
+}
 
+function openChild(id){ S.childId=id; S.view='child'; render(); }
+
+function viewChild(){
+  var c = childById(S.childId);
+  if (!c){ S.view='group'; S.gtab='kids'; render(); return ''; }
+  var log = ((S.group&&S.group.log)||[]).filter(function(r){
+    return (c.uid && r.uid) ? r.uid===c.uid : r.name===c.name;
+  });
+  var byP = {}; log.forEach(function(r){ byP[r.prayer]=r });
+  var rows = PRAYERS_ALL.map(function(p){
+    var r = byP[p[0]];
+    var st = r ? (STATUS[r.status]||STATUS.pending) : null;
+    return '<tr><td>'+p[1]+'</td>'+
+      '<td class="code">'+(r?esc(r.time):'\u2014')+'</td>'+
+      '<td>'+(r?'<span class="chip '+st.cls+'">'+st.text+'</span>':'<span class="chip wait">مفيش تسجيل</span>')+'</td>'+
+      '<td style="font-size:12.5px;color:#6b7b74">'+(r&&r.text?esc(r.text):'\u2014')+'</td>'+
+      '<td>'+(r&&r.audio?'<audio controls preload="none" src="'+esc(r.audio)+'" style="height:32px;max-width:170px"></audio>':'\u2014')+'</td></tr>';
+  }).join('');
   return '<div class="wrap wide">'+brand()+
-    '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">'+esc(g.group.name||'')+'</h2>'+
-      '<button class="link-btn" id="backHome">رجوع</button></div>'+
-    '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">إضافة طفل للمجموعة</h2>'+
-      '<div class="row"><input id="kidName" type="text" placeholder="اسم الطفل"><button class="btn" id="addChild" style="flex:0 0 auto;width:auto">توليد كود</button></div>'+
+    '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">'+esc(c.name)+'</h2>'+
+      '<button class="link-btn" id="backBtn">رجوع</button></div>'+
+    '<div class="card"><div class="admin-head" style="margin-bottom:8px">'+
+        '<div><div style="font-size:12px;color:var(--muted);font-weight:800">كود الدخول</div>'+
+          '<div class="code" style="font-size:18px">'+esc(c.code)+'</div></div>'+
+        '<div style="display:flex;gap:8px">'+
+          '<button class="btn sm ghost" data-newcode="'+esc(c.id)+'" data-name="'+esc(c.name)+'">كود جديد</button>'+
+          '<button class="btn sm danger" data-delchild="'+esc(c.id)+'" data-name="'+esc(c.name)+'">حذف</button>'+
+        '</div></div>'+
+      '<div class="hint">'+(c.used?'الكود اتستخدم.':'لسه ما دخلش بالكود.')+(c.last?' \u00B7 آخر تسجيل '+esc(c.last):'')+'</div>'+
       '<div id="newCodeBox">'+codeBoxHtml()+'</div>'+
     '</div>'+
-    '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">الأطفال</h2>'+
-      '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>الكود</th><th>الحالة</th><th>آخر تسجيل</th><th></th></tr></thead><tbody>'+kids+'</tbody></table></div>'+
-    '</div>'+
-    supCard+
-    tplCard+
-    '<div class="card"><div class="admin-head" style="margin-bottom:10px">'+
-        '<h2 style="font-size:19px;color:var(--green)">سجل النهارده</h2>'+
-        '<button class="btn sm" id="exportLog" style="width:auto">تحميل شيت</button></div>'+
-      '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>الصلاة</th><th>الوقت</th><th>الحالة</th><th>النص</th><th>الصوت</th></tr></thead><tbody>'+log+'</tbody></table></div>'+
-    '</div>'+
-    '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">غرفة المشرفين (المشرفين بس)</h2>'+
-      '<div id="supRoomBox"><div class="empty">بيتحمّل…</div></div>'+
-      '<div class="row" style="margin-top:10px"><input id="supMsg" type="text" placeholder="رسالة لمشرفي المجموعة"><button class="btn" id="supSend" style="flex:0 0 auto;width:auto">إرسال</button></div>'+
-    '</div>'+
-    '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">غرفة الأطفال</h2>'+
-      roomBubbles(g.chat,'data-delmsg',S.adminName)+
+    '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">صلوات النهارده</h2>'+
+      '<div style="overflow:auto"><table class="table"><thead><tr><th>الصلاة</th><th>الوقت</th><th>الحالة</th><th>النص</th><th>الصوت</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+      '<p class="hint">«مفيش تسجيل» معناها إنه ما سجلش، مش إنه ما صلاش.</p>'+
     '</div>'+
   '</div>';
 }
 
-function viewStaff(){
-  return '<div class="wrap wide">'+brand()+
-    '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">الغرفة الإدارية</h2>'+
-      '<button class="link-btn" id="backHome">رجوع</button></div>'+
-    '<div class="card"><p class="hint" style="margin-top:0">غرفة المشرفين والمديرين بس، الأطفال مش بيدخلوها.</p>'+
-      '<div id="staffBox"><div class="msgs"><div class="empty">بيتحمّل…</div></div></div>'+
-      '<div class="row" style="margin-top:10px"><input id="staffMsg" type="text" placeholder="رسالة للإدارة"><button class="btn" id="staffSend" style="flex:0 0 auto;width:auto">إرسال</button></div>'+
-    '</div>'+
-  '</div>';
+function openRoom(kind, from){
+  S.room = {kind:kind, from:from||'adminHome'};
+  S.view='room'; render();
+  var gid = (kind==='staff'||kind==='admin') ? null : ((S.group&&S.group.group)?S.group.group.id:null);
+  chOpen(kind, gid, S.adminToken, S.adminName);
 }
+
+function viewRoom(){
+  var k = (S.room&&S.room.kind)||'kids';
+  var gname = (S.group&&S.group.group&&S.group.group.name)||'';
+  var t = k==='staff' ? 'شات المشرفين' : (k==='admin' ? 'محادثة المديرين' : (k==='sup' ? ('غرفة المشرفين \u2014 '+gname) : ('غرفة الأطفال \u2014 '+gname)));
+  return chatPageHtml(t, 'رجوع');
+}
+
+function goBack(){
+  chStop(); stopRoomTimers();
+  var v = S.view;
+  if (v==='room'){ var f=(S.room&&S.room.from)||'adminHome';
+    if (f==='group'){ S.view='group'; S.gtab=null; render() }
+    else if (f==='team'){ S.view='team'; render() }
+    else if (f==='managers'){ S.view='managers'; render() }
+    else { S.view='adminHome'; render() } }
+  else if (v==='chat'){ S.view='home'; render() }
+  else if (v==='child'){ S.view='group'; S.gtab='kids'; render() }
+  else if (v==='group'){ if (S.gtab){ S.gtab=null; render() } else { S.view='adminHome'; render() } }
+  else if (v==='team'){ S.view='adminHome'; render() }
+  else if (v==='managers'){ S.view='adminHome'; render() }
+  else { S.view='adminHome'; render() }
+}
+
 
 function inviteBoxHtml(kind){
   var v = kind==='sup' ? S.lastSup : S.lastMgr;
@@ -957,20 +1171,18 @@ function chatRows(list){
 /* ============ الأحداث ============ */
 document.addEventListener('click', function(e){
   var t = e.target;
-  if (t.id==='toAdmin'){ S.view='adminLogin'; render(); return }
   if (t.id==='doLogin'){ doLogin(); return }
   if (t.getAttribute && t.getAttribute('data-role')){
     S.loginRole = t.getAttribute('data-role');
     render();
     return;
   }
-  if (t.id==='doAdminLogin'){ doAdminLogin(); return }
   if (t.id==='logout'){ localStorage.removeItem('salah_token'); localStorage.removeItem('salah_name');
     sessionStorage.removeItem('salah_admin');
     try { API.call('signOutOwner',{}).catch(function(){}) } catch(e){}
     S.token=null; S.adminToken=null; S.home=null; S.group=null; S.role=null; S.adminName=null;
     S.loginRole='student'; S.view='login'; stopRoomTimers(); render(); return }
-  if (t.id==='backHome'){ stopRoomTimers(); if (S.view==='group'||S.view==='staff'){ S.view='adminHome'; loadAdminHome(); } else { stopChatPoll(); S.view='home'; render(); } return }
+  if (t.id==='backBtn'){ goBack(); return }
   if (t.id==='resetDemo'){ Local.resetDemo(); toast('اتصفّرت التجربة'); loadAdminHome(); return }
   if (t.id==='addGroup'){ addGroup(); return }
   if (t.id==='addSupervisor'){ addSupervisor(); return }
@@ -985,26 +1197,31 @@ document.addEventListener('click', function(e){
   if (t.id==='saveTpl'){ saveTemplates(); return }
   if (t.id==='addChild'){ addChild(); return }
   if (t.id==='openChat'){ openChat(); return }
-  if (t.id==='openStaff'){ openStaff(); return }
-  if (t.id==='staffSend'){ sendStaff(); return }
-  if (t.id==='supSend'){ sendSupMsg(); return }
+  if (t.id==='openTeam'){ S.view='team'; render(); return }
+  if (t.id==='openManagers'){ openManagers(); return }
   if (t.id==='sendMsg'){ sendMsg(); return }
   if (t.id==='emojiBtn'){ toggleEmoji(); return }
   if (t.id==='attachBtn'){ pickImage(); return }
   if (t.id==='micChat'){ chatMic(); return }
+  if (t.id==='stickerBtn'){ sendSticker(STICKERS[Math.floor(Math.random()*STICKERS.length)]); return }
+  if (t.id==='fileBtn'){ pickFile(); return }
   if (t.id==='micBtn'){ toggleRec(); return }
   if (t.id==='sendAudio'){ sendAudio(); return }
   if (t.id==='skipAudio'){ closeSheet(); return }
   if (t.getAttribute){
-    var a1=t.getAttribute('data-open-group'); if (a1){ openGroup(a1); return }
-    var a2=t.getAttribute('data-delchild'); if (a2){ delChild(a2, t.getAttribute('data-name')); return }
-    var a3=t.getAttribute('data-newcode'); if (a3){ newChildCode(a3, t.getAttribute('data-name')); return }
-    var a4=t.getAttribute('data-delmsg'); if (a4){ delMsg(a4); return }
-    var a5=t.getAttribute('data-pray'); if (a5){ markPrayer(a5); return }
-    var a6=t.getAttribute('data-delsup'); if (a6){ delSupMsg(a6); return }
-    var a7=t.getAttribute('data-delstaff'); if (a7){ delStaffMsg(a7); return }
-    var a8=t.getAttribute('data-emo'); if (a8){ insertEmoji(a8); return }
-    var a9=t.getAttribute('data-stk'); if (a9){ sendSticker(a9); return }
+    var near = function(sel){ return t.closest ? t.closest(sel) : null };
+    var e1=near('[data-gtab]'); if (e1){ S.gtab=e1.getAttribute('data-gtab'); S.view='group'; render(); return }
+    var e2=near('[data-open-group]'); if (e2){ openGroup(e2.getAttribute('data-open-group')); return }
+    var e3=near('[data-child]'); if (e3){ openChild(e3.getAttribute('data-child')); return }
+    var e4=near('[data-room]'); if (e4){ openRoom(e4.getAttribute('data-room'), (S.view==='group'?'group':(S.view==='team'?'team':(S.view==='managers'?'managers':'adminHome')))); return }
+    var e5=near('[data-delchild]'); if (e5){ delChild(e5.getAttribute('data-delchild'), e5.getAttribute('data-name')); return }
+    var e6=near('[data-newcode]'); if (e6){ newChildCode(e6.getAttribute('data-newcode'), e6.getAttribute('data-name')); return }
+    var e7=near('[data-delmsg]'); if (e7){ delMsg(e7.getAttribute('data-delmsg')); return }
+    var e8=near('[data-pray]'); if (e8){ markPrayer(e8.getAttribute('data-pray')); return }
+    var es=near('[data-sup]'); if (es && es.tagName==='BUTTON'){ var sid=es.getAttribute('data-sup'); S.expandSup = (S.expandSup===sid? null : sid); render(); return }
+    var ec=near('[data-supclear]'); if (ec){ clearSupGroups(ec.getAttribute('data-supclear')); return }
+    var e9=near('[data-emo]'); if (e9){ insertEmoji(e9.getAttribute('data-emo')); return }
+    var ea=near('[data-stk]'); if (ea){ sendSticker(ea.getAttribute('data-stk')); return }
     var ae=t.getAttribute('data-eye');
     if (ae){ var inp=$(ae); if (inp){ var show=(inp.type==='password'); inp.type=show?'text':'password'; t.textContent=show?'🙈':'👁' } return }
   }
@@ -1029,21 +1246,20 @@ document.addEventListener('input', function(e){
 document.addEventListener('change', function(e){
   var t=e.target;
   if (t.getAttribute && t.getAttribute('data-assign')){ assignSupervisor(t.getAttribute('data-assign'), t.checked) }
+  if (t.getAttribute && t.getAttribute('data-supg')){ toggleSupGroup(t.getAttribute('data-sup'), t.getAttribute('data-supg'), t.checked) }
   if (t.id==='imgFile'){ onImagePicked(e); return }
+  if (t.id==='docFile'){ onFilePicked(e); return }
 });
 
 document.addEventListener('keydown', function(e){
   if (e.key!=='Enter') return;
   if (e.target && e.target.id==='code'){ doLogin() }
-  if (e.target && e.target.id==='pin'){ doAdminLogin() }
   if (e.target && e.target.id==='kidName'){ addChild() }
   if (e.target && e.target.id==='groupName'){ addGroup() }
   if (e.target && e.target.id==='supName'){ addSupervisor() }
   if (e.target && e.target.id==='mgrName'){ addManager() }
   if (e.target && (e.target.id==='ownerLoginUser' || e.target.id==='ownerLoginPass')){ doOwnerLogin() }
   if (e.target && e.target.id==='ownerPass'){ claimOwner() }
-  if (e.key==='Enter' && e.target && e.target.id==='supMsg'){ sendSupMsg() }
-  if (e.key==='Enter' && e.target && e.target.id==='staffMsg'){ sendStaff() }
   if (e.target && e.target.id==='msgInput'){ sendMsg() }
 });
 
@@ -1198,16 +1414,16 @@ function loadHome(){
 function loadAdminHome(){
   API.call('adminHome',{token:S.adminToken}).then(function(r){
     if (r && r.ok===false){ sessionStorage.removeItem('salah_admin'); S.adminToken=null; S.view='login'; render(); return }
-    if (!r||!r.ok){ S.view='adminLogin'; render(); return }
+    if (!r||!r.ok){ sessionStorage.removeItem('salah_admin'); S.adminToken=null; S.view='login'; render(); return }
     S.home=r; S.view='adminHome'; render();
-  }).catch(function(){ S.view='adminLogin'; render() });
+  }).catch(function(){ S.view='login'; render() });
 }
 
 function openGroup(gid){
   S.groupId=gid;
   API.call('groupData',{token:S.adminToken, groupId:gid}).then(function(r){
     if (!r||!r.ok){ toast((r&&r.error)||'مش قادر أفتح المجموعة'); return }
-    S.group=r; S.view='group'; render(); startSupRoom();
+    S.group=r; S.gtab = S.gtab||'kids'; S.view='group'; render();
   });
 }
 
@@ -1235,7 +1451,7 @@ function addSupervisor(){
   API.call('addSupervisor',{token:S.adminToken, name:name, groupId:gid}).then(function(r){
     if (!r||!r.ok){ toast((r&&r.error)||'حصلت مشكلة'); return }
     S.lastSup={name:r.name, code:r.code}; el.value='';
-    if (gid) reloadGroup(); else loadAdminHome();
+    if (gid) reloadGroup(); else render();
     toast('دعوة '+r.name+' جاهزة');
   });
 }
@@ -1246,8 +1462,8 @@ function addManager(){
   if (name.length<2){ toast('اكتب اسم المدير'); return }
   API.call('addManager',{token:S.adminToken, name:name}).then(function(r){
     if (!r||!r.ok){ toast((r&&r.error)||'حصلت مشكلة'); return }
-    S.lastMgr={name:r.name, code:r.code}; el.value='';
-    loadAdminHome(); toast('دعوة '+r.name+' جاهزة');
+    S.lastMgr={name:r.name, code:r.code}; el.value=''; S.showMgr=true;
+    render(); toast('دعوة '+r.name+' جاهزة');
   });
 }
 
@@ -1300,56 +1516,87 @@ function copyText(txt){
   } else { toast('انسخه يدوي') }
 }
 
-/* ============ الغرفة ============ */
-var CHAT = {timer:null, lastCount:-1};
+/* ============ الغرفة (مكوّن واحد للتلات غرف) ============ */
+var CH = {kind:'kids', gid:null, token:null, me:'', canDel:false, timer:null, last:-1, msgs:[]};
 
-function openChat(){
-  S.view='chat'; S.chat=S.chat||[]; render();
-  API.call('postAdhan',{token:S.token}).catch(function(){});
-  pullChat(true);
-  if (!CHAT.timer) CHAT.timer = setInterval(function(){ pullChat(false) }, 8000);
-}
-function stopChatPoll(){ if (CHAT.timer){ clearInterval(CHAT.timer); CHAT.timer=null } }
+function chListName(){ return CH.kind==='sup' ? 'supChatList' : (CH.kind==='staff' ? 'staffList' : (CH.kind==='admin' ? 'adminChatList' : 'chatList')); }
+function chSendName(){ return CH.kind==='sup' ? 'supChatSend' : (CH.kind==='staff' ? 'staffSend' : (CH.kind==='admin' ? 'adminChatSend' : 'chatSend')); }
+function chDelName(){ return CH.kind==='sup' ? 'supChatDelete' : (CH.kind==='staff' ? 'staffDelete' : (CH.kind==='admin' ? 'adminChatDelete' : 'chatDelete')); }
+function chSeenName(){ return CH.kind==='sup' ? 'supChatSeen' : (CH.kind==='staff' ? 'staffSeen' : (CH.kind==='admin' ? 'adminChatSeen' : 'chatSeen')); }
 
-function paintMsgs(list){
-  var box=$('msgs'); if (!box) return;
-  box.innerHTML = list.map(function(m){ return msgHtml(m, m.name===S.name) }).join('')
-                  || '<div class="empty">مفيش رسايل لسه. ابدأ انت.</div>';
-  box.scrollTop = box.scrollHeight;
-  markSeen(list);
+function chCall(name, arg){
+  arg = arg || {};
+  arg.token = CH.token;
+  if (CH.gid) arg.groupId = CH.gid;
+  return API.call(name, arg);
 }
 
-function markSeen(list){
-  if (!S.token || !list) return;
-  var un = list.filter(function(m){ return !m.bot && m.uid && m.uid!==S.token && (m.seen||[]).indexOf(S.token)<0 });
-  if (!un.length) return;
-  API.call('chatSeen',{token:S.token, ids:un.map(function(m){ return m.id })}).catch(function(){});
+function chStop(){ if (CH.timer){ clearInterval(CH.timer); CH.timer=null } }
+
+function chOpen(kind, gid, token, me){
+  chStop();
+  CH.kind = kind; CH.gid = gid||null;
+  CH.token = token || S.token || S.adminToken;
+  CH.me = me || S.name || S.adminName || '';
+  CH.canDel = (kind!=='kids') || (CH.token===S.adminToken && !!S.adminToken);
+  CH.last = -1; CH.msgs = [];
+  chPull(true);
+  CH.timer = setInterval(function(){ chPull(false) }, 20000);
 }
 
-function pullChat(first){
-  API.call('chatList',{token:S.token}).then(function(r){
-    if (!r||!r.ok) return;
-    if (r.messages.length!==CHAT.lastCount || first){
-      CHAT.lastCount=r.messages.length;
-      S.chat=r.messages;
-      if (S.view==='chat') paintMsgs(r.messages);
+function chPull(first){
+  if (!first && document.hidden) return;
+  chCall(chListName()).then(function(r){
+    if (!r || !r.ok){
+      if (first){ var b=$('msgs'); if (b) b.innerHTML='<div class="empty">'+esc((r&&r.error)||'مش مسموح')+'</div>' }
+      return;
+    }
+    var list = r.messages || [];
+    var sig = list.length ? (list.length + ':' + list[list.length-1].id) : '0';
+    if (sig !== CH.last || first){
+      CH.last = sig; CH.msgs = list;
+      paintMsgs(list);
     }
   }).catch(function(){});
 }
+
+function paintMsgs(list){
+  var box=$('msgs'); if (!box) return;
+  box.innerHTML = (list||[]).map(function(m){
+    return msgHtml(m, m.name===CH.me, CH.canDel ? 'data-delmsg' : null);
+  }).join('') || '<div class="empty">مفيش رسايل لسه. ابدأ انت.</div>';
+  box.scrollTop = box.scrollHeight;
+  chMarkSeen(list);
+}
+
+function chMarkSeen(list){
+  if (!CH.token || !list) return;
+  var un = list.filter(function(m){ return !m.bot && m.uid && m.uid!==CH.token && (m.seen||[]).indexOf(CH.token)<0 });
+  if (!un.length) return;
+  chCall(chSeenName(), {ids: un.map(function(m){ return m.id })}).catch(function(){});
+}
+
+function openChat(){
+  S.view='chat'; render();
+  API.call('postAdhan',{token:S.token}).catch(function(){});
+  chOpen('kids', null, S.token, S.name);
+}
+
+function stopChatPoll(){ chStop(); }
 
 function sendMsg(){
   var el=$('msgInput'); if(!el) return;
   var txt=(el.value||'').trim();
   if (!txt) return;
   el.value='';
-  API.call('chatSend',{token:S.token, text:txt}).then(function(r){
+  chCall(chSendName(), {text:txt}).then(function(r){
     if (!r||!r.ok){ toast((r&&r.error)||'الرسالة مبعتتش'); if(el) el.value=txt; return }
-    pullChat(true);
+    chPull(true);
   }).catch(function(e){ toast(e.message); if(el) el.value=txt });
 }
 
-var EMOJIS=['😀','😄','😁','😅','😂','🙂','😊','😍','😘','😎','🤗','🤲','🕌','📖','🌙','⭐️','✨','❤️','💚','👍','👏','🙏','🔥','🎉','🌹','☀️','🌤','🌧','🥰','😴','😇','🤍','💛','🧡','💙','💜','🤎','🖤','😢','😭','😡','🤔','😳','🤭','😉','😌','🥳','🤩','😋','🍬'];
-var STICKERS=['🕌','🤲','📖','🌙','⭐️','❤️','👍','🎉'];
+var EMOJIS=['\u{1F600}','\u{1F604}','\u{1F601}','\u{1F605}','\u{1F602}','\u{1F642}','\u{1F60A}','\u{1F60D}','\u{1F618}','\u{1F60E}','\u{1F917}','\u{1F932}','\u{1F54C}','\u{1F4D6}','\u{1F319}','\u2B50\uFE0F','\u2728','\u2764\uFE0F','\u{1F49A}','\u{1F44D}','\u{1F44F}','\u{1F64F}','\u{1F525}','\u{1F389}','\u{1F339}','\u2600\uFE0F','\u{1F326}','\u{1F327}','\u{1F970}','\u{1F634}','\u{1F607}','\u{1F90D}','\u{1F49B}','\u{1F9E1}','\u{1F499}','\u{1F49C}','\u{1F90E}','\u{1F5A4}','\u{1F622}','\u{1F62D}','\u{1F621}','\u{1F914}','\u{1F633}','\u{1F92D}','\u{1F609}','\u{1F60C}','\u{1F973}','\u{1F929}','\u{1F60B}','\u{1F36C}'];
+var STICKERS=['\u{1F54C}','\u{1F932}','\u{1F4D6}','\u{1F319}','\u2B50\uFE0F','\u2764\uFE0F','\u{1F44D}','\u{1F389}'];
 
 function buildEmojiPanel(){
   var p=$('emojiPanel'); if(!p) return;
@@ -1368,11 +1615,27 @@ function insertEmoji(e){
 }
 function sendSticker(e){
   var p=$('emojiPanel'); if(p) p.style.display='none';
-  API.call('chatSend',{token:S.token, kind:'sticker', text:e}).then(function(r){
-    if(!r||!r.ok){ toast((r&&r.error)||'مبعتتش'); return } pullChat(true);
+  chCall(chSendName(), {kind:'sticker', text:e}).then(function(r){
+    if(!r||!r.ok){ toast((r&&r.error)||'مبعتتش'); return } chPull(true);
   }).catch(function(er){ toast(er.message) });
 }
 function pickImage(){ var f=$('imgFile'); if(f){ f.value=''; f.click() } }
+function pickFile(){ var f=$('docFile'); if(f){ f.value=''; f.click() } }
+function onFilePicked(ev){
+  var file = ev.target.files && ev.target.files[0];
+  if (!file) return;
+  if (file.size > 400000){ toast('الملف كبير — خليه أقل من ٤٠٠ كيلو'); return }
+  var fr=new FileReader();
+  fr.onload=function(){
+    var data=String(fr.result);
+    if (data.length>450000){ toast('الملف كبير — جرّب ملف أصغر'); return }
+    toast('بيبعت الملف...');
+    chCall(chSendName(), {kind:'file', media:data, fname:(file.name||'ملف').slice(0,60)}).then(function(r){
+      if(!r||!r.ok){ toast((r&&r.error)||'الملف مبعتش'); return } chPull(true);
+    }).catch(function(er){ toast(er.message) });
+  };
+  fr.readAsDataURL(file);
+}
 function onImagePicked(ev){
   var file = ev.target.files && ev.target.files[0];
   if (!file) return;
@@ -1380,16 +1643,16 @@ function onImagePicked(ev){
   var img=new Image(), fr=new FileReader();
   fr.onload=function(){
     img.onload=function(){
-      var max=760, w=img.width, h=img.height;
+      var max=640, w=img.width, h=img.height;
       if (w>max || h>max){ var r=Math.min(max/w, max/h); w=Math.round(w*r); h=Math.round(h*r) }
       var c=document.createElement('canvas'); c.width=w; c.height=h;
       c.getContext('2d').drawImage(img,0,0,w,h);
-      var data=c.toDataURL('image/jpeg',0.6);
-      if (data.length>700000) data=c.toDataURL('image/jpeg',0.4);
-      if (data.length>800000){ toast('الصورة كبيرة — جرّب صورة تانية'); return }
+      var data=c.toDataURL('image/jpeg',0.5);
+      if (data.length>300000) data=c.toDataURL('image/jpeg',0.35);
+      if (data.length>320000){ toast('الصورة كبيرة \u2014 جرّب صورة تانية'); return }
       toast('بيبعت الصورة...');
-      API.call('chatSend',{token:S.token, kind:'image', media:data}).then(function(r){
-        if(!r||!r.ok){ toast((r&&r.error)||'الصورة مبعتتش'); return } pullChat(true);
+      chCall(chSendName(), {kind:'image', media:data}).then(function(r){
+        if(!r||!r.ok){ toast((r&&r.error)||'الصورة مبعتتش'); return } chPull(true);
       }).catch(function(er){ toast(er.message) });
     };
     img.src=fr.result;
@@ -1401,7 +1664,7 @@ var CREC={rec:null, chunks:[], t0:0};
 function setMicUI(on){
   var b=$('micChat'); if(!b) return;
   b.className='cbtn'+(on?' on':'');
-  b.textContent = on ? '■' : '🎤';
+  b.textContent = on ? '\u25A0' : '\u{1F3A4}';
 }
 function chatMic(){
   if (CREC.rec && CREC.rec.state==='recording'){ CREC.rec.stop(); return }
@@ -1410,6 +1673,7 @@ function chatMic(){
     var rec=new MediaRecorder(stream);
     CREC.rec=rec; CREC.chunks=[]; CREC.t0=Date.now();
     rec.ondataavailable=function(e){ if (e.data && e.data.size) CREC.chunks.push(e.data) };
+    setTimeout(function(){ try{ if (rec.state==='recording') rec.stop() }catch(e){} }, 45000);
     rec.onstop=function(){
       stream.getTracks().forEach(function(t){ t.stop() });
       var sec=Math.max(1, Math.round((Date.now()-CREC.t0)/1000));
@@ -1417,9 +1681,9 @@ function chatMic(){
       var fr=new FileReader();
       fr.onload=function(){
         var data=String(fr.result);
-        if (data.length>750000){ toast('التسجيل طويل — خليه أقصر'); setMicUI(false); return }
-        API.call('chatSend',{token:S.token, kind:'voice', media:data, dur:sec+'ث'}).then(function(r){
-          if(!r||!r.ok){ toast((r&&r.error)||'الصوت مبعتش'); return } pullChat(true);
+        if (data.length>320000){ toast('التسجيل طويل \u2014 خليه أقصر'); setMicUI(false); return }
+        chCall(chSendName(), {kind:'voice', media:data, dur:sec+'ث'}).then(function(r){
+          if(!r||!r.ok){ toast((r&&r.error)||'الصوت مبعتش'); return } chPull(true);
         }).catch(function(er){ toast(er.message) });
       };
       fr.readAsDataURL(blob);
@@ -1427,6 +1691,12 @@ function chatMic(){
     };
     rec.start(); setMicUI(true);
   }).catch(function(){ toast('محتاج إذن المايك') });
+}
+
+function delMsg(id){
+  chCall(chDelName(), {id:id}).then(function(r){
+    if (r&&r.ok){ toast('اتمسحت'); chPull(true) } else { toast('مش اتمسحت') }
+  });
 }
 
 function saveTemplates(){
@@ -1565,52 +1835,7 @@ function sendAudio(){
 
 /* ============ غرف المشرفين والإدارة ============ */
 var SUP={timer:null}, STAFF={timer:null};
-function stopRoomTimers(){ if(SUP.timer){clearInterval(SUP.timer);SUP.timer=null} if(STAFF.timer){clearInterval(STAFF.timer);STAFF.timer=null} }
-function roomRows(list, attr){
-  if(!list||!list.length) return '<tr><td colspan="4" class="empty">مفيش رسايل.</td></tr>';
-  return list.map(function(m){
-    return '<tr><td>'+esc(m.name)+'</td><td style="max-width:320px">'+esc(m.text)+'</td><td class="code">'+esc(m.time)+'</td>'+
-      '<td><button class="btn sm danger" '+attr+'="'+esc(m.id)+'">مسح</button></td></tr>';
-  }).join('');
-}
-function supRoomTable(list){
-  return roomBubbles(list, 'data-delsup', S.adminName);
-}
-function loadSupRoom(){
-  if(!S.group || !S.group.group) return;
-  API.call('supChatList',{token:S.adminToken, groupId:S.group.group.id}).then(function(r){
-    var b=$('supRoomBox'); if(!b) return;
-    if(!r||!r.ok){ b.innerHTML='<div class="empty">'+esc((r&&r.error)||'مش مسموح')+'</div>'; return }
-    b.innerHTML=supRoomTable(r.messages);
-    scrollMsgs(b);
-  });
-}
-function startSupRoom(){ stopRoomTimers(); loadSupRoom(); SUP.timer=setInterval(loadSupRoom, 8000) }
-function sendSupMsg(){
-  var i=$('supMsg'); if(!i) return; var txt=i.value.trim(); if(!txt) return;
-  i.value='';
-  API.call('supChatSend',{token:S.adminToken, groupId:S.group.group.id, text:txt}).then(function(r){
-    if(r&&r.ok) loadSupRoom(); else toast((r&&r.error)||'مش اتبعتت');
-  });
-}
-function delSupMsg(id){ API.call('supChatDelete',{token:S.adminToken, id:id}).then(function(){ loadSupRoom() }) }
-function openStaff(){ stopRoomTimers(); S.view='staff'; render(); loadStaff(); STAFF.timer=setInterval(loadStaff, 8000) }
-function loadStaff(){
-  API.call('staffList',{token:S.adminToken}).then(function(r){
-    var b=$('staffBox'); if(!b) return;
-    if(!r||!r.ok){ b.innerHTML='<div class="empty">'+esc((r&&r.error)||'مش مسموح')+'</div>'; return }
-    b.innerHTML=roomBubbles(r.messages,'data-delstaff',S.adminName);
-    scrollMsgs(b);
-  });
-}
-function sendStaff(){
-  var i=$('staffMsg'); if(!i) return; var txt=i.value.trim(); if(!txt) return;
-  i.value='';
-  API.call('staffSend',{token:S.adminToken, text:txt}).then(function(r){
-    if(r&&r.ok) loadStaff(); else toast((r&&r.error)||'مش اتبعتت');
-  });
-}
-function delStaffMsg(id){ API.call('staffDelete',{token:S.adminToken, id:id}).then(function(){ loadStaff() }) }
+function stopRoomTimers(){ chStop(); }
 
 /* ============ إقلاع ============ */
 (function boot(){
@@ -1635,8 +1860,8 @@ function delStaffMsg(id){ API.call('staffDelete',{token:S.adminToken, id:id}).th
     API.call('inviteLogin',{code:inv[1]}).then(function(r){
       if (r && r.ok){ history.replaceState({}, '', location.pathname); enterAdmin(r) }
       else {
-        S.view='adminLogin'; render();
-        var b=$('adminMsg'); if(b) b.innerHTML='<div class="err">'+esc((r&&r.error)||'الدعوة مش صالحة')+'</div>';
+        S.view='login'; S.loginRole='manager'; render();
+        var b=$('loginMsg'); if(b) b.innerHTML='<div class="err">'+esc((r&&r.error)||'الدعوة مش صالحة')+'</div>';
       }
     });
     return;
