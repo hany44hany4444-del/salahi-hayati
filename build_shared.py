@@ -1,7 +1,7 @@
 import json, sys
 cfg = json.load(open('firebase-config.json')) if len(sys.argv) < 2 else json.loads(sys.argv[1])
 s = open('app.html', encoding='utf-8').read()
-VER = '63'
+VER = '65'
 head = (
  '<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">\n'
  '<meta http-equiv="Pragma" content="no-cache">\n'
@@ -28,6 +28,13 @@ updater = """<script>
   }
   document.addEventListener("visibilitychange", function(){ if(!document.hidden) check() });
   window.addEventListener("focus", check);
+  window.addEventListener("pageshow", check);
+  try{
+    if (window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.App && Capacitor.Plugins.App.addListener){
+      Capacitor.Plugins.App.addListener("appStateChange", function(st){ if (!st || st.isActive) check() });
+      Capacitor.Plugins.App.addListener("resume", check);
+    }
+  }catch(e){}
   setTimeout(check, 4000);
 })();
 </script>

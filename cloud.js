@@ -239,6 +239,7 @@
     if (txt && hasLink(txt)) return Promise.resolve({ok:false, error:'ممنوع تبعت روابط في الغرفة'});
     return requireMember(uid).then(function(m){
       var d = {name:m.name, text:txt, time:nowHM(), ts:Date.now(), uid:uid, role:m.role, kind:kind, seen:[]};
+      if (arg && arg.prayer && ['fajr','dhuhr','asr','maghrib','isha'].indexOf(String(arg.prayer))>=0) d.prayer = String(arg.prayer);
       if (media) d.media = media;
       if (arg && arg.dur) d.dur = String(arg.dur).slice(0,6);
       if (arg && arg.fname) d.fname = String(arg.fname).slice(0,60);
