@@ -28,6 +28,50 @@ jobs:
       - name: patch manifest (mic permission)
         working-directory: android-app
         run: python3 patch_manifest.py
+      - name: patch MainActivity (disable webview cache)
+        working-directory: android-app
+        run: |
+          python3 - <<'PY'
+          import glob, re, io
+          paths = glob.glob('android/app/src/main/java/**/MainActivity.*', recursive=True)
+          if not paths:
+              raise SystemExit('MainActivity not found')
+          p = paths[0]
+          src = io.open(p, encoding='utf-8').read()
+          pkg = re.search(r'package\s+([\w.]+)', src).group(1)
+          if p.endswith('.kt'):
+              out = ('package ' + pkg + '\n\n'
+                     'import android.os.Bundle\n'
+                     'import android.webkit.WebSettings\n'
+                     'import com.getcapacitor.BridgeActivity\n\n'
+                     'class MainActivity : BridgeActivity() {\n'
+                     '  override fun onCreate(savedInstanceState: Bundle?) {\n'
+                     '    super.onCreate(savedInstanceState)\n'
+                     '    val wv = bridge.webView\n'
+                     '    wv.settings.cacheMode = WebSettings.LOAD_NO_CACHE\n'
+                     '    wv.clearCache(true)\n'
+                     '    wv.reload()\n'
+                     '  }\n'
+                     '}\n')
+          else:
+              out = ('package ' + pkg + ';\n\n'
+                     'import android.os.Bundle;\n'
+                     'import android.webkit.WebSettings;\n'
+                     'import android.webkit.WebView;\n'
+                     'import com.getcapacitor.BridgeActivity;\n\n'
+                     'public class MainActivity extends BridgeActivity {\n'
+                     '  @Override\n'
+                     '  public void onCreate(Bundle savedInstanceState) {\n'
+                     '    super.onCreate(savedInstanceState);\n'
+                     '    WebView wv = this.getBridge().getWebView();\n'
+                     '    wv.getSettings().setCacheMode(WebSettings.LOAD_NO_CACHE);\n'
+                     '    wv.clearCache(true);\n'
+                     '    wv.reload();\n'
+                     '  }\n'
+                     '}\n')
+          io.open(p, 'w', encoding='utf-8').write(out)
+          print('patched', p)
+          PY
       - name: gradle build
         working-directory: android-app/android
         run: |
