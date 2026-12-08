@@ -18,7 +18,7 @@ service cloud.firestore {
       allow create: if isAdmin()
         || (isSupOf(request.resource.data.groupId) && request.resource.data.role == 'child');
       allow update: if signedIn()
-        && resource.data.used == false
+        && resource.data.get('used', false) == false
         && request.resource.data.used == true
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used','usedBy','usedAt','groupIds']);
       allow update: if isAdmin();
@@ -32,7 +32,7 @@ service cloud.firestore {
         && request.auth.uid == uid
         && !exists(/databases/$(db)/documents/members/$(uid))
         && exists(/databases/$(db)/documents/codes/$(request.resource.data.code))
-        && get(/databases/$(db)/documents/codes/$(request.resource.data.code)).data.used == false
+        && get(/databases/$(db)/documents/codes/$(request.resource.data.code)).data.get('used', false) == false
         && get(/databases/$(db)/documents/codes/$(request.resource.data.code)).data.role == request.resource.data.role;
       allow update, delete: if isAdmin();
     }
