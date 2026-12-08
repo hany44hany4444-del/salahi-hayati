@@ -168,7 +168,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="cloud19.js?v=20"></script>
+<script src="cloud19.js?v=21"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -825,14 +825,29 @@ function viewAdminHome(){
 function viewTeam(){
   var a = S.home || {supervisors:[]};
   var isManager = (a.role==='owner' || a.role==='manager');
+  var allGroups = (a.groups||[]);
   var rows = (a.supervisors||[]).length ? a.supervisors.map(function(s){
-    return '<tr><td><b style="color:var(--green)">'+esc(s.name)+'</b></td>'+
+    var mine = s.groupIds || [];
+    var tr = '<tr><td><b style="color:var(--green)">'+esc(s.name)+'</b></td>'+
       '<td style="font-size:12.5px">'+esc((s.groupNames||[]).join('\u060C ')||'\u2014')+'</td>'+
       '<td><span class="code">'+esc(s.code)+'</span></td>'+
-      '<td>'+(s.used?'<span class="chip ok">دخل</span>':'<span class="chip wait">لسه</span>')+'</td></tr>';
-  }).join('') : '<tr><td colspan="4" class="empty">مفيش مشرفين بعد.</td></tr>';
+      '<td>'+(s.used?'<span class="chip ok">دخل</span>':'<span class="chip wait">لسه</span>')+'</td>'+
+      (isManager?'<td><button class="btn sm ghost" data-sup="'+esc(s.id)+'">'+(S.expandSup===s.id?'إخفاء':'توزيع')+'</button></td>':'')+
+      '</tr>';
+    if (isManager && S.expandSup===s.id){
+      var boxes = allGroups.length ? allGroups.map(function(g){
+        var on = mine.indexOf(g.id)>-1;
+        return '<label class="chk"><input type="checkbox" data-supg="'+esc(g.id)+'" data-sup="'+esc(s.id)+'" '+(on?'checked':'')+'> '+esc(g.name)+'</label>';
+      }).join('') : '<div class="empty">مفيش مجموعات لسه.</div>';
+      tr += '<tr><td colspan="5" style="background:#f7faf8;padding:10px 12px">'+
+        '<div style="font-size:12px;font-weight:800;color:#0b6b4f;margin-bottom:4px">مجموعات '+esc(s.name)+'</div>'+boxes+
+        '<div style="margin-top:8px"><button class="btn sm ghost" data-supclear="'+esc(s.id)+'">شيل من كل المجموعات</button></div>'+
+        '</td></tr>';
+    }
+    return tr;
+  }).join('') : '<tr><td colspan="'+(isManager?'5':'4')+'" class="empty">مفيش مشرفين بعد.</td></tr>';
   var listCard = isManager ? '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">المشرفون</h2>'+
-      '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>المجموعات</th><th>كود الدعوة</th><th>الحالة</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+      '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>المجموعات</th><th>كود الدعوة</th><th>الحالة</th>'+(isManager?'<th>توزيع</th>':'')+'</tr></thead><tbody>'+rows+'</tbody></table></div>'+
       '<p class="hint">التعيين في المجموعات من جوه المجموعة، من تاب «المشرفون».</p>'+
     '</div>' : '';
   var add = isManager ? '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">مشرف جديد</h2>'+
@@ -858,6 +873,34 @@ function viewTeam(){
       '<p class="hint">شات المشرفين والمديرين. الأطفال مش بيدخلوه.</p>'+
     '</div>'+
   '</div>';
+}
+
+function reloadTeam(){
+  API.call('adminHome',{token:S.adminToken}).then(function(r){
+    if (r && r.ok){ S.home=r; render(); if (CH.msgs && CH.msgs.length) paintMsgs(CH.msgs) }
+  });
+}
+
+function toggleSupGroup(supId, gid, on){
+  API.call('assignSupervisor',{token:S.adminToken, supervisorId:supId, groupId:gid, on:on}).then(function(r){
+    if (!r||!r.ok){ toast((r&&r.error)||'حصلت مشكلة'); return }
+    toast(on?'اتضاف للمجموعة':'اتشال من المجموعة');
+    reloadTeam();
+  });
+}
+
+function clearSupGroups(supId){
+  var a=S.home||{}; var s=((a.supervisors||[]).filter(function(x){return x.id===supId})[0])||null;
+  if (!s) return;
+  var ids=(s.groupIds||[]).slice();
+  if (!ids.length){ toast('مش مشرف على أي مجموعة'); return }
+  var i=0;
+  var step=function(){
+    if (i>=ids.length){ toast('اتشال من كل المجموعات'); reloadTeam(); return }
+    var gid=ids[i++];
+    API.call('assignSupervisor',{token:S.adminToken, supervisorId:supId, groupId:gid, on:false}).then(step).catch(step);
+  };
+  step();
 }
 
 function openManagers(){ S.view='managers'; render(); chOpen('admin', null, S.adminToken, S.adminName); }
@@ -1128,6 +1171,8 @@ document.addEventListener('click', function(e){
     var e6=near('[data-newcode]'); if (e6){ newChildCode(e6.getAttribute('data-newcode'), e6.getAttribute('data-name')); return }
     var e7=near('[data-delmsg]'); if (e7){ delMsg(e7.getAttribute('data-delmsg')); return }
     var e8=near('[data-pray]'); if (e8){ markPrayer(e8.getAttribute('data-pray')); return }
+    var es=near('[data-sup]'); if (es && es.tagName==='BUTTON'){ var sid=es.getAttribute('data-sup'); S.expandSup = (S.expandSup===sid? null : sid); render(); return }
+    var ec=near('[data-supclear]'); if (ec){ clearSupGroups(ec.getAttribute('data-supclear')); return }
     var e9=near('[data-emo]'); if (e9){ insertEmoji(e9.getAttribute('data-emo')); return }
     var ea=near('[data-stk]'); if (ea){ sendSticker(ea.getAttribute('data-stk')); return }
     var ae=t.getAttribute('data-eye');
@@ -1154,6 +1199,7 @@ document.addEventListener('input', function(e){
 document.addEventListener('change', function(e){
   var t=e.target;
   if (t.getAttribute && t.getAttribute('data-assign')){ assignSupervisor(t.getAttribute('data-assign'), t.checked) }
+  if (t.getAttribute && t.getAttribute('data-supg')){ toggleSupGroup(t.getAttribute('data-sup'), t.getAttribute('data-supg'), t.checked) }
   if (t.id==='imgFile'){ onImagePicked(e); return }
 });
 
