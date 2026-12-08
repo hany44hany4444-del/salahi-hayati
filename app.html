@@ -860,6 +860,8 @@ document.addEventListener('click', function(e){
   if (t.id==='addGroup'){ addGroup(); return }
   if (t.id==='addSupervisor'){ addSupervisor(); return }
   if (t.id==='addManager'){ addManager(); return }
+  if (t.id==='claimOwner'){ claimOwner(); return }
+  if (t.id==='exportLog'){ exportSheet(); return }
   if (t.id==='addChild'){ addChild(); return }
   if (t.id==='openChat'){ openChat(); return }
   if (t.id==='openStaff'){ openStaff(); return }
@@ -893,8 +895,6 @@ document.addEventListener('keydown', function(e){
   if (e.target && e.target.id==='groupName'){ addGroup() }
   if (e.target && e.target.id==='supName'){ addSupervisor() }
   if (e.target && e.target.id==='mgrName'){ addManager() }
-  if (e.target && e.target.id==='claimOwner'){ claimOwner() }
-  if (e.target && e.target.id==='exportLog'){ exportSheet() }
   if (e.target && e.target.id==='ownerCode'){ makeOwnerCode() }
   if (e.key==='Enter' && e.target && e.target.id==='supMsg'){ sendSupMsg() }
   if (e.key==='Enter' && e.target && e.target.id==='staffMsg'){ sendStaff() }
