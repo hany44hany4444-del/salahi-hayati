@@ -272,6 +272,37 @@
   };
   Cloud.adminLogin = function(){ return Promise.resolve({ok:false, error:'ادخل بكود المدير.'}) };
 
+  /* ---------- أول مرة: مالك التطبيق ---------- */
+  Cloud.ownerExists = function(){
+    return db.collection('meta').doc('owner').get()
+      .then(function(d){ return {ok:true, exists:d.exists} })
+      .catch(function(){ return {ok:true, exists:true} });
+  };
+
+  Cloud.setupOwner = function(arg){
+    var name = String((arg&&arg.name)||'').trim();
+    if (name.length < 2) return Promise.resolve({ok:false, error:'اكتب اسمك'});
+    return signedIn().then(function(u){
+      var batch = db.batch();
+      batch.set(db.collection('members').doc(u.uid), {role:'owner', name:name, groupIds:[], code:'', createdAt:Date.now()});
+      batch.set(db.collection('meta').doc('owner'), {uid:u.uid, name:name, at:Date.now()});
+      return batch.commit().then(function(){
+        return {ok:true, token:u.uid, role:'owner', name:name};
+      });
+    });
+  };
+
+  Cloud.addOwnerCode = function(arg){
+    var uid = arg && arg.token, name = String((arg&&arg.name)||'المالك');
+    return requireMember(uid).then(function(m){
+      if (m.role !== 'owner') throw new Error('مش مسموح');
+      return newCode().then(function(code){
+        return db.collection('codes').doc(code).set({role:'owner', name:name, groupIds:[], used:false, createdAt:Date.now(), by:uid})
+          .then(function(){ return {ok:true, code:code} });
+      });
+    });
+  };
+
   /* ---------- لوحة الإدارة ---------- */
   Cloud.adminHome = function(arg){
     var uid = arg && arg.token;
