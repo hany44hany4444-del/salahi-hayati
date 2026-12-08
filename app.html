@@ -937,6 +937,7 @@ function viewAdminHome(){
       row('openTeam', 'المشرفين', ns ? (ns+' مشرف \u00B7 توزيعهم على المجموعات') : 'مفيش مشرفين لسه')+
       row('openGroups', 'جروبات', ng ? (ng+' مجموعة \u00B7 اختار مجموعة تشوف المشرفين والأطفال والسجلات والمحادثة') : 'مفيش مجموعات لسه')+
     '</div></div>'+
+    (a.role && a.role!=='owner' ? '<div style="text-align:center;margin:20px 0 6px"><button class="link-btn" id="delMyAccount" style="color:var(--miss)">حذف حسابي</button></div>' : '')+
   '</div>';
 }
 
@@ -971,21 +972,22 @@ function viewTeam(){
       '<td><span class="code">'+esc(s.code)+'</span></td>'+
       '<td>'+(s.used?'<span class="chip ok">دخل</span>':'<span class="chip wait">لسه</span>')+'</td>'+
       (isManager?'<td><button class="btn sm ghost" data-sup="'+esc(s.id)+'">'+(S.expandSup===s.id?'إخفاء':'توزيع')+'</button></td>':'')+
+      (isManager?'<td><button class="btn sm danger" data-delsup="'+esc(s.id)+'" data-name="'+esc(s.name)+'">حذف</button></td>':'')+
       '</tr>';
     if (isManager && S.expandSup===s.id){
       var boxes = allGroups.length ? allGroups.map(function(g){
         var on = mine.indexOf(g.id)>-1;
         return '<label class="chk"><input type="checkbox" data-supg="'+esc(g.id)+'" data-sup="'+esc(s.id)+'" '+(on?'checked':'')+'> '+esc(g.name)+'</label>';
       }).join('') : '<div class="empty">مفيش مجموعات لسه.</div>';
-      tr += '<tr><td colspan="5" style="background:#f7faf8;padding:10px 12px">'+
+      tr += '<tr><td colspan="6" style="background:#f7faf8;padding:10px 12px">'+
         '<div style="font-size:12px;font-weight:800;color:#0b6b4f;margin-bottom:4px">مجموعات '+esc(s.name)+'</div>'+boxes+
         '<div style="margin-top:8px"><button class="btn sm ghost" data-supclear="'+esc(s.id)+'">شيل من كل المجموعات</button></div>'+
         '</td></tr>';
     }
     return tr;
-  }).join('') : '<tr><td colspan="'+(isManager?'5':'4')+'" class="empty">مفيش مشرفين بعد.</td></tr>';
+  }).join('') : '<tr><td colspan="'+(isManager?'6':'4')+'" class="empty">مفيش مشرفين بعد.</td></tr>';
   var listCard = isManager ? '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">المشرفون</h2>'+
-      '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>المجموعات</th><th>كود الدعوة</th><th>الحالة</th>'+(isManager?'<th>توزيع</th>':'')+'</tr></thead><tbody>'+rows+'</tbody></table></div>'+
+      '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>المجموعات</th><th>كود الدعوة</th><th>الحالة</th>'+(isManager?'<th>توزيع</th>':'')+(isManager?'<th>حذف</th>':'')+'</tr></thead><tbody>'+rows+'</tbody></table></div>'+
       '<p class="hint">التعيين في المجموعات من جوه المجموعة، من تاب «المشرفون».</p>'+
     '</div>' : '';
   var add = isManager ? '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">مشرف جديد</h2>'+
@@ -1036,8 +1038,8 @@ function viewManagers(){
   var isOwner = (a.role==='owner');
   var rows = (a.managers||[]).length ? a.managers.map(function(m){
     return '<tr><td>'+esc(m.name)+'</td><td><span class="code">'+esc(m.code)+'</span></td>'+
-      '<td>'+(m.used?'<span class="chip ok">دخل</span>':'<span class="chip wait">لسه</span>')+'</td></tr>';
-  }).join('') : '<tr><td colspan="3" class="empty">مفيش مديرين لسه.</td></tr>';
+      '<td>'+(m.used?'<span class="chip ok">دخل</span>':'<span class="chip wait">لسه</span>')+'</td>'+(isOwner?'<td><button class="btn sm danger" data-delmanager="'+esc(m.id)+'" data-name="'+esc(m.name)+'">حذف</button></td>':'')+'</tr>';
+  }).join('') : '<tr><td '+(isOwner?'4':'3')+' class="empty">مفيش مديرين لسه.</td></tr>';
   var add = isOwner ? '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">مدير جديد</h2>'+
       '<div class="row"><input id="mgrName" type="text" placeholder="اسم المدير"><button class="btn" id="addManager" style="flex:0 0 auto;width:auto">توليد كود</button></div>'+
       '<div id="mgrCodeBox">'+inviteBoxHtml('mgr')+'</div>'+
@@ -1047,7 +1049,7 @@ function viewManagers(){
       '<button class="link-btn" id="backBtn">رجوع</button></div>'+
     '<div class="card"><div class="glist"><button class="grow" data-room="admin"><b>محادثة المديرين</b><span>المالك والمديرين بس — صفحة كاملة لوحدها</span></button></div></div>'+
     '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">المديرون</h2>'+
-      '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>كود الدعوة</th><th>الحالة</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+      '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>كود الدعوة</th><th>الحالة</th>'+(isOwner?'<th>حذف</th>':'')+'</tr></thead><tbody>'+rows+'</tbody></table></div>'+
     '</div>'+
     add+
   '</div>';
@@ -1274,11 +1276,8 @@ document.addEventListener('click', function(e){
     render();
     return;
   }
-  if (t.id==='logout'){ localStorage.removeItem('salah_token'); localStorage.removeItem('salah_name');
-    sessionStorage.removeItem('salah_admin');
-    try { API.call('signOutOwner',{}).catch(function(){}) } catch(e){}
-    S.token=null; S.adminToken=null; S.home=null; S.group=null; S.role=null; S.adminName=null;
-    S.loginRole='student'; S.view='login'; stopRoomTimers(); render(); return }
+  if (t.id==='logout'){ doLogout(); return }
+  if (t.id==='delMyAccount'){ delMyAccount(); return }
   if (t.id==='backBtn'){ goBack(); return }
   if (t.id==='resetDemo'){ Local.resetDemo(); toast('اتصفّرت التجربة'); loadAdminHome(); return }
   if (t.id==='addGroup'){ addGroup(); return }
@@ -1314,6 +1313,8 @@ document.addEventListener('click', function(e){
     var e3=near('[data-child]'); if (e3){ openChild(e3.getAttribute('data-child')); return }
     var e4=near('[data-room]'); if (e4){ openRoom(e4.getAttribute('data-room'), (S.view==='group'?'group':(S.view==='team'?'team':(S.view==='managers'?'managers':'adminHome')))); return }
     var e5=near('[data-delchild]'); if (e5){ delChild(e5.getAttribute('data-delchild'), e5.getAttribute('data-name')); return }
+    var ed1=near('[data-delsup]'); if (ed1){ delSupervisor(ed1.getAttribute('data-delsup'), ed1.getAttribute('data-name')); return }
+    var ed2=near('[data-delmanager]'); if (ed2){ delManager(ed2.getAttribute('data-delmanager'), ed2.getAttribute('data-name')); return }
     var e6=near('[data-newcode]'); if (e6){ newChildCode(e6.getAttribute('data-newcode'), e6.getAttribute('data-name')); return }
     var eb=near('[data-bmenu]'); if (eb){
       var bm=eb.parentNode.querySelector('.bmenu');
@@ -1603,6 +1604,45 @@ function delChild(id, name){
   });
 }
 
+function doLogout(){
+  localStorage.removeItem('salah_token'); localStorage.removeItem('salah_name');
+  sessionStorage.removeItem('salah_admin');
+  try { API.call('signOutOwner',{}).catch(function(){}) } catch(e){}
+  S.token=null; S.adminToken=null; S.home=null; S.group=null; S.role=null; S.adminName=null;
+  S.loginRole='student'; S.view='login'; stopRoomTimers(); render();
+}
+
+function delSupervisor(id,name){
+  if (!confirmDelete(name)) return;
+  API.call('deleteStaff',{token:S.adminToken, staffId:id}).then(function(r){
+    if (r&&r.ok){
+      toast('اتحذف '+name);
+      API.call('adminHome',{token:S.adminToken}).then(function(h){
+        if (h&&h.ok) S.home=h;
+        S.expandSup=null; if (S.view!=='team' && S.view!=='group') S.view='team'; render();
+      });
+    } else { toast((r&&r.error)||'مش اتحذف') }
+  });
+}
+
+function delManager(id,name){
+  if (!confirmDelete(name)) return;
+  API.call('deleteStaff',{token:S.adminToken, staffId:id}).then(function(r){
+    if (r&&r.ok){
+      toast('اتحذف '+name);
+      API.call('adminHome',{token:S.adminToken}).then(function(h){ if (h&&h.ok) S.home=h; S.view='managers'; render() });
+    } else { toast((r&&r.error)||'مش اتحذف') }
+  });
+}
+
+function delMyAccount(){
+  var nm = S.adminName || 'حسابي';
+  if (!confirmDelete(nm)) return;
+  API.call('deleteMyAccount',{token:S.adminToken}).then(function(r){
+    if (r&&r.ok){ toast('اتحذف حسابك'); setTimeout(doLogout, 900) }
+    else { toast((r&&r.error)||'مش اتحذف') }
+  });
+}
 function confirmDelete(name){
   if (window.__delOk === name){ window.__delOk=null; return true }
   window.__delOk = name;
