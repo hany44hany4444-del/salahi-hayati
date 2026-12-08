@@ -1663,10 +1663,9 @@ function groupSupsTab(g){
   var all = (S.home && S.home.supervisors) || [];
   return '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">مشرفو المجموعة</h2>'+
       (all.length ? all.map(function(s){
-        var on = assignedIds.indexOf(s.id)>-1;
-        return '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'+
-          '<label class="chk" style="flex:1 1 auto"><input type="checkbox" data-assign="'+esc(s.id)+'" '+(on?'checked':'')+'> '+esc(s.name)+
-          (s.used?' <span class="chip ok">دخل</span>':' <span class="chip wait">لسه</span>')+'</label>'+
+        return '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid #f0ece0">'+
+          '<div class="chk" style="flex:1 1 auto">'+esc(s.name)+
+          (s.used?' <span class="chip ok">دخل</span>':' <span class="chip wait">لسه</span>')+'</div>'+
           (s.uid?'<button class="btn sm ghost" data-dm="'+esc(s.uid)+'" data-name="'+esc(s.name)+'" type="button">رسالة</button>':'')+'</div>';
       }).join('') : '<div class="empty">مفيش مشرفين لسه.</div>')+
       '<div class="row" style="margin-top:10px"><input id="supName" type="text" placeholder="اسم مشرف جديد للمجموعة دي"><button class="btn" id="addSupervisor" style="flex:0 0 auto;width:auto">توليد كود</button></div>'+
