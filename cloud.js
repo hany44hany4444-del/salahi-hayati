@@ -816,4 +816,25 @@
   };
 
   window.Cloud = Cloud;
+  /* ===== كاش في الميموري: التنقل جوه البرنامج من غير قراءة سيرفر كل مرة ===== */
+  var CACHE = {};
+  Cloud.clearCache = function(){ CACHE = {} };
+  function memoCall(key, ttl, fn){
+    var c = CACHE[key], now = Date.now();
+    if (c && (now - c.at) < ttl) return Promise.resolve(c.v);
+    return fn().then(function(v){
+      if (v && v.ok !== false) CACHE[key] = {v:v, at:Date.now()};
+      return v;
+    });
+  }
+  (function(){
+    var _home = Cloud.adminHome, _group = Cloud.groupData;
+    Cloud.adminHome = function(a){ return memoCall('home:'+((a&&a.token)||''), 45000, function(){ return _home(a) }) };
+    Cloud.groupData = function(a){ return memoCall('group:'+((a&&a.groupId)||''), 30000, function(){ return _group(a) }) };
+    var WRITES = ['addGroup','addChild','delChild','newChildCode','addSupervisor','assignSupervisor','addManager','markPrayer','saveTemplates','chatSend','supChatSend','staffSend','adminChatSend','chatDelete','supChatDelete','staffDelete','adminChatDelete','postAdhan','exportSheet'];
+    WRITES.forEach(function(n){
+      var f = Cloud[n]; if (typeof f !== 'function') return;
+      Cloud[n] = function(a){ Cloud.clearCache(); return f(a) };
+    });
+  })();
 })();
