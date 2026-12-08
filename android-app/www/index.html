@@ -308,12 +308,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="75">
-<script>window.APP_VERSION="75";</script>
-<script src="fb-sdk-10.12.2.min.js?v=75"></script>
+<meta name="app-version" content="76">
+<script>window.APP_VERSION="76";</script>
+<script src="fb-sdk-10.12.2.min.js?v=76"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=75"></script>
-<script src="cloud.js?v=75"></script>
+<script src="localdb.js?v=76"></script>
+<script src="cloud.js?v=76"></script>
+<script src="notify.js?v=76"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -1890,6 +1891,11 @@ function loadHome(){
     }
     S.name=r.name; S.group=r.group; S.session=r;
     S.view='home'; render();
+    try{ if (window.NOTIF) NOTIF.schedulePrayers(10) }catch(e){}
+    try{
+      var pend = localStorage.getItem('salah_open_prayer');
+      if (pend){ localStorage.removeItem('salah_open_prayer'); setTimeout(function(){ flashPrayer(pend) }, 600) }
+    }catch(e){}
   }).catch(function(){ S.view='login'; render(); });
 }
 
@@ -1939,6 +1945,7 @@ function loadAdminHome(){ /* menu */
     }
     S.homeStale = false; S.homeLoading = false; S.homeErr = null;
     S.home=r; writeHomeCache(r);
+    try{ if (window.NOTIF){ NOTIF.scheduleWeekly(); refreshSupervisorReminder(); } }catch(e){}
     if (S.view!=='groups') S.view='adminHome';
     render();
     perfMark('home:paint(server)');
@@ -2768,6 +2775,64 @@ function exportPdf(){
   }).catch(function(){ toast('مش قادر أطلع PDF هنا') });
 }
 
+/* ===== الإشعارات المحلية ===== */
+function flashPrayer(p){
+  if (!p) return;
+  var el = document.querySelector('[data-pray="'+p+'"]');
+  if (el){
+    try{ el.scrollIntoView({block:'center', behavior:'smooth'}) }catch(e){}
+    el.classList.add('flash');
+    setTimeout(function(){ el.classList.remove('flash') }, 1600);
+  }
+}
+function handleNotifTap(ex){
+  ex = ex || {};
+  if (ex.kind === 'prayer'){
+    try{
+      if (S.token){ S.view = 'home'; render(); loadHome(); setTimeout(function(){ flashPrayer(ex.prayer) }, 700); }
+      else { localStorage.setItem('salah_open_prayer', String(ex.prayer||'')); }
+    }catch(e){}
+    return;
+  }
+  if (ex.kind === 'supervisor'){
+    try{ if (S.adminToken){ S.view = 'adminHome'; render(); loadAdminHome(); } }catch(e){}
+    return;
+  }
+  if (ex.kind === 'weekly'){
+    try{
+      if (!S.adminToken) return;
+      var g = (S.home && S.home.groups && S.home.groups[0]) ? S.home.groups[0].id : null;
+      if (!g){ S.view='adminHome'; render(); loadAdminHome(); return }
+      openLogTab('week');
+      setTimeout(function(){ try{ exportPdf() }catch(e){} }, 2200);
+    }catch(e){}
+  }
+}
+function computeMissing(){
+  if (!S.adminToken || !S.home || !S.home.groups) return Promise.resolve(null);
+  var gs = (S.home.groups || []).slice(0, 3);
+  if (!gs.length) return Promise.resolve(null);
+  return Promise.all(gs.map(function(g){
+    return API.call('groupLog', {token: S.adminToken, groupId: g.id, range: 'day'}).then(function(r){
+      if (!r || !r.ok) return [];
+      var have = {};
+      (r.rows || []).forEach(function(x){ var k = x.childId || x.name; if (k) have[k] = true });
+      return (r.children || []).filter(function(k){ return !have[k.id] && !have[k.name] }).map(function(k){ return k.name });
+    }).catch(function(){ return [] });
+  })).then(function(arrs){
+    var all = [];
+    arrs.forEach(function(a){ a.forEach(function(n){ if (n && all.indexOf(n) < 0) all.push(n) }) });
+    return all;
+  }).catch(function(){ return null });
+}
+function refreshSupervisorReminder(){
+  if (!S.adminToken) return;
+  computeMissing().then(function(names){
+    if (names === null) return;
+    try{ NOTIF.setSupervisorReminder(names) }catch(e){}
+  }).catch(function(){});
+}
+
 /* زرار الرجوع بتاع أندرويد: يرجّع جوه التطبيق، ويخرج من الشاشة الرئيسية بس */
 function isHomeView(){
   var v = S.view;
@@ -2893,6 +2958,6 @@ function stopRoomTimers(){ chStop(); }
   }).catch(function(){ S.view='login'; render() });
 })();
 </script>
-<script>try{initBackButton()}catch(e){}</script>
+<script>try{initBackButton()}catch(e){};try{if(window.NOTIF)NOTIF.init(handleNotifTap)}catch(e){}</script>
 <!-- التحديث جوه التطبيق بيتعمل بالحزمة المحلية، مش بريلود من الموقع --></body>
 </html>

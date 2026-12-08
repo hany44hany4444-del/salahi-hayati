@@ -16,5 +16,11 @@ if 'RecognitionService' not in s:
        '        </intent>\n'
        '    </queries>\n')
     s=s.replace('    <application', q+'    <application',1)
+if 'POST_NOTIFICATIONS' not in s:
+    extra=('    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n'
+           '    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n'
+           '    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n'
+           '    <uses-permission android:name="android.permission.WAKE_LOCK" />\n')
+    s=s.replace('<application', extra+'    <application',1)
 io.open(p,'w',encoding='utf-8').write(s)
 print('manifest patched:', 'RECORD_AUDIO' in s, 'RecognitionService' in s)
