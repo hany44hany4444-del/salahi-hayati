@@ -172,7 +172,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="cloud.js?v=22"></script>
+<script src="cloud.js?v=23"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -904,13 +904,9 @@ function viewTeam(){
   return '<div class="wrap wide">'+brand()+
     '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">المشرفين</h2>'+
       '<button class="link-btn" id="backBtn">رجوع</button></div>'+
+    '<div class="card"><div class="glist"><button class="grow" data-room="staff"><b>شات المشرفين</b><span>المشرفين والمديرين — يفتح في صفحة كاملة لوحده</span></button></div></div>'+
     listCard+
     add+
-    '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">شات المشرفين</h2>'+
-      '<div class="msgs" id="msgs"><div class="empty">بيتحمّل…</div></div>'+
-      composerHtml()+
-      '<p class="hint">شات المشرفين والمديرين. الأطفال مش بيدخلوه.</p>'+
-    '</div>'+
   '</div>';
 }
 
@@ -942,7 +938,7 @@ function clearSupGroups(supId){
   step();
 }
 
-function openManagers(){ S.view='managers'; render(); chOpen('admin', null, S.adminToken, S.adminName); }
+function openManagers(){ S.view='managers'; render(); }
 
 function viewManagers(){
   var a = S.home || {managers:[]};
@@ -958,15 +954,11 @@ function viewManagers(){
   return '<div class="wrap wide">'+brand()+
     '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">المديرين</h2>'+
       '<button class="link-btn" id="backBtn">رجوع</button></div>'+
+    '<div class="card"><div class="glist"><button class="grow" data-room="admin"><b>محادثة المديرين</b><span>المالك والمديرين بس — صفحة كاملة لوحدها</span></button></div></div>'+
     '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">المديرون</h2>'+
       '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>كود الدعوة</th><th>الحالة</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
     '</div>'+
     add+
-    '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">محادثة المديرين</h2>'+
-      '<div class="msgs" id="msgs"><div class="empty">بيتحمّل…</div></div>'+
-      composerHtml()+
-      '<p class="hint">محادثة المديرين بس: المالك والمديرين. المشرفين والأطفال مش بيدخلوها.</p>'+
-    '</div>'+
   '</div>';
 }
 
@@ -1127,21 +1119,25 @@ function viewChild(){
 function openRoom(kind, from){
   S.room = {kind:kind, from:from||'adminHome'};
   S.view='room'; render();
-  var gid = (kind==='staff') ? null : ((S.group&&S.group.group)?S.group.group.id:null);
+  var gid = (kind==='staff'||kind==='admin') ? null : ((S.group&&S.group.group)?S.group.group.id:null);
   chOpen(kind, gid, S.adminToken, S.adminName);
 }
 
 function viewRoom(){
   var k = (S.room&&S.room.kind)||'kids';
   var gname = (S.group&&S.group.group&&S.group.group.name)||'';
-  var t = k==='staff' ? 'الغرفة الإدارية' : (k==='sup' ? ('غرفة المشرفين \u2014 '+gname) : ('غرفة الأطفال \u2014 '+gname));
+  var t = k==='staff' ? 'شات المشرفين' : (k==='admin' ? 'محادثة المديرين' : (k==='sup' ? ('غرفة المشرفين \u2014 '+gname) : ('غرفة الأطفال \u2014 '+gname)));
   return chatPageHtml(t, 'رجوع');
 }
 
 function goBack(){
   chStop(); stopRoomTimers();
   var v = S.view;
-  if (v==='room'){ if (S.room && S.room.from==='group'){ S.view='group'; S.gtab=null; render() } else { S.view='adminHome'; render() } }
+  if (v==='room'){ var f=(S.room&&S.room.from)||'adminHome';
+    if (f==='group'){ S.view='group'; S.gtab=null; render() }
+    else if (f==='team'){ S.view='team'; render() }
+    else if (f==='managers'){ S.view='managers'; render() }
+    else { S.view='adminHome'; render() } }
   else if (v==='chat'){ S.view='home'; render() }
   else if (v==='child'){ S.view='group'; S.gtab='kids'; render() }
   else if (v==='group'){ if (S.gtab){ S.gtab=null; render() } else { S.view='adminHome'; render() } }
@@ -1206,7 +1202,7 @@ document.addEventListener('click', function(e){
   if (t.id==='saveTpl'){ saveTemplates(); return }
   if (t.id==='addChild'){ addChild(); return }
   if (t.id==='openChat'){ openChat(); return }
-  if (t.id==='openTeam'){ S.view='team'; render(); chOpen('staff', null, S.adminToken, S.adminName); return }
+  if (t.id==='openTeam'){ S.view='team'; render(); return }
   if (t.id==='openManagers'){ openManagers(); return }
   if (t.id==='sendMsg'){ sendMsg(); return }
   if (t.id==='emojiBtn'){ toggleEmoji(); return }
@@ -1222,7 +1218,7 @@ document.addEventListener('click', function(e){
     var e1=near('[data-gtab]'); if (e1){ S.gtab=e1.getAttribute('data-gtab'); S.view='group'; render(); return }
     var e2=near('[data-open-group]'); if (e2){ openGroup(e2.getAttribute('data-open-group')); return }
     var e3=near('[data-child]'); if (e3){ openChild(e3.getAttribute('data-child')); return }
-    var e4=near('[data-room]'); if (e4){ openRoom(e4.getAttribute('data-room'), (S.view==='group'?'group':'adminHome')); return }
+    var e4=near('[data-room]'); if (e4){ openRoom(e4.getAttribute('data-room'), (S.view==='group'?'group':(S.view==='team'?'team':(S.view==='managers'?'managers':'adminHome')))); return }
     var e5=near('[data-delchild]'); if (e5){ delChild(e5.getAttribute('data-delchild'), e5.getAttribute('data-name')); return }
     var e6=near('[data-newcode]'); if (e6){ newChildCode(e6.getAttribute('data-newcode'), e6.getAttribute('data-name')); return }
     var e7=near('[data-delmsg]'); if (e7){ delMsg(e7.getAttribute('data-delmsg')); return }
