@@ -274,7 +274,8 @@
 
   /* ---------- أول مرة: مالك التطبيق ---------- */
   Cloud.ownerExists = function(){
-    return db.collection('meta').doc('owner').get()
+    return signedIn()
+      .then(function(){ return db.collection('meta').doc('owner').get() })
       .then(function(d){ return {ok:true, exists:d.exists} })
       .catch(function(){ return {ok:true, exists:true} });
   };
