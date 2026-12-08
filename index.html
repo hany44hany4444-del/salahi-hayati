@@ -917,8 +917,21 @@ function enterAdmin(r){
   loadAdminHome();
 }
 
+function loadHome(){
+  if (!S.token){ S.view='login'; render(); return }
+  API.call('session',{token:S.token}).then(function(r){
+    if (!r || !r.ok){
+      localStorage.removeItem('salah_token'); localStorage.removeItem('salah_name');
+      S.token=null; S.view='login'; render(); return;
+    }
+    S.name=r.name; S.group=r.group; S.session=r;
+    S.view='home'; render();
+  }).catch(function(){ S.view='login'; render(); });
+}
+
 function loadAdminHome(){
   API.call('adminHome',{token:S.adminToken}).then(function(r){
+    if (r && r.ok===false){ sessionStorage.removeItem('salah_admin'); S.adminToken=null; S.view='login'; render(); return }
     if (!r||!r.ok){ S.view='adminLogin'; render(); return }
     S.home=r; S.view='adminHome'; render();
   }).catch(function(){ S.view='adminLogin'; render() });
