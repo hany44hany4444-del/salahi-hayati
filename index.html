@@ -569,11 +569,11 @@ var Local = (function(){
 /* ============ العرض ============ */
 function render(){
   var app=$('app');
-  if ((S.view==='login' || S.view==='adminLogin') && typeof S.noOwner==='undefined' && !S.ownerChecked){
+  if (typeof S.noOwner==='undefined' && !S.ownerChecked){
     S.ownerChecked = true;
     API.call('ownerExists',{}).then(function(r){
       S.noOwner = !(r && r.exists);
-      if (S.view==='login' || S.view==='adminLogin') render();
+      render();
     }).catch(function(){});
   }
   if (S.view==='login')           app.innerHTML = viewLogin();
@@ -741,6 +741,7 @@ function viewAdminHome(){
   ) : '';
 
   return '<div class="wrap wide">'+brand()+
+    ownerSetupCard()+
     '<div class="card">'+
       '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">'+
         (a.role==='supervisor' ? 'مجموعاتي' : 'كل المجموعات')+'</h2>'+
@@ -920,7 +921,7 @@ function claimOwner(){
   box.innerHTML='<div class="hint">جاري الإنشاء...</div>';
   API.call('setupOwner',{name:name}).then(function(r){
     if (!r||!r.ok){ box.innerHTML='<div class="err">'+esc((r&&r.error)||'حصلت مشكلة')+'</div>'; return }
-    S.noOwner=false; enterAdmin(r);
+    S.noOwner=false; S.ownerChecked=true; enterAdmin(r);
   }).catch(function(e){ box.innerHTML='<div class="err">'+esc(e.message)+'</div>' });
 }
 
