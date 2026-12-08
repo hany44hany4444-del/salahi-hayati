@@ -177,6 +177,10 @@ function prayerLabel(k){
 var DEMO = (location.search.indexOf('demo') > -1) || (!window.google || !window.google.script);
 var API = {
   call: function(fn, arg){
+    if (window.Cloud && window.FIREBASE_CONFIG){
+      try { return Promise.resolve(Cloud[fn](arg)) }
+      catch (e) { return Promise.reject(e) }
+    }
     if (!DEMO && window.google && google.script.run){
       return new Promise(function(res, rej){
         google.script.run.withSuccessHandler(res)
