@@ -24,6 +24,13 @@
       auth.signInAnonymously().then(function(c){ res(c.user) }).catch(rej);
     });
   }
+  function freshAuth(){
+    return new Promise(function(res,rej){
+      var u = auth.currentUser;
+      if (!u) return signedIn().then(res, rej);
+      auth.signOut().then(function(){ return signedIn() }).then(res).catch(rej);
+    });
+  }
   function memberOf(uid){
     return db.collection('members').doc(uid).get().then(function(d){ return d.exists ? d.data() : null });
   }
@@ -80,21 +87,26 @@
   Cloud.loginWithCode = function(arg){
     var code = String((arg&&arg.code)||'').trim();
     return signedIn().then(function(u){
-      return db.collection('codes').doc(code).get().then(function(snap){
-        if (!snap.exists) return {ok:false, error:'الكود مش صح.'};
-        var c = snap.data();
-        if (c.role !== 'child') return {ok:false, error:'الكود ده مش كود طالب.'};
-        if (c.used) return {ok:false, error:'الكود ده اتستخدم قبل كده.'};
-        var childRef = db.collection('groups').doc(c.groupId).collection('children').doc(c.childId);
-        var batch = db.batch();
-        batch.set(db.collection('members').doc(u.uid), {
-          role:'child', name:c.name, groupId:c.groupId, childId:c.childId, code:code, createdAt:Date.now()
-        });
-        batch.update(snap.ref, {used:true, usedBy:u.uid, usedAt:Date.now()});
-        return batch.commit().then(function(){
-          // بعد ما العضوية اتسجلت، نعلّم سطر الطفل (القواعد بتسمح للطفل يعدّل سطره هو بس)
-          return childRef.update({used:true, uid:u.uid}).catch(function(){}).then(function(){
-            return {ok:true, token:u.uid, name:c.name};
+      return memberOf(u.uid).then(function(ex){
+        if (ex && ex.role!=='child') return freshAuth();
+        return u;
+      }).then(function(u2){
+        return db.collection('codes').doc(code).get().then(function(snap){
+          if (!snap.exists) return {ok:false, error:'الكود مش صح.'};
+          var c = snap.data();
+          if (c.role !== 'child') return {ok:false, error:'الكود ده مش كود طالب.'};
+          if (c.used) return {ok:false, error:'الكود ده اتستخدم قبل كده.'};
+          var childRef = db.collection('groups').doc(c.groupId).collection('children').doc(c.childId);
+          var batch = db.batch();
+          batch.set(db.collection('members').doc(u2.uid), {
+            role:'child', name:c.name, groupId:c.groupId, childId:c.childId, code:code, createdAt:Date.now()
+          });
+          batch.update(snap.ref, {used:true, usedBy:u2.uid, usedAt:Date.now()});
+          return batch.commit().then(function(){
+            // بعد ما العضوية اتسجلت، نعلّم سطر الطفل (القواعد بتسمح للطفل يعدّل سطره هو بس)
+            return childRef.update({used:true, uid:u2.uid}).catch(function(){}).then(function(){
+              return {ok:true, token:u2.uid, name:c.name};
+            });
           });
         });
       });
@@ -374,27 +386,31 @@
   /* ---------- دخول الإدارة ---------- */
   Cloud.inviteLogin = function(arg){
     var code = String((arg&&arg.code)||'').trim(), expect = arg && arg.expect;
+    function consume(u){
+      return db.collection('codes').doc(code).get().then(function(snap){
+        if (!snap.exists) return {ok:false, error:'كود الدعوة مش صح.'};
+        var c = snap.data();
+        if (c.role === 'child') return {ok:false, error:'الكود ده كود طالب.'};
+        if (c.used) return {ok:false, error:'كود الدعوة ده اتستخدم قبل كده.'};
+        var okExpect = !expect || expect===c.role || (expect==='manager' && c.role==='owner');
+        if (!okExpect) return {ok:false, error:'الكود ده بتاع '+(c.role==='owner'||c.role==='manager'?'مدير مشرفين':'مشرف')+'.'};
+        var batch = db.batch();
+        batch.set(db.collection('members').doc(u.uid), {
+          role:c.role, name:c.name, groupIds:c.groupIds||[], staffId:c.staffId||null, code:code, createdAt:Date.now()
+        });
+        batch.update(snap.ref, {used:true, usedBy:u.uid, usedAt:Date.now()});
+        return batch.commit().then(function(){
+          return {ok:true, token:u.uid, role:c.role, name:c.name, groupIds:c.groupIds||[]};
+        });
+      });
+    }
     return signedIn().then(function(u){
       return memberOf(u.uid).then(function(existing){
-        if (existing && existing.role !== 'child'){
-          return {ok:true, token:u.uid, role:existing.role, name:existing.name, groupIds:existing.groupIds||[]};
-        }
-        return db.collection('codes').doc(code).get().then(function(snap){
-          if (!snap.exists) return {ok:false, error:'كود الدعوة مش صح.'};
-          var c = snap.data();
-          if (c.role === 'child') return {ok:false, error:'الكود ده كود طالب.'};
-          if (c.used) return {ok:false, error:'كود الدعوة ده اتستخدم قبل كده.'};
-          var okExpect = !expect || expect===c.role || (expect==='manager' && c.role==='owner');
-          if (!okExpect) return {ok:false, error:'الكود ده بتاع '+(c.role==='owner'||c.role==='manager'?'مدير مشرفين':'مشرف')+'.'};
-          var batch = db.batch();
-          batch.set(db.collection('members').doc(u.uid), {
-            role:c.role, name:c.name, groupIds:c.groupIds||[], staffId:c.staffId||null, code:code, createdAt:Date.now()
-          });
-          batch.update(snap.ref, {used:true, usedBy:u.uid, usedAt:Date.now()});
-          return batch.commit().then(function(){
-            return {ok:true, token:u.uid, role:c.role, name:c.name, groupIds:c.groupIds||[]};
-          });
-        });
+        var reuse = existing && existing.role!=='child' &&
+          (!expect || existing.role===expect || (expect==='manager' && existing.role==='owner'));
+        if (reuse) return {ok:true, token:u.uid, role:existing.role, name:existing.name, groupIds:existing.groupIds||[]};
+        if (existing) return freshAuth().then(consume);
+        return consume(u);
       });
     });
   };
