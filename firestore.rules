@@ -28,7 +28,8 @@ service cloud.firestore {
         && request.resource.data.used == true
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used','usedBy','usedAt','groupIds']);
       allow update: if isAdmin();
-      allow delete: if isAdmin();
+      // المالك والمديرين يحذفوا أي كود، وصاحب الكود يقدر يحذف كوده هو (حذف حسابي)
+      allow delete: if isAdmin() || (signedIn() && code == me().get('code', ''));
     }
 
     // الأعضاء: كل واحد بيقرا نفسه، والمدير بيقرا الكل. الإنشاء بكود صالح، والمالك بجيميله المتأكد
@@ -50,7 +51,7 @@ service cloud.firestore {
         || (request.auth.uid == uid
             && request.resource.data.role == 'owner'
             && isOwnerEmail());
-      allow delete: if isAdmin();
+      allow delete: if isAdmin() || request.auth.uid == uid;
     }
 
     // مالك واحد: مربوط بجيميل متأكد
@@ -142,8 +143,13 @@ service cloud.firestore {
     // بيانات المشرفين والمديرين
     match /staff/{sid} {
       allow read: if isAdmin();
-      allow create, update, delete: if isAdmin();
-      allow update: if isAdmin();
+      allow create, update: if isAdmin();
+      allow delete: if isAdmin();
+      // صاحب الحساب يقدر يحذف سطر نفسه بس (حذف حسابي) — مش المالك
+      allow delete: if signedIn()
+        && resource.data.get('role', '') != 'owner'
+        && resource.data.get('code', '') != ''
+        && resource.data.get('code', '') == me().get('code', '');
     }
   }
 }
