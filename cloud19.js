@@ -302,6 +302,55 @@
     });
   };
 
+  /* ---------- محادثة المديرين ---------- */
+  function requireManagerRole(uid){
+    return requireMember(uid).then(function(m){
+      if (!(m.role==='owner' || m.role==='manager')) throw new Error('محادثة المديرين للمديرين بس');
+      return m;
+    });
+  }
+  Cloud.adminChatList = function(arg){
+    var uid = arg && arg.token;
+    return requireManagerRole(uid).then(function(){
+      return db.collection('adminchat').orderBy('ts').limitToLast(60).get().then(function(q){
+        var list=[];
+        q.forEach(function(d){ var r=d.data(); list.push({id:d.id, name:r.name, role:r.role, text:r.text, time:r.time, kind:r.kind||'text', media:r.media||'', dur:r.dur||'', uid:r.uid||'', seen:r.seen||[]}) });
+        return {ok:true, messages:list};
+      });
+    });
+  };
+  Cloud.adminChatSend = function(arg){
+    var uid = arg && arg.token;
+    var kind = String((arg&&arg.kind)||'text');
+    var txt = String((arg&&arg.text)||'').trim().slice(0,300);
+    var media = String((arg&&arg.media)||'');
+    if (['text','sticker','image','voice'].indexOf(kind) < 0) kind='text';
+    if (kind==='text' && !txt) return Promise.resolve({ok:false, error:'الرسالة فاضية'});
+    if (media && media.length > 800000) return Promise.resolve({ok:false, error:'الملف كبير — جرّب حاجة أصغر'});
+    if (txt && hasLink(txt)) return Promise.resolve({ok:false, error:'ممنوع تبعت روابط في الغرفة'});
+    return requireManagerRole(uid).then(function(m){
+      var d = {name:m.name, role:m.role, text:txt, time:nowHM(), ts:Date.now(), uid:uid, kind:kind, seen:[]};
+      if (media) d.media = media;
+      if (arg && arg.dur) d.dur = String(arg.dur).slice(0,6);
+      return db.collection('adminchat').add(d).then(function(){ return {ok:true} });
+    });
+  };
+  Cloud.adminChatSeen = function(arg){
+    var uid = arg && arg.token, ids = (arg&&arg.ids)||[];
+    if (!ids.length) return Promise.resolve({ok:true});
+    return requireManagerRole(uid).then(function(){
+      return Promise.all(ids.slice(0,30).map(function(id){
+        return db.collection('adminchat').doc(id).update({seen: firebase.firestore.FieldValue.arrayUnion(uid)}).catch(function(){});
+      })).then(function(){ return {ok:true} });
+    });
+  };
+  Cloud.adminChatDelete = function(arg){
+    var uid = arg && arg.token, id = arg && arg.id;
+    return requireManagerRole(uid).then(function(){
+      return db.collection('adminchat').doc(id).delete().then(function(){ return {ok:true} });
+    });
+  };
+
   /* ---------- دخول الإدارة ---------- */
   Cloud.inviteLogin = function(arg){
     var code = String((arg&&arg.code)||'').trim(), expect = arg && arg.expect;
