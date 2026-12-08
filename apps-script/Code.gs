@@ -299,6 +299,29 @@ function saveAudio_(base64, mime, name, prayerAr, date, time) {
   return folder.createFile(blob).getUrl();
 }
 
+
+/* صوت بيتضاف بعد ما الصلاة تتسجل */
+function attachAudio(arg) {
+  var child = childByToken_(arg && arg.token);
+  if (!child) return {ok: false, error: 'الجلسة انتهت'};
+  var key = String(arg.prayer || '');
+  if (PRAYERS.indexOf(key) < 0) return {ok: false, error: 'صلاة غير معروفة'};
+  var tab = groupTab_(child.groupId);
+  if (!tab || tab.getLastRow() < 2) return {ok: false, error: 'التسجيل مش موجود'};
+
+  var today = todayKey_();
+  var arName = PRAYER_AR[key];
+  var rows = tab.getDataRange().getValues();
+  for (var i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]) === today && String(rows[i][2]) === child.name && String(rows[i][3]) === arName) {
+      var url = saveAudio_(arg.audio, arg.mime, child.name, arName, today, String(rows[i][1]));
+      tab.getRange(i + 1, 7).setValue(url);
+      return {ok: true, audioUrl: url};
+    }
+  }
+  return {ok: false, error: 'التسجيل مش موجود'};
+}
+
 /* ============ API: الغرفة ============ */
 function chatList(arg) {
   var child = childByToken_(arg && arg.token);
