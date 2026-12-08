@@ -230,11 +230,11 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="57">
-<script>window.APP_VERSION="57";</script>
-<script src="fb-sdk-10.12.2.min.js?v=57"></script>
+<meta name="app-version" content="58">
+<script>window.APP_VERSION="58";</script>
+<script src="fb-sdk-10.12.2.min.js?v=58"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="cloud.js?v=57"></script>
+<script src="cloud.js?v=58"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -2333,6 +2333,28 @@ function exportPdf(){
   }).catch(function(){ toast('مش قادر أطلع PDF هنا') });
 }
 
+/* زرار الرجوع بتاع أندرويد: يرجّع جوه التطبيق، ويخرج من الشاشة الرئيسية بس */
+function isHomeView(){
+  var v = S.view;
+  return v === 'login' || v === 'adminHome' || v === 'home';
+}
+function initBackButton(){
+  var tries = 0;
+  (function attach(){
+    var AppP = capPlugin('App');
+    if (!AppP || !AppP.addListener){ if (++tries < 25) setTimeout(attach, 400); return }
+    AppP.addListener('backButton', function(){
+      try{
+        var sheet = document.querySelector('#sheet.open');
+        if (sheet){ closeSheet(); return }
+        if (S.view === 'login'){ return }
+        if (isHomeView()){ if (AppP.exitApp) AppP.exitApp(); return }
+        goBack();
+      }catch(e){}
+    });
+  })();
+}
+
 function stopRec(){
   if (REC.timer){ clearInterval(REC.timer); REC.timer=null }
   if (REC.recorder && REC.recorder.state!=='inactive'){ try{ REC.recorder.stop() }catch(e){} }
@@ -2436,6 +2458,7 @@ function stopRoomTimers(){ chStop(); }
   }).catch(function(){ S.view='login'; render() });
 })();
 </script>
+<script>try{initBackButton()}catch(e){}</script>
 <script>
 (function(){
   var V=window.APP_VERSION;

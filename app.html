@@ -2325,6 +2325,28 @@ function exportPdf(){
   }).catch(function(){ toast('مش قادر أطلع PDF هنا') });
 }
 
+/* زرار الرجوع بتاع أندرويد: يرجّع جوه التطبيق، ويخرج من الشاشة الرئيسية بس */
+function isHomeView(){
+  var v = S.view;
+  return v === 'login' || v === 'adminHome' || v === 'home';
+}
+function initBackButton(){
+  var tries = 0;
+  (function attach(){
+    var AppP = capPlugin('App');
+    if (!AppP || !AppP.addListener){ if (++tries < 25) setTimeout(attach, 400); return }
+    AppP.addListener('backButton', function(){
+      try{
+        var sheet = document.querySelector('#sheet.open');
+        if (sheet){ closeSheet(); return }
+        if (S.view === 'login'){ return }
+        if (isHomeView()){ if (AppP.exitApp) AppP.exitApp(); return }
+        goBack();
+      }catch(e){}
+    });
+  })();
+}
+
 function stopRec(){
   if (REC.timer){ clearInterval(REC.timer); REC.timer=null }
   if (REC.recorder && REC.recorder.state!=='inactive'){ try{ REC.recorder.stop() }catch(e){} }
@@ -2428,5 +2450,6 @@ function stopRoomTimers(){ chStop(); }
   }).catch(function(){ S.view='login'; render() });
 })();
 </script>
+<script>try{initBackButton()}catch(e){}</script>
 </body>
 </html>
