@@ -569,11 +569,11 @@ var Local = (function(){
 /* ============ العرض ============ */
 function render(){
   var app=$('app');
-  if (S.view==='login' && typeof S.noOwner==='undefined' && !S.ownerChecked){
+  if ((S.view==='login' || S.view==='adminLogin') && typeof S.noOwner==='undefined' && !S.ownerChecked){
     S.ownerChecked = true;
     API.call('ownerExists',{}).then(function(r){
       S.noOwner = !(r && r.exists);
-      if (S.view==='login') render();
+      if (S.view==='login' || S.view==='adminLogin') render();
     }).catch(function(){});
   }
   if (S.view==='login')           app.innerHTML = viewLogin();
