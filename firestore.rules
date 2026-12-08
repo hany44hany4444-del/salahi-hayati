@@ -41,7 +41,13 @@ service cloud.firestore {
               && request.resource.data.get('code', '') == ''
               && !exists(/databases/$(db)/documents/meta/owner))
         );
-      allow update, delete: if isAdmin();
+      // أول مالك: لو الجهاز كان فيه حساب قديم (طفل أو مشرف) يقدر يرقّيه لمالك مرة واحدة
+      allow update: if isAdmin()
+        || (request.auth.uid == uid
+            && !exists(/databases/$(db)/documents/meta/owner)
+            && request.resource.data.role == 'owner'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role','name','groupIds','code','createdAt']));
+      allow delete: if isAdmin();
     }
 
     // أول مرة: مالك واحد بس يقدر يعمل حسابه بنفسه
