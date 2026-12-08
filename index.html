@@ -455,6 +455,16 @@ function viewAdminLogin(){
   '</div>';
 }
 
+
+function codeBoxHtml(){
+  if (!S.lastCode) return '';
+  var link = location.origin + location.pathname + '?code=' + S.lastCode.code;
+  return '<div class="ok">كود '+esc(S.lastCode.name)+': <span class="code">'+esc(S.lastCode.code)+'</span></div>'+
+    '<div class="link-box">'+esc(link)+'</div>'+
+    '<div style="margin-top:8px"><button class="btn sm ghost" id="copyLink" data-text="'+esc(link)+'">انسخ اللينك</button></div>'+
+    '<p class="hint">الكود بيتستخدم مرة واحدة. سلّمه للطفل أو ابعتله اللينك.</p>';
+}
+
 function chatRows(list){
   if (!list || !list.length) return '<tr><td colspan="4" class="empty">مفيش رسايل.</td></tr>';
   return list.map(function(m){
@@ -495,7 +505,7 @@ function viewAdmin(){
     '<div class="card">'+
       '<h2 style="font-size:19px;color:var(--green);margin-bottom:10px">إضافة طفل للمجموعة</h2>'+
       '<div class="row"><input id="kidName" type="text" placeholder="اسم الطفل"><button class="btn" id="addKid" style="flex:0 0 auto;width:auto">توليد كود</button></div>'+
-      '<div id="newCodeBox"></div>'+
+      '<div id="newCodeBox">'+codeBoxHtml()+'</div>'+
     '</div>'+
     '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">الأطفال والأكواد</h2>'+
       '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>الكود</th><th>الحالة</th><th>آخر تسجيل</th><th></th></tr></thead><tbody>'+kids+'</tbody></table></div>'+
@@ -603,12 +613,7 @@ function addKid(){
   if (!S.adminGroupId){ toast('اعمل مجموعة الأول'); return }
   API.call('adminAddChild',{adminToken:S.adminToken, groupId:S.adminGroupId, name:name}).then(function(r){
     if (!r||!r.ok){ toast((r&&r.error)||'حصلت مشكلة'); return }
-    var link = location.origin + location.pathname + '?code=' + r.code;
-    $('newCodeBox').innerHTML =
-      '<div class="ok">اتولد كود لـ '+esc(r.name)+': <span class="code">'+esc(r.code)+'</span></div>'+
-      '<div class="link-box">'+esc(link)+'</div>'+
-      '<div style="margin-top:8px"><button class="btn sm ghost" id="copyLink" data-text="'+esc(link)+'">انسخ اللينك</button></div>'+
-      '<p class="hint">الكود بيتستخدم مرة واحدة. سلّمه للطفل أو ابعتله اللينك.</p>';
+    S.lastCode = {name:r.name, code:r.code};
     el.value='';
     refreshAdmin();
   });
@@ -619,10 +624,7 @@ function newCode(childId, name){
     if (!r||!r.ok){ toast('حصلت مشكلة'); return }
     var link = location.origin + location.pathname + '?code=' + r.code;
     toast('كود جديد لـ '+name+': '+r.code);
-    $('newCodeBox').innerHTML =
-      '<div class="ok">كود جديد لـ '+esc(name)+': <span class="code">'+esc(r.code)+'</span></div>'+
-      '<div class="link-box">'+esc(link)+'</div>'+
-      '<div style="margin-top:8px"><button class="btn sm ghost" id="copyLink" data-text="'+esc(link)+'">انسخ اللينك</button></div>';
+    S.lastCode = {name:name, code:r.code};
     refreshAdmin();
   });
 }
