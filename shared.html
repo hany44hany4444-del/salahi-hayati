@@ -230,13 +230,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="43">
-<script>window.APP_VERSION="43";</script>
+<meta name="app-version" content="44">
+<script>window.APP_VERSION="44";</script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="cloud.js?v=43"></script>
+<script src="cloud.js?v=44"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -1080,7 +1080,8 @@ function viewGroup(){
       '<button class="link-btn" id="backBtn">رجوع</button></div>';
   };
   if (!tab){
-    var nKids=(g.children||[]).length, nSups=(g.supervisors||[]).length, nLog=(g.log||[]).length;
+    var nKids=(typeof g.kidsTotal==='number') ? g.kidsTotal : (g.children||[]).length;
+    var nSups=(g.supervisors||[]).length, nLog=(typeof g.logToday==='number') ? g.logToday : (g.log||[]).length;
     var row = function(attr, val, title, sub){
       return '<button class="grow" '+attr+'="'+val+'"><b>'+title+'</b><span>'+sub+'</span></button>';
     };
@@ -1106,6 +1107,24 @@ function viewGroup(){
   '</div>';
 }
 
+function moreKidsBtn(g){
+  var total = (typeof g.kidsTotal==='number') ? g.kidsTotal : (g.children||[]).length;
+  var shown = (g.children||[]).length;
+  if (total <= shown) return '';
+  return '<div style="text-align:center;margin-top:10px"><button class="btn ghost" data-morekids="1">عرض المزيد ('+(total-shown)+' فاضل)</button></div>';
+}
+
+function loadMoreKids(){
+  var g = S.group; if (!g) return;
+  var kids = g.children || [];
+  var after = kids.length ? kids[kids.length-1].id : null;
+  API.call('groupKids',{token:S.adminToken, groupId:S.groupId, after:after, limit:50}).then(function(r){
+    if (!r||!r.ok){ toast((r&&r.error)||'مش قادر أجيب الأطفال'); return }
+    S.group.children = kids.concat(r.children||[]);
+    render();
+  }).catch(function(e){ toast((e&&e.message)||'حصلت مشكلة') });
+}
+
 function groupKidsTab(g){
   var kids = (g.children||[]).length ? g.children.map(function(c){
     return '<tr style="cursor:pointer" data-child="'+esc(c.id)+'">'+
@@ -1121,6 +1140,7 @@ function groupKidsTab(g){
     '</div>'+
     '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">الأطفال</h2>'+
       '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>الكود</th><th>الحالة</th><th>آخر تسجيل</th><th></th></tr></thead><tbody>'+kids+'</tbody></table></div>'+
+      moreKidsBtn(g)+
       '<p class="hint">دوس على اسم الطفل تشوف صلواته النهارده وتاخد كود جديد لو محتاج.</p>'+
     '</div>';
 }
@@ -1134,7 +1154,7 @@ function rangeChips(cur, attr){
 }
 
 function openLogTab(range){
-  S.gtab='log'; S.logRange=range||'day'; S.logData=null; S.logErr=null; S.view='group'; render();
+  S.gtab='log'; S.logRange=range||'day'; S.logData=null; S.logErr=null; S.logShown=40; S.view='group'; render();
   API.call('groupLog',{token:S.adminToken, groupId:S.groupId, range:S.logRange}).then(function(r){
     if (!r||!r.ok){ S.logErr=(r&&r.error)||'مش قادر أجيب السجلات'; render(); return }
     S.logData=r; render();
@@ -1175,7 +1195,9 @@ function groupLogTab(g){
   var box = rangeChips(S.logRange||'day','data-logrange');
   if (S.logErr) return box+'<div class="card"><div class="err">'+esc(S.logErr)+'</div></div>';
   if (!S.logData) return box+'<div class="card"><div class="hint">بيحمّل السجلات…</div></div>';
-  var rows = (S.logData.rows||[]).map(function(r){
+  var allRows = (S.logData.rows||[]);
+  var shown = S.logShown || 40;
+  var rows = allRows.slice(0, shown).map(function(r){
     var st = STATUS[r.status] || STATUS.pending;
     var audio = r.hasAudio ? '<button class="btn sm ghost" data-playlog="'+esc(r.id)+'">▶ تشغيل</button>'
                            : '<span style="color:#9aa5a1">—</span>';
@@ -1192,6 +1214,7 @@ function groupLogTab(g){
       '<h2 style="font-size:19px;color:var(--green)">سجل '+({day:'النهاردة',week:'الأسبوع',month:'الشهر'}[S.logRange]||'')+'</h2>'+
       '<button class="btn sm" id="exportLog" style="width:auto">تحميل شيت</button></div>'+
     '<div style="overflow:auto"><table class="table"><thead><tr>'+head+'</tr></thead><tbody>'+rows+'</tbody></table></div>'+
+    (allRows.length>shown ? '<div style="text-align:center;margin-top:10px"><button class="btn ghost" data-morelog="1">عرض المزيد ('+(allRows.length-shown)+' فاضل)</button></div>' : '')+
     '<p class="hint">«مفيش تسجيل» معناها إنه ما سجلش، مش إنه ما صلاش.</p></div>'+
     '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">مواظبة الأطفال</h2>'+
       statsTable(S.logData.stats||[], false)+
@@ -1438,6 +1461,9 @@ document.addEventListener('click', function(e){
       }
       return }
 
+    var eo=near('[data-older]'); if (eo){ chLoadOlder(); return }
+    var emk=near('[data-morekids]'); if (emk){ loadMoreKids(); return }
+    var eml=near('[data-morelog]'); if (eml){ S.logShown=(S.logShown||40)+40; render(); return }
     var ecp=near('[data-copy]'); if (ecp){ copyText(ecp.getAttribute('data-copy')); return }
     var er=near('[data-reply]'); if (er){ var ri=$('msgInput'); if(ri){ ri.value='@'+er.getAttribute('data-reply')+': '; ri.focus() } var rb=er.parentNode; if(rb) rb.style.display='none'; return }
     var ep=near('[data-play]'); if (ep){ var au=ep.parentNode.querySelector('audio'); if(au){ if(au.paused){ au.play(); ep.textContent='\u275A\u275A' } else { au.pause(); ep.textContent='\u25B6' } } return }
@@ -1646,6 +1672,7 @@ function loadAdminHome(){ /* menu */
 
 function openGroup(gid){
   S.groupId=gid;
+  Cloud.clearCache();
   API.call('groupData',{token:S.adminToken, groupId:gid}).then(function(r){
     if (!r||!r.ok){ toast((r&&r.error)||'مش قادر أفتح المجموعة'); return }
     S.group=r; S.gtab = null; S.view='group'; render();
@@ -1653,6 +1680,7 @@ function openGroup(gid){
 }
 
 function reloadGroup(){
+  Cloud.clearCache();
   API.call('groupData',{token:S.adminToken, groupId:S.groupId}).then(function(r){
     if (r&&r.ok){ S.group=r; S.view='group'; render() }
   });
@@ -1774,12 +1802,6 @@ function assignSupervisor(supId, on){
   });
 }
 
-function copyText(txt){
-  if (navigator.clipboard && navigator.clipboard.writeText){
-    navigator.clipboard.writeText(txt).then(function(){toast('اتنسخ')},function(){toast('انسخه يدوي')});
-  } else { toast('انسخه يدوي') }
-}
-
 /* ============ الغرفة (مكوّن واحد للتلات غرف) ============ */
 var CH = {kind:'kids', gid:null, token:null, me:'', canDel:false, timer:null, last:-1, msgs:[]};
 
@@ -1816,6 +1838,7 @@ function chPull(first){
       return;
     }
     var list = r.messages || [];
+    CH.more = !!r.more;
     var sig = list.length ? (list.length + ':' + list[list.length-1].id) : '0';
     if (sig !== CH.last || first){
       CH.last = sig; CH.msgs = list;
@@ -1824,13 +1847,30 @@ function chPull(first){
   }).catch(function(){});
 }
 
-function paintMsgs(list){
+function paintMsgs(list, keepScroll){
   var box=$('msgs'); if (!box) return;
-  box.innerHTML = (list||[]).map(function(m){
+  var prevH = box.scrollHeight, prevTop = box.scrollTop;
+  var older = CH.more ? '<div style="text-align:center;padding:6px 0"><button class="btn sm ghost" data-older="1">'+(CH.olderBusy?'بيحمّل…':'حمّل أقدم')+'</button></div>' : '';
+  box.innerHTML = older + ((list||[]).map(function(m){
     return msgHtml(m, m.name===CH.me, CH.canDel ? 'data-delmsg' : null);
-  }).join('') || '<div class="empty">مفيش رسايل لسه. ابدأ انت.</div>';
-  box.scrollTop = box.scrollHeight;
+  }).join('') || '<div class="empty">مفيش رسايل لسه. ابدأ انت.</div>');
+  box.scrollTop = keepScroll ? (box.scrollHeight - prevH + prevTop) : box.scrollHeight;
   chMarkSeen(list);
+}
+
+function chLoadOlder(){
+  if (CH.olderBusy || !CH.msgs || !CH.msgs.length) return;
+  CH.olderBusy = true; paintMsgs(CH.msgs, true);
+  var first = CH.msgs[0];
+  chCall(chListName(), {before: first.ts || 0}).then(function(r){
+    CH.olderBusy = false;
+    if (!r || !r.ok){ toast((r&&r.error)||'مش قادر أجيب الأقدم'); paintMsgs(CH.msgs, true); return }
+    var older = r.messages || [];
+    if (!older.length){ CH.more = false; paintMsgs(CH.msgs, true); return }
+    CH.msgs = older.concat(CH.msgs);
+    CH.more = !!r.more;
+    paintMsgs(CH.msgs, true);
+  }).catch(function(e){ CH.olderBusy=false; toast((e&&e.message)||'حصلت مشكلة'); paintMsgs(CH.msgs, true) });
 }
 
 function chMarkSeen(list){
