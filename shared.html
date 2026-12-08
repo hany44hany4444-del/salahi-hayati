@@ -248,6 +248,14 @@
   .composer input[type=text]:focus{background:#fff;border-color:#bcd9c9;outline:none}
 
 /* ===== شاشة الرسايل مقسمة على الصلوات ===== */
+@keyframes pmspin{to{transform:rotate(360deg)}}
+.spin{width:14px;height:14px;border:2px solid rgba(13,79,60,.22);border-top-color:var(--green);border-radius:50%;
+  display:inline-block;animation:pmspin .8s linear infinite;vertical-align:-2px}
+.loadrow{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted);padding:12px 4px}
+.skel-row{height:54px;border-radius:14px;margin-bottom:10px;
+  background:linear-gradient(90deg,#f1ecdd 25%,#f8f4e8 37%,#f1ecdd 63%);background-size:400% 100%;
+  animation:skelshimmer 1.4s ease infinite}
+@keyframes skelshimmer{0%{background-position:100% 50%}100%{background-position:0 50%}}
 .pm-wrap{max-width:520px;margin:0 auto;padding:16px 14px 26px}
 .pm-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
 .pm-card{display:flex;align-items:center;gap:12px;width:100%;background:#fff;border:1px solid #e8e2cf;
@@ -280,12 +288,12 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="65">
-<script>window.APP_VERSION="65";</script>
-<script src="fb-sdk-10.12.2.min.js?v=65"></script>
+<meta name="app-version" content="67">
+<script>window.APP_VERSION="67";</script>
+<script src="fb-sdk-10.12.2.min.js?v=67"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=65"></script>
-<script src="cloud.js?v=65"></script>
+<script src="localdb.js?v=67"></script>
+<script src="cloud.js?v=67"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -998,7 +1006,7 @@ function chatPageHtml(title, backLabel){
       '<button class="cback" id="backBtn" type="button" title="رجوع">\u2039</button>'+
       '<div class="ctitle">'+esc(title)+'</div>'+
     '</div>'+
-    '<div class="msgs" id="msgs"><div class="empty">بيتحمّل…</div></div>'+
+    '<div class="msgs" id="msgs">'+loadingHtml('بيجيب الرسايل\u2026')+'</div>'+
     '<div class="chatfoot">'+composerHtml()+'</div>'+
   '</div>';
 }
@@ -1104,6 +1112,17 @@ function openPrayerRoom(key){
   chOpen('kids', null, S.token, S.name);
 }
 
+function loadingHtml(text){
+  return '<div class="loadrow"><span class="spin"></span> '+esc(text||'بيتحمّل\u2026')+'</div>';
+}
+
+function homeStatusHtml(){
+  if (S.homeLoading) return '<p class="hint" id="homeStatus" style="display:flex;align-items:center;gap:7px;margin:8px 2px 0">'+
+    '<span class="spin"></span> بيجيب أسماء الجروبات\u2026</p>';
+  if (S.homeStale) return '<p class="hint" id="homeStatus" style="margin:8px 2px 0">دي آخر نسخة محفوظة على الجهاز \u2014 بنحدّثها لما النت يرجع.</p>';
+  return '';
+}
+
 function viewAdminHome(){
   var a = S.home || {groups:[], supervisors:[], managers:[]};
   var isManager = (a.role==='owner' || a.role==='manager');
@@ -1117,8 +1136,8 @@ function viewAdminHome(){
     '<div class="card"><div class="glist">'+
       (isManager ? row('openManagers', 'المديرين', nm ? (nm+' مدير \u00B7 المالك والمديرين') : 'مفيش مديرين لسه') : '')+
       row('openTeam', 'المشرفين', ns ? (ns+' مشرف \u00B7 توزيعهم على المجموعات') : 'مفيش مشرفين لسه')+
-      row('openGroups', 'جروبات', ng ? (ng+' مجموعة \u00B7 اختار مجموعة تشوف المشرفين والأطفال والسجلات والمحادثة') : 'مفيش مجموعات لسه')+
-    '</div>'+(S.homeStale ? '<p class="hint" style="margin-top:8px">دي آخر نسخة محفوظة على الجهاز \u2014 بنحدّثها لما النت يرجع.</p>' : '')+'</div>'+
+      row('openGroups', 'جروبات', ng ? (ng+' مجموعة \u00B7 اختار مجموعة تشوف المشرفين والأطفال والسجلات والمحادثة') : (S.homeLoading ? 'بيجيب الأسماء\u2026' : 'مفيش مجموعات لسه'))+
+    '</div>'+homeStatusHtml()+'</div>'+
     '<p class="hint" style="text-align:center;margin-top:14px;font-size:11.5px;opacity:.65">نسخة <span id="verLbl"></span></p>'+
     (a.role && a.role!=='owner' ? '<div style="text-align:center;margin:20px 0 6px"><button class="link-btn" id="delMyAccount" style="color:var(--miss)">حذف حسابي</button></div>' : '')+
   '</div>';
@@ -1131,16 +1150,22 @@ function viewGroups(){
     return '<button class="grow" data-open-group="'+esc(g.id)+'">'+
       '<b>'+esc(g.name)+'</b>'+
       '<span>'+g.kids+' طفل \u00B7 '+g.sups+' مشرف</span></button>';
-  }).join('') || '<div class="empty">مفيش مجموعات لسه.</div>';
+  }).join('');
+  if (!groups && S.homeLoading){
+    groups = '<div class="loadrow"><span class="spin"></span> بيجيب أسماء الجروبات\u2026</div>'+
+             '<div class="skel-row"></div><div class="skel-row"></div>';
+  }
+  if (!groups) groups = '<div class="empty">مفيش مجموعات لسه.</div>';
   var newGroup = isManager ? '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">جروب جديد</h2>'+
       '<div class="row"><input id="groupName" type="text" placeholder="اسم الجروب"><button class="btn" id="addGroup" style="flex:0 0 auto;width:auto">إضافة</button></div>'+
     '</div>' : '';
   return '<div class="wrap wide">'+brand()+
     '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">'+(isManager?'جروبات':'جروباتي')+'</h2>'+
       '<button class="link-btn" id="backBtn">رجوع</button></div>'+
-    '<div class="card"><div class="glist">'+groups+'</div>'+
-      '<p class="hint">دوس على اسم الجروب تشوف المشرفين والأطفال والسجلات والمحادثة.</p></div>'+
     newGroup+
+    '<div class="card" style="margin-top:12px"><div class="glist">'+groups+'</div>'+
+      '<p class="hint">دوس على اسم الجروب تشوف المشرفين والأطفال والسجلات والمحادثة.</p></div>'+
+    homeStatusHtml()+
   '</div>';
 }
 
@@ -1263,7 +1288,7 @@ function viewGroup(){
       '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">'+gname+'</h2>'+
         '<button class="link-btn" id="backBtn">رجوع</button></div>'+
       '<div class="card"><div class="glist">'+rows+'</div></div>'+
-      (g.loading?'<p class="hint" style="text-align:center">بيتحمّل من السيرفر\u2026</p>':'')+
+      (g.loading?loadingHtml('بيجيب بيانات الجروب\u2026'):'')+
     '</div>';
   }
   var titles = {sups:'المشرفون', kids:'الأطفال', log:'سجلات الصلوات', tpl:'رسايل أوقات الصلاة', rank:'المواظبة والترتيب'};
@@ -1358,7 +1383,7 @@ function statsTable(list, showGroup){
 function groupLogTab(g){
   var box = rangeChips(S.logRange||'day','data-logrange');
   if (S.logErr) return box+'<div class="card"><div class="err">'+esc(S.logErr)+'</div></div>';
-  if (!S.logData) return box+'<div class="card"><div class="hint">بيحمّل السجلات…</div></div>';
+  if (!S.logData) return box+'<div class="card">'+loadingHtml('بيجيب السجلات\u2026')+'</div>';
   var rows = (S.logData.rows||[]).map(function(r){
     var st = STATUS[r.status] || STATUS.pending;
     var audio = r.hasAudio ? '<button class="btn sm ghost" data-playlog="'+esc(r.id)+'">▶ تشغيل</button>'
@@ -1388,7 +1413,7 @@ function groupLogTab(g){
 function groupRankTab(){
   var box = rangeChips(S.rankRange||'month','data-rankrange');
   if (S.rankErr) return box+'<div class="card"><div class="err">'+esc(S.rankErr)+'</div></div>';
-  if (!S.rankData) return box+'<div class="card"><div class="hint">بيحمّل الترتيب…</div></div>';
+  if (!S.rankData) return box+'<div class="card">'+loadingHtml('بيجيب الترتيب\u2026')+'</div>';
   return box+
     '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">ترتيب المواظبة — الأفضل الأول</h2>'+
       statsTable(S.rankData.list||[], true)+
@@ -1839,20 +1864,24 @@ function loadAdminHome(){ /* menu */
     perfMark('home:first-paint(cache)');
   }
   // 2) حدّث من السيرفر في الخلف
+  S.homeLoading = true;
+  if (S.view==='login') S.view='adminHome';
+  render();
   perfMark('home:fetch-start');
   API.call('adminHome',{token:S.adminToken}).then(function(r){
     perfMark('home:fetch-done');
     var expired = !!(r && r.ok===false && String(r.error||'').indexOf('\u0627\u0644\u062c\u0644\u0633\u0629')===0);
     if (!r || !r.ok){
+      S.homeLoading = false;
       if (cache && !expired){ S.homeStale = true; if (S.view==='adminHome'||S.view==='groups'||S.view==='team') render(); return }
       localStorage.removeItem('salah_admin'); S.adminToken=null; S.view='login'; render(); return
     }
-    S.homeStale = false;
+    S.homeStale = false; S.homeLoading = false;
     S.home=r; writeHomeCache(r);
     if (S.view!=='groups') S.view='adminHome';
     render();
     perfMark('home:paint(server)');
-  }).catch(function(){ if (!cache){ S.view='login'; render() } });
+  }).catch(function(){ S.homeLoading=false; if (!cache){ S.view='login'; render() } else { S.homeStale=true; render() } });
 }
 
 function openGroup(gid){
