@@ -168,6 +168,33 @@
     });
   };
 
+  /* تقرير صوتي: نص الطفل بيتفهم، والصلاة بتتحدد منه، والسجل بيتكتب لوحده */
+  var PKEYS = ['fajr','dhuhr','asr','maghrib','isha'];
+  Cloud.voiceReport = function(arg){
+    var uid = arg && arg.token, tapped = arg && arg.prayer, parsed = arg && arg.parsedPrayer;
+    var prayer = (PKEYS.indexOf(parsed)>=0) ? parsed : tapped;
+    if (PKEYS.indexOf(prayer)<0) return Promise.resolve({ok:false, error:'الصلاة مش محددة'});
+    return requireMember(uid).then(function(m){
+      if (m.role !== 'child') throw new Error('مش مسموح');
+      return adhanTimes().then(function(t){
+        var time = nowHM();
+        var ref = db.collection('groups').doc(m.groupId).collection('log').doc(uid+'_'+todayKey()+'_'+prayer);
+        return ref.get().then(function(d){
+          var row = d.exists ? d.data() : {uid:uid, childId:m.childId, name:m.name, groupId:m.groupId,
+            prayer:prayer, time:time, date:todayKey(), status:statusOf(time,t,prayer), createdAt:Date.now()};
+          row.audio = arg.audio || row.audio || '';
+          row.mime = arg.mime || row.mime || '';
+          row.text = arg.text || '';
+          row.voicePrayer = parsed || '';
+          row.updatedAt = Date.now();
+          return ref.set(row, {merge:true}).then(function(){
+            return {ok:true, prayer:prayer, time:row.time, status:row.status};
+          });
+        });
+      });
+    });
+  };
+
   Cloud.prayerTimes = function(){
     return adhanTimes().then(function(t){
       return {ok:true, times:{fajr:t.fajr, dhuhr:t.dhuhr, asr:t.asr, maghrib:t.maghrib, isha:t.isha}, now:nowHM()};
