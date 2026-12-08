@@ -206,6 +206,10 @@
   .chatwrap .msgs{flex:1 1 auto;max-height:none;min-height:0;overflow-y:auto;border-radius:0;padding:10px 8px;background:#efe7db}
   .chatfoot{flex:0 0 auto;padding:6px 8px 10px;background:#efe7db}
   .chatfoot .composer{position:static;margin-top:0}
+
+  .msg{align-self:flex-end;max-width:min(80%,520px)}
+  .msg.me{align-self:flex-start}
+  .msg.bot{align-self:center}
 </style>
 </head>
 <body>
@@ -217,7 +221,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="cloud.js?v=28"></script>
+<script src="cloud.js?v=29"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
