@@ -43,7 +43,9 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin();
 
       match /children/{cid} {
-        allow read: if isAdmin() || isSupOf(gid) || isChildOf(gid);
+        // الطفل يقرا سطره هو بس (مش كل سطور المجموعة)
+        allow get: if isAdmin() || isSupOf(gid) || (isChildOf(gid) && resource.data.uid == request.auth.uid);
+        allow list: if isAdmin() || isSupOf(gid);
         allow create, delete: if isAdmin() || isSupOf(gid);
         // الطفل يعلّم سطره هو بس إنه اتفتح
         allow update: if isAdmin() || isSupOf(gid)
