@@ -484,7 +484,9 @@ var Local = (function(){
       if(!me || me.role==='supervisor') return {ok:false, error:'مش مسموح'};
       var name=String((arg&&arg.name)||'').trim();
       if(name.length<2) return {ok:false, error:'اكتب اسم المشرف'};
-      var s={id:'s-'+Math.random().toString(36).slice(2), name:name, code:newCode(d), used:false, token:null, groupIds:[]};
+      var gid=arg&&arg.groupId;
+      if(gid){ var okg=false; d.groups.forEach(function(g){ if(g.id===gid) okg=true }); if(!okg) return {ok:false, error:'المجموعة مش موجودة'} }
+      var s={id:'s-'+Math.random().toString(36).slice(2), name:name, code:newCode(d), used:false, token:null, groupIds:gid?[gid]:[]};
       d.supervisors.push(s); save(d);
       return {ok:true, id:s.id, name:s.name, code:s.code};
     },
@@ -679,9 +681,7 @@ function viewAdminHome(){
             '<td>'+(s.used?'<span class="chip ok">دخل</span>':'<span class="chip wait">لسه</span>')+'</td></tr>';
         }).join('') : '<tr><td colspan="4" class="empty">مفيش مشرفين بعد.</td></tr>')+
       '</tbody></table></div>'+
-      '<div class="row" style="margin-top:10px"><input id="supName" type="text" placeholder="اسم مشرف جديد"><button class="btn" id="addSupervisor" style="flex:0 0 auto;width:auto">دعوة</button></div>'+
-      '<div id="supCodeBox">'+inviteBoxHtml('sup')+'</div>'+
-      '<p class="hint">بعد ما تضيف المشرف، ادخل المجموعة وحدده عليها من كارت «مشرفو المجموعة».</p>'+
+      '<p class="hint">أكواد المشرفين بتتولد من جوه المجموعة نفسها، من كارت «مشرفو المجموعة».</p>'+
     '</div>'+
     '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">مديرو المشرفين</h2>'+
       '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>كود الدعوة</th><th>الحالة</th></tr></thead><tbody>'+
@@ -734,7 +734,10 @@ function viewGroup(){
         var on = assignedIds.indexOf(s.id)>-1;
         return '<label class="chk"><input type="checkbox" data-assign="'+esc(s.id)+'" '+(on?'checked':'')+'> '+esc(s.name)+
           (s.used?' <span class="chip ok">دخل</span>':' <span class="chip wait">لسه</span>')+'</label>';
-      }).join('') : '<div class="empty">مفيش مشرفين. ضيفهم من الصفحة الرئيسية.</div>')+
+      }).join('') : '<div class="empty">مفيش مشرفين لسه.</div>')+
+      '<div class="row" style="margin-top:10px"><input id="supName" type="text" placeholder="اسم مشرف جديد للمجموعة دي"><button class="btn" id="addSupervisor" style="flex:0 0 auto;width:auto">توليد كود</button></div>'+
+      '<div id="supCodeBox">'+inviteBoxHtml('sup')+'</div>'+
+      '<p class="hint">الكود ده بيدخل بيه المشرف على المجموعة دي بس.</p>'+
     '</div>';
   }
 
@@ -949,10 +952,12 @@ function addSupervisor(){
   var el=$('supName'); if(!el) return;
   var name=(el.value||'').trim();
   if (name.length<2){ toast('اكتب اسم المشرف'); return }
-  API.call('addSupervisor',{token:S.adminToken, name:name}).then(function(r){
+  var gid = (S.group && S.group.group) ? S.group.group.id : null;
+  API.call('addSupervisor',{token:S.adminToken, name:name, groupId:gid}).then(function(r){
     if (!r||!r.ok){ toast((r&&r.error)||'حصلت مشكلة'); return }
     S.lastSup={name:r.name, code:r.code}; el.value='';
-    loadAdminHome(); toast('دعوة '+r.name+' جاهزة');
+    if (gid) reloadGroup(); else loadAdminHome();
+    toast('دعوة '+r.name+' جاهزة');
   });
 }
 
