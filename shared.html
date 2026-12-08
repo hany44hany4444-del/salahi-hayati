@@ -341,13 +341,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="93">
-<script>window.APP_VERSION="93";</script>
-<script src="fb-sdk-10.12.2.min.js?v=93"></script>
+<meta name="app-version" content="94">
+<script>window.APP_VERSION="94";</script>
+<script src="fb-sdk-10.12.2.min.js?v=94"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=93"></script>
-<script src="cloud.js?v=93"></script>
-<script src="notify.js?v=93"></script>
+<script src="localdb.js?v=94"></script>
+<script src="cloud.js?v=94"></script>
+<script src="notify.js?v=94"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -1334,12 +1334,13 @@ function viewTeam(){
       '</tr>';
     if (isManager && S.expandSup===s.id){
       var boxes = allGroups.length ? allGroups.map(function(g){
-        var on = mine.indexOf(g.id)>-1;
+        var pick = (S.supPick && S.supPick[s.id]) || null;
+        var on = pick ? !!pick[g.id] : (mine.indexOf(g.id)>-1);
         return '<label class="chk"><input type="checkbox" data-supg="'+esc(g.id)+'" data-sup="'+esc(s.id)+'" '+(on?'checked':'')+'> '+esc(g.name)+'</label>';
       }).join('') : '<div class="empty">مفيش مجموعات لسه.</div>';
       tr += '<tr><td colspan="6" style="background:#f7faf8;padding:10px 12px">'+
         '<div style="font-size:12px;font-weight:800;color:#0b6b4f;margin-bottom:4px">مجموعات '+esc(s.name)+'</div>'+boxes+
-        '<div style="margin-top:8px"><button class="btn sm ghost" data-supclear="'+esc(s.id)+'">شيل من كل المجموعات</button></div>'+
+        '<div style="margin-top:8px"><button class="btn sm" data-supapply="'+esc(s.id)+'">تنفيذ</button></div>'+
         '</td></tr>';
     }
     return tr;
@@ -1368,11 +1369,39 @@ function reloadTeam(){
 }
 
 function toggleSupGroup(supId, gid, on){
-  API.call('assignSupervisor',{token:S.adminToken, supervisorId:supId, groupId:gid, on:on}).then(function(r){
-    if (!r||!r.ok){ toast((r&&r.error)||'حصلت مشكلة'); return }
-    toast(on?'اتضاف للمجموعة':'اتشال من المجموعة');
-    reloadTeam();
+  // الاختيار محلي بس — بيتنفذ لما يضغط «تنفيذ»
+  if (!S.supPick) S.supPick = {};
+  if (!S.supPick[supId]) S.supPick[supId] = {};
+  S.supPick[supId][gid] = !!on;
+}
+function applySupGroups(supId){
+  var sup = ((S.home && S.home.supervisors) || []).filter(function(x){ return x.id===supId })[0];
+  if (!sup){ toast('مش لاقيين المشرف'); return }
+  var cur = sup.groupIds || [];
+  var pick = (S.supPick && S.supPick[supId]) || {};
+  var all = ((S.home && S.home.groups) || []).map(function(g){ return g.id });
+  var jobs = [];
+  all.forEach(function(gid){
+    var want = (gid in pick) ? !!pick[gid] : (cur.indexOf(gid)>-1);
+    var have = cur.indexOf(gid)>-1;
+    if (want !== have) jobs.push({gid:gid, on:want});
   });
+  if (!jobs.length){ toast('مفيش تغيير'); return }
+  var i=0, failed=0;
+  var step=function(){
+    if (i>=jobs.length){
+      if (S.supPick) delete S.supPick[supId];
+      toast(failed ? ('اتنفذ، بس '+failed+' مجموعة فشلت') : 'اتنفذ ✓');
+      loadAdminHome();
+      return;
+    }
+    var j = jobs[i++];
+    API.call('assignSupervisor',{token:S.adminToken, supervisorId:supId, groupId:j.gid, on:j.on}).then(function(r){
+      if (!r || !r.ok) failed++;
+      step();
+    }).catch(function(){ failed++; step() });
+  };
+  step();
 }
 
 function clearSupGroups(supId){
@@ -1862,6 +1891,7 @@ document.addEventListener('click', function(e){
     var e8=near('[data-pray]'); if (e8){ markPrayer(e8.getAttribute('data-pray')); return }
     var es=near('[data-sup]'); if (es && es.tagName==='BUTTON'){ var sid=es.getAttribute('data-sup'); S.expandSup = (S.expandSup===sid? null : sid); render(); return }
     var ec=near('[data-supclear]'); if (ec){ clearSupGroups(ec.getAttribute('data-supclear')); return }
+    var eap=near('[data-supapply]'); if (eap){ applySupGroups(eap.getAttribute('data-supapply')); return }
     var e9=near('[data-emo]'); if (e9){ insertEmoji(e9.getAttribute('data-emo')); return }
     var ea=near('[data-stk]'); if (ea){ sendSticker(ea.getAttribute('data-stk')); return }
     var ecp=near('[data-copy]'); if (ecp){ copyMsgById(ecp.getAttribute('data-copy')); return }
