@@ -53,7 +53,7 @@ service cloud.firestore {
             && isOwnerEmail());
       // المالك مش بيتحذف من أي حد. المشرف يقدر يحذف حساب طفل في مجموعته بس
       allow delete: if (isAdmin() && resource.data.get('role', '') != 'owner')
-        || request.auth.uid == uid
+        || (request.auth.uid == uid && resource.data.get('role', '') != 'owner')
         || (isSupOf(resource.data.get('groupId', '')) && resource.data.get('role', '') == 'child');
     }
 
@@ -198,7 +198,6 @@ service cloud.firestore {
     match /staff/{sid} {
       allow read: if isAdmin();
       allow create, update: if isAdmin();
-      allow delete: if isAdmin();
       // المالك مش بيتحذف، وصاحب الحساب يقدر يحذف سطر نفسه بس (حذف حسابي)
       allow delete: if isAdmin() && resource.data.get('role', '') != 'owner';
       allow delete: if signedIn()

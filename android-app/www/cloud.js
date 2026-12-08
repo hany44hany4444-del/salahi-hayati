@@ -828,20 +828,21 @@
       // خريطة staffId -> uid عشان كل شخص في القوائم يبقى له فتح محادثة مباشرة
       var membersP = admin
         ? db.collection('members').get().then(function(q){
-            var map={}; q.forEach(function(d){ var x=d.data()||{}; if (x.staffId) map[x.staffId]=d.id });
-            return map;
+            var map={}, cmap={};
+            q.forEach(function(d){ var x=d.data()||{}; if (x.staffId) map[x.staffId]=d.id; if (x.code) cmap[String(x.code)]=d.id });
+            return {byStaff:map, byCode:cmap};
           }).catch(function(){ return {} })
         : Promise.resolve({});
       return Promise.all([groupsP, staffP, membersP]).then(function(res){
-        var mmap = res[2] || {};
+        var mm = res[2] || {}; var mmap = mm.byStaff || {}; var mcode = mm.byCode || {};
         var kids={};
         var myGroups = res[0];
         var staff=[], managers=[];
         res[1].forEach(function(row){
           var d = {id: row.id}, s = row.s;
           if (s) s.name = nm(s.name);
-          if (s.role==='supervisor') staff.push({id:d.id, name:s.name, code:s.code, used:!!s.used, groupIds:s.groupIds||[], uid:mmap[d.id]||''});
-          else if (s.role==='manager') managers.push({id:d.id, name:s.name, code:s.code, used:!!s.used, uid:mmap[d.id]||''});
+          if (s.role==='supervisor') staff.push({id:d.id, name:s.name, code:s.code, used:!!s.used, groupIds:s.groupIds||[], uid:mmap[d.id]||mcode[String(s.code||'')]||s.uid||''});
+          else if (s.role==='manager') managers.push({id:d.id, name:s.name, code:s.code, used:!!s.used, uid:mmap[d.id]||mcode[String(s.code||'')]||s.uid||''});
         });
         // الأعداد بقت على مستند الجروب (kidsCount) — بنقرا الأطفال بس للجروبات القديمة اللي مفيهاش عدّاد
         var needCount = myGroups.filter(function(g){ return g.kidsCount === null });
