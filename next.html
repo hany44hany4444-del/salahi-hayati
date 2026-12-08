@@ -804,19 +804,19 @@ function viewAdminHome(){
       '<b>'+esc(g.name)+'</b>'+
       '<span>'+g.kids+' طفل \u00B7 '+g.sups+' مشرف</span></button>';
   }).join('') || '<div class="empty">مفيش مجموعات لسه.</div>';
-  var newGroup = isManager ? '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">مجموعة جديدة</h2>'+
-      '<div class="row"><input id="groupName" type="text" placeholder="اسم المجموعة"><button class="btn" id="addGroup" style="flex:0 0 auto;width:auto">إضافة</button></div>'+
+  var newGroup = isManager ? '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">جروب جديد</h2>'+
+      '<div class="row"><input id="groupName" type="text" placeholder="اسم الجروب"><button class="btn" id="addGroup" style="flex:0 0 auto;width:auto">إضافة</button></div>'+
     '</div>' : '';
   return '<div class="wrap wide">'+brand()+ownerSetupCard()+
     '<div class="card">'+
-      '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">'+(isManager?'المجموعات':'مجموعاتي')+'</h2>'+
+      '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">'+(isManager?'جروبات':'جروباتي')+'</h2>'+
         '<button class="link-btn" id="logout">خروج</button></div>'+
       '<div class="groups">'+
         (isManager?'<button class="gtab" id="openManagers">المديرين</button>':'')+
         '<button class="gtab" id="openTeam">المشرفين</button>'+
       '</div>'+
       '<div class="glist">'+groups+'</div>'+
-      '<p class="hint">دوس على المجموعة تشوف الأطفال والسجل والغرف.</p>'+
+      '<p class="hint">دوس على اسم الجروب تشوف المشرفين والأطفال والسجلات والمحادثة.</p>'+
     '</div>'+
     newGroup+
   '</div>';
@@ -941,17 +941,34 @@ function viewManagers(){
 
 function viewGroup(){
   var g = S.group || {group:{name:''}, children:[], log:[], chat:[], supervisors:[]};
-  var tab = S.gtab || 'kids';
-  var all = [['kids','الأطفال'],['log','السجل'],['tpl','القوالب'],['rooms','الغرف'],['sups','المشرفون']];
-  var tabs = all.filter(function(t){ return t[0]!=='sups' || g.canManage });
-  var bar = tabs.map(function(t){
-    return '<button class="gtab'+(tab===t[0]?' on':'')+'" data-gtab="'+t[0]+'">'+t[1]+'</button>';
-  }).join('');
-  var body = tab==='log' ? groupLogTab(g) : (tab==='tpl' ? groupTplTab(g) : (tab==='rooms' ? groupRoomsTab(g) : (tab==='sups' ? groupSupsTab(g) : groupKidsTab(g))));
-  return '<div class="wrap wide">'+brand()+
-    '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">'+esc(g.group.name||'المجموعة')+'</h2>'+
-      '<button class="link-btn" id="backBtn">رجوع</button></div>'+
-    '<div class="groups">'+bar+'</div>'+
+  var gname = esc(g.group.name||'الجروب');
+  var tab = S.gtab || null;
+  var head = function(title){
+    return '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">'+title+'</h2>'+
+      '<button class="link-btn" id="backBtn">رجوع</button></div>';
+  };
+  if (!tab){
+    var nKids=(g.children||[]).length, nSups=(g.supervisors||[]).length, nLog=(g.log||[]).length;
+    var row = function(attr, val, title, sub){
+      return '<button class="grow" '+attr+'="'+val+'"><b>'+title+'</b><span>'+sub+'</span></button>';
+    };
+    var rows = '';
+    rows += row('data-gtab','sups','المشرفون', nSups ? (nSups+' مشرف على الجروب') : 'مفيش مشرفين لسه');
+    rows += row('data-gtab','kids','الأطفال', nKids ? (nKids+' طفل') : 'مفيش أطفال لسه');
+    rows += row('data-gtab','log','سجلات الصلوات', nLog ? (nLog+' تسجيل النهارده') : 'مفيش تسجيلات النهارده');
+    rows += row('data-room','kids','المحادثة','غرفة الأطفال \u2014 تفتح صفحة شات كاملة');
+    rows += row('data-room','sup','غرفة المشرفين','مشرفين الجروب بس');
+    rows += row('data-gtab','tpl','رسايل أوقات الصلاة','النص اللي بينزل مع الأذان');
+    return '<div class="wrap wide">'+brand()+
+      '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">'+gname+'</h2>'+
+        '<button class="link-btn" id="backBtn">رجوع</button></div>'+
+      '<div class="card"><div class="glist">'+rows+'</div></div>'+
+    '</div>';
+  }
+  var titles = {sups:'المشرفون', kids:'الأطفال', log:'سجلات الصلوات', tpl:'رسايل أوقات الصلاة'};
+  var body = tab==='log' ? groupLogTab(g) : (tab==='tpl' ? groupTplTab(g) : (tab==='sups' ? groupSupsTab(g) : groupKidsTab(g)));
+  return '<div class="wrap wide">'+brand()+head(titles[tab]||'الجروب')+
+    '<p class="hint" style="margin:-6px 2px 10px">'+gname+'</p>'+
     body+
   '</div>';
 }
@@ -1018,6 +1035,12 @@ function groupRoomsTab(g){
 }
 
 function groupSupsTab(g){
+  if (!g.canManage){
+    var mine = (g.supervisors||[]);
+    return '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">مشرفو الجروب</h2>'+
+      (mine.length ? mine.map(function(s){ return '<div class="chk">'+esc(s.name)+'</div>' }).join('') : '<div class="empty">مفيش مشرفين لسه.</div>')+
+      '<p class="hint">التوزيع بيتعمل من المدير في صفحة «المشرفين».</p></div>';
+  }
   var assignedIds = (g.supervisors||[]).map(function(s){ return s.id });
   var all = (S.home && S.home.supervisors) || [];
   return '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">مشرفو المجموعة</h2>'+
@@ -1087,10 +1110,10 @@ function viewRoom(){
 function goBack(){
   chStop(); stopRoomTimers();
   var v = S.view;
-  if (v==='room'){ if (S.room && S.room.from==='group'){ S.view='group'; S.gtab='rooms'; render() } else { S.view='adminHome'; render() } }
+  if (v==='room'){ if (S.room && S.room.from==='group'){ S.view='group'; S.gtab=null; render() } else { S.view='adminHome'; render() } }
   else if (v==='chat'){ S.view='home'; render() }
   else if (v==='child'){ S.view='group'; S.gtab='kids'; render() }
-  else if (v==='group'){ S.view='adminHome'; render() }
+  else if (v==='group'){ if (S.gtab){ S.gtab=null; render() } else { S.view='adminHome'; render() } }
   else if (v==='team'){ S.view='adminHome'; render() }
   else if (v==='managers'){ S.view='adminHome'; render() }
   else { S.view='adminHome'; render() }
@@ -1163,7 +1186,7 @@ document.addEventListener('click', function(e){
   if (t.id==='skipAudio'){ closeSheet(); return }
   if (t.getAttribute){
     var near = function(sel){ return t.closest ? t.closest(sel) : null };
-    var e1=near('[data-gtab]'); if (e1){ S.gtab=e1.getAttribute('data-gtab'); render(); return }
+    var e1=near('[data-gtab]'); if (e1){ S.gtab=e1.getAttribute('data-gtab'); S.view='group'; render(); return }
     var e2=near('[data-open-group]'); if (e2){ openGroup(e2.getAttribute('data-open-group')); return }
     var e3=near('[data-child]'); if (e3){ openChild(e3.getAttribute('data-child')); return }
     var e4=near('[data-room]'); if (e4){ openRoom(e4.getAttribute('data-room'), (S.view==='group'?'group':'adminHome')); return }
