@@ -194,13 +194,14 @@
   .msg.flash .bub{outline:2px solid #c79a24;outline-offset:2px;transition:outline .2s}
   .brand b,.brand span{white-space:nowrap}
   .tapname{cursor:pointer;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:2px}
-  .bellbtn{position:relative;margin-inline-start:8px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);
+  .bellbtn{position:relative;margin-inline-start:8px;background:linear-gradient(180deg,#ffffff,#e9eef4);border:1px solid #d3dae3;
+    box-shadow:0 1px 2px rgba(13,79,60,.14),inset 0 1px 0 #fff;
     color:#fbf7ec;width:34px;height:34px;border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center;flex:0 0 34px;padding:0}
   .bellbtn .bic{font-size:15px;font-weight:800;line-height:1}
-  .bellbtn .bic2{width:18px;height:18px;display:block}
-  .bellbtn:active{background:rgba(255,255,255,.26)}
-  .bellbadge{position:absolute;top:-4px;inset-inline-end:-4px;min-width:18px;height:18px;border-radius:9px;background:#e8453c;color:#fff;
-    font-size:11px;font-weight:800;display:none;align-items:center;justify-content:center;padding:0 4px;border:2px solid #0b6b4f}
+  .bellbtn .bic2{width:18px;height:18px;display:block;filter:drop-shadow(0 1px 1px rgba(0,0,0,.45))}
+  .bellbtn:active{background:linear-gradient(180deg,#e9eef4,#ffffff)}
+  .bellbadge{position:absolute;top:-6px;inset-inline-end:-6px;min-width:17px;height:17px;border-radius:9px;background:#e8453c;color:#fff;
+    font-size:11px;font-weight:800;display:none;align-items:center;justify-content:center;padding:0 4px;border:2px solid #fbf7ec}
   .inbox-item{display:flex;gap:10px;align-items:flex-start;background:#fff;border:1px solid #e8e2cf;border-radius:14px;padding:11px 12px;margin-bottom:9px;cursor:pointer;text-align:start;width:100%}
   .inbox-item.unread{border-color:#bcd9c9;box-shadow:0 3px 10px rgba(13,79,60,.08)}
   .inbox-item .ii{width:36px;height:36px;flex:0 0 36px;border-radius:11px;display:flex;align-items:center;justify-content:center;background:var(--cream);font-size:17px}
@@ -326,13 +327,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="87">
-<script>window.APP_VERSION="87";</script>
-<script src="fb-sdk-10.12.2.min.js?v=87"></script>
+<meta name="app-version" content="88">
+<script>window.APP_VERSION="88";</script>
+<script src="fb-sdk-10.12.2.min.js?v=88"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=87"></script>
-<script src="cloud.js?v=87"></script>
-<script src="notify.js?v=87"></script>
+<script src="localdb.js?v=88"></script>
+<script src="cloud.js?v=88"></script>
+<script src="notify.js?v=88"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -907,12 +908,32 @@ function idLine(){
   if (n) return 'مسجل: '+n;
   return 'سجل صلوات الأطفال';
 }
+var BELL_SVG = '<svg class="bic2" viewBox="0 0 24 24" aria-hidden="true">'+
+  '<defs>'+
+  '<linearGradient id="silBell" x1="4" y1="2" x2="20" y2="20" gradientUnits="userSpaceOnUse">'+
+  '<stop offset="0" stop-color="#ffffff"/><stop offset=".22" stop-color="#e6edf4"/>'+
+  '<stop offset=".45" stop-color="#b8c3d0"/><stop offset=".62" stop-color="#f4f8fb"/>'+
+  '<stop offset=".82" stop-color="#9dabb9"/><stop offset="1" stop-color="#cfd8e1"/></linearGradient>'+
+  '<linearGradient id="silBell2" x1="12" y1="14" x2="12" y2="21" gradientUnits="userSpaceOnUse">'+
+  '<stop offset="0" stop-color="#eef3f8"/><stop offset="1" stop-color="#8f9dac"/></linearGradient>'+
+  '<radialGradient id="silKnob" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#9aa8b7"/></radialGradient>'+
+  '</defs>'+
+  '<path d="M12 2.6c-3.7 0-6.3 2.8-6.3 6.5 0 4.3-1.3 6.1-2.3 7.3-.5.6 0 1.5.8 1.5h15.6c.8 0 1.3-.9.8-1.5-1-1.2-2.3-3-2.3-7.3 0-3.7-2.6-6.5-6.3-6.5z" fill="url(#silBell)" stroke="#77869a" stroke-width=".6" stroke-linejoin="round"/>'+
+  '<path d="M9.2 5.9c.5-1.3 1.6-2.2 2.9-2.5-2 .8-3.3 2.7-3.3 5 0 1-.06 1.9-.2 2.6-.15-1.9-.2-3.8.6-5.1z" fill="#ffffff" opacity=".9"/>'+
+  '<path d="M12 19.2a2.7 2.7 0 0 0 2.6-2.1H9.4A2.7 2.7 0 0 0 12 19.2z" fill="url(#silBell2)" stroke="#77869a" stroke-width=".5"/>'+
+  '<circle cx="12" cy="2.7" r="1.2" fill="url(#silKnob)" stroke="#77869a" stroke-width=".5"/>'+
+  '<circle cx="12" cy="20.7" r="1.1" fill="url(#silKnob)" stroke="#77869a" stroke-width=".5"/>'+
+  '</svg>';
+function bellBtnHtml(){
+  if (S.view==='login') return '';
+  return '<button class="bellbtn" id="bellBtn" type="button" title="الوارد" aria-label="الوارد">'+BELL_SVG+'<span class="bellbadge" id="bellBadge">0</span></button>';
+}
 function brand(){
   return '<div class="topbar"><div class="brand">'+
     '<div class="mark"><svg viewBox="0 0 24 24" fill="none"><path d="M16.5 3.5a8.5 8.5 0 1 0 0 17 9.5 9.5 0 0 1 0-17z" fill="#e8c766"/>'+
     '<path d="M19.5 8.5l.7 1.6 1.6.7-1.6.7-.7 1.6-.7-1.6-1.6-.7 1.6-.7z" fill="#e8c766"/></svg></div>'+
     '<div><b>صلاتي حياتي</b><span id="whoLine">'+esc(idLine())+'</span></div>'+
-    '<button class="bellbtn" id="bellBtn" type="button" title="الوارد" aria-label="الوارد"><svg class="bic2" viewBox="0 0 24 24" fill="none" stroke="#fbf7ec" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.7 21a2 2 0 0 1-3.4 0"></path></svg><span class="bellbadge" id="bellBadge">0</span></button></div>'+
+    bellBtnHtml()+'</div>'+
     pbarNow()+'</div>';
 }
 
