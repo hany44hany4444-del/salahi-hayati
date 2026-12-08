@@ -9,13 +9,20 @@ service cloud.firestore {
     function isStaff() { return signedIn() && (role() == 'owner' || role() == 'manager' || role() == 'supervisor'); }
     function isSupOf(gid) { return signedIn() && role() == 'supervisor' && gid in me().groupIds; }
     function isChildOf(gid) { return signedIn() && role() == 'child' && me().groupId == gid; }
+    // المالك الوحيد: الجيميل المربوط، ومتأكد منه
+    function isOwnerEmail() {
+      return signedIn()
+        && request.auth.token.get('email', '') == 'hany44hany4444@gmail.com'
+        && request.auth.token.get('email_verified', false) == true;
+    }
 
-    // أكواد الدخول: القراءة بالكود نفسه بس (مفيش list)، والتحديد إنه استُخدم مرة واحدة
+    // أكواد الدعوة: القراءة بالكود نفسه بس (مفيش list)، والتحديد إنه استُخدم مرة واحدة
     match /codes/{code} {
       allow get: if signedIn();
       allow list: if isAdmin();
-      // المشرف ينشئ أكواد أطفال بس، وجوّه مجموعة بيشرف عليها
-      allow create: if isAdmin()
+      // المالك ينشئ أي كود، المدير ينشئ أطفال ومشرفين، المشرف أطفال مجموعته بس
+      allow create: if (role() == 'owner' && request.resource.data.role != 'owner')
+        || (isAdmin() && request.resource.data.role in ['child','supervisor'])
         || (isSupOf(request.resource.data.groupId) && request.resource.data.role == 'child');
       allow update: if signedIn()
         && resource.data.get('used', false) == false
@@ -25,37 +32,43 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // الأعضاء: كل واحد بيقرا نفسه، والمدير بيقرا الكل. الإنشاء بس بكود صالح
+    // الأعضاء: كل واحد بيقرا نفسه، والمدير بيقرا الكل. الإنشاء بكود صالح، والمالك بجيميله المتأكد
     match /members/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
       allow create: if signedIn()
         && request.auth.uid == uid
         && !exists(/databases/$(db)/documents/members/$(uid))
         && (
-          // (أ) بكود دعوة صالح ولسه مستخدمش، ودوره مطابق
           (exists(/databases/$(db)/documents/codes/$(request.resource.data.code))
             && get(/databases/$(db)/documents/codes/$(request.resource.data.code)).data.get('used', false) == false
             && get(/databases/$(db)/documents/codes/$(request.resource.data.code)).data.role == request.resource.data.role)
-          // (ب) أول مالك بس، قبل ما يبقى فيه مالك خالص، ومن غير كود
           || (request.resource.data.role == 'owner'
               && request.resource.data.get('code', '') == ''
-              && !exists(/databases/$(db)/documents/meta/owner))
+              && isOwnerEmail())
         );
-      // أول مالك: لو الجهاز كان فيه حساب قديم (طفل أو مشرف) يقدر يرقّيه لمالك مرة واحدة
+      // المالك بجيميله المتأكد يقدر يرقّي حسابه هو لمالك
       allow update: if isAdmin()
         || (request.auth.uid == uid
-            && !exists(/databases/$(db)/documents/meta/owner)
-            && request.resource.data.role == 'owner');
+            && request.resource.data.role == 'owner'
+            && isOwnerEmail());
       allow delete: if isAdmin();
     }
 
-    // أول مرة: مالك واحد بس يقدر يعمل حسابه بنفسه
+    // مالك واحد: مربوط بجيميل متأكد
     match /meta/{docId} {
       allow get: if signedIn();
-      allow create: if docId == 'owner' && signedIn()
-        && !exists(/databases/$(db)/documents/meta/owner)
+      allow create: if docId == 'owner' && isOwnerEmail()
         && request.resource.data.uid == request.auth.uid;
-      allow update, delete: if isAdmin();
+      allow update: if isAdmin()
+        || (docId == 'owner' && isOwnerEmail() && request.resource.data.uid == request.auth.uid);
+      allow delete: if isAdmin();
+    }
+
+    // اسم المستخدم -> الجيميل، عشان المالك يدخل باسم مستخدم
+    match /loginmap/{h} {
+      allow get: if true;
+      allow create, update: if isOwnerEmail();
+      allow delete: if isAdmin();
     }
 
     match /groups/{gid} {
