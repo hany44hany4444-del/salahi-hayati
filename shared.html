@@ -146,7 +146,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="cloud.js?v=13"></script>
+<script src="cloud.js"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -171,6 +171,7 @@ var S = {token:null, name:null, group:null, session:null, view:'login',
          adminToken:null, supToken:null, supGroup:null, supName:null,
          admin:null, adminGroupId:null, chat:[], lastCode:null, loginRole:'student'};
 
+var OWNER_MAIL = (window.Cloud && Cloud.OWNER_EMAIL) || 'hany44hany4444@gmail.com';
 function $(id){return document.getElementById(id)}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function toast(msg){var t=$('toast');t.textContent=msg;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(function(){t.classList.remove('show')},2600)}
@@ -576,8 +577,9 @@ function render(){
   var app=$('app');
   if (typeof S.noOwner==='undefined' && !S.ownerChecked){
     S.ownerChecked = true;
-    API.call('ownerExists',{}).then(function(r){
-      S.noOwner = !(r && r.exists);
+    API.call('ownerState',{}).then(function(r){
+      S.noOwner = !(r && r.hasOwner);
+      S.pendingOwner = (r && r.pending) ? (r.email||OWNER_MAIL) : null;
       render();
     }).catch(function(){});
   }
@@ -603,30 +605,55 @@ function roleBtn(k,label){
   return '<button class="rolebtn'+(on?' on':'')+'" data-role="'+k+'">'+label+'</button>';
 }
 function ownerSetupCard(){
-  if (!S.noOwner) return '';
+  if (!S.noOwner && !S.pendingOwner) return '';
+  if (S.pendingOwner){
+    return '<div class="card" style="margin-top:14px">'+
+      '<h2 style="font-size:19px;color:var(--green)">آخر خطوة: فعّل حساب المالك</h2>'+
+      '<p class="lead">الحساب اتعمل على جيميل '+esc(S.pendingOwner)+'. لو ضغطت لينك التأكيد اللي وصلك، اضغط «تأكيد وتفعيل».</p>'+
+      (S.ownerNote ? '<div class="ok">'+esc(S.ownerNote)+'</div>' : '')+
+      '<div id="ownerMsg"></div>'+
+      '<div style="margin-top:12px"><button class="btn" id="claimOwner">تأكيد وتفعيل</button></div>'+
+      '<div style="margin-top:8px"><button class="btn sm ghost" id="resendVerify">ابعت لينك التأكيد تاني</button></div>'+
+    '</div>';
+  }
   return '<div class="card" style="margin-top:14px">'+
       '<h2 style="font-size:19px;color:var(--green)">أول مرة؟ اعمل حساب المالك</h2>'+
-      '<p class="lead">ده بيحصل مرة واحدة بس: أول حساب بيبقى مالك التطبيق، ومنه تعمل مديري المشرفين والمشرفين.</p>'+
-      '<div class="row" style="margin-top:10px"><input id="ownerName" type="text" placeholder="اسمك"><button class="btn" id="claimOwner" style="flex:0 0 auto;width:auto">إنشاء حساب المالك</button></div>'+
+      '<p class="lead">حساب واحد للمالك: اسم مستخدم وكلمة سر، ومربوط بجيميلك عشان الاسترجاع.</p>'+
+      '<div style="margin-top:10px"><input id="ownerName" type="text" placeholder="اسمك"></div>'+
+      '<div style="margin-top:8px"><input id="ownerUser" type="text" placeholder="اسم المستخدم (إنجليزي، ٣ حروف على الأقل)" autocapitalize="none" autocomplete="username"></div>'+
+      '<div style="margin-top:8px"><input id="ownerEmail" type="email" value="'+esc(OWNER_MAIL)+'" readonly style="background:#f1f4f2;color:#6b7b74"></div>'+
+      '<div style="margin-top:8px"><input id="ownerPass" type="password" placeholder="كلمة السر (٦ على الأقل)" autocomplete="new-password"></div>'+
       '<div id="ownerMsg"></div>'+
+      '<div style="margin-top:12px"><button class="btn" id="claimOwner">إنشاء حساب المالك</button></div>'+
+      '<p class="hint">الجيميل بيتأكد مرة واحدة، وبيبقى طريق استرجاع كلمة السر لو نسيتها.</p>'+
     '</div>';
 }
 
 function viewLogin(){
-  var setup = ownerSetupCard();
-  return '<div class="wrap">'+brand()+
-    '<div class="card">'+
-      '<h2 style="font-size:20px;color:var(--green)">ادخل بالكود</h2>'+
+  var isOwner = (S.loginRole==='owner');
+  var roles = '<div style="display:flex;gap:6px;margin:0 0 14px">'+
+    roleBtn('student','طالب')+roleBtn('supervisor','مشرف')+roleBtn('manager','مدير مشرفين')+roleBtn('owner','المالك')+'</div>';
+  var body;
+  if (isOwner){
+    body = '<h2 style="font-size:20px;color:var(--green)">دخول المالك</h2>'+
+      '<p class="lead">اسم المستخدم وكلمة السر اللي عملتهم أول مرة.</p>'+
+      '<div style="margin-top:14px"><input id="ownerLoginUser" type="text" placeholder="اسم المستخدم أو الجيميل" autocapitalize="none" autocomplete="username"></div>'+
+      '<div style="margin-top:8px"><input id="ownerLoginPass" type="password" placeholder="كلمة السر" autocomplete="current-password"></div>'+
+      '<div id="loginMsg"></div>'+
+      '<div style="margin-top:14px"><button class="btn" id="doOwnerLogin">دخول</button></div>'+
+      '<div style="margin-top:10px;text-align:center"><button class="link-btn" id="forgotPass">نسيت كلمة السر؟</button></div>'+
+      '<p class="hint">الاسترجاع بيتبعت على جيميل '+esc(OWNER_MAIL)+' بس.</p>';
+  } else {
+    body = '<h2 style="font-size:20px;color:var(--green)">ادخل بالكود</h2>'+
       '<p class="lead">اكتب الكود، واختار انت مين، ونوديك على صفحتك.</p>'+
-      '<div style="display:flex;gap:8px;margin:14px 0">'+
-        roleBtn('student','طالب')+roleBtn('supervisor','مشرف')+roleBtn('manager','مدير مشرفين')+
-      '</div>'+
       '<input id="code" class="code-input" type="tel" inputmode="numeric" maxlength="6" placeholder="——————" autocomplete="one-time-code">'+
       '<div id="loginMsg"></div>'+
       '<div style="margin-top:14px"><button class="btn" id="doLogin">دخول</button></div>'+
-      '<p class="hint">الكود بيجي من المشرف أو المدير، وبيتستخدم مرة واحدة بس.</p>'+
-    '</div>'+
-    setup+
+      '<p class="hint">الكود بيجي من المشرف أو المدير، وبيتستخدم مرة واحدة بس.</p>';
+  }
+  return '<div class="wrap">'+brand()+
+    '<div class="card">'+roles+body+'</div>'+
+    ownerSetupCard()+
     '<p class="foot">كل صلاة بتتسجل بتوصل للمشرف بالوقت.</p>'+
   '</div>';
 }
@@ -732,7 +759,7 @@ function viewAdminHome(){
       '</tbody></table></div>'+
       '<p class="hint">أكواد المشرفين بتتولد من جوه المجموعة نفسها، من كارت «مشرفو المجموعة».</p>'+
     '</div>'+
-    '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">مديرو المشرفين</h2>'+
+    (a.role==='owner' ? '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">مديرو المشرفين</h2>'+
       '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>كود الدعوة</th><th>الحالة</th></tr></thead><tbody>'+
         ((a.managers||[]).length ? a.managers.map(function(m){
           return '<tr><td>'+esc(m.name)+'</td><td><span class="code">'+esc(m.code)+'</span></td>'+
@@ -741,8 +768,7 @@ function viewAdminHome(){
       '</tbody></table></div>'+
       '<div class="row" style="margin-top:10px"><input id="mgrName" type="text" placeholder="اسم مدير جديد"><button class="btn" id="addManager" style="flex:0 0 auto;width:auto">دعوة</button></div>'+
       '<div id="mgrCodeBox">'+inviteBoxHtml('mgr')+'</div>'+
-      (a.role==='owner' ? '<div style="margin-top:10px"><button class="btn sm" id="ownerCode">كود دخول احتياطي للمالك</button></div>' : '')+
-    '</div>'
+    '</div>' : '')
   ) : '';
 
   return '<div class="wrap wide">'+brand()+
@@ -864,20 +890,24 @@ document.addEventListener('click', function(e){
   if (t.id==='doLogin'){ doLogin(); return }
   if (t.getAttribute && t.getAttribute('data-role')){
     S.loginRole = t.getAttribute('data-role');
-    var rb = document.querySelectorAll('.rolebtn');
-    for (var i=0;i<rb.length;i++){ rb[i].className = 'rolebtn' + (rb[i].getAttribute('data-role')===S.loginRole ? ' on' : '') }
+    render();
     return;
   }
   if (t.id==='doAdminLogin'){ doAdminLogin(); return }
   if (t.id==='logout'){ localStorage.removeItem('salah_token'); localStorage.removeItem('salah_name');
     sessionStorage.removeItem('salah_admin');
-    S.token=null; S.adminToken=null; S.home=null; S.group=null; S.view='login'; stopRoomTimers(); render(); return }
+    try { API.call('signOutOwner',{}).catch(function(){}) } catch(e){}
+    S.token=null; S.adminToken=null; S.home=null; S.group=null; S.role=null; S.adminName=null;
+    S.loginRole='student'; S.view='login'; stopRoomTimers(); render(); return }
   if (t.id==='backHome'){ stopRoomTimers(); if (S.view==='group'||S.view==='staff'){ S.view='adminHome'; loadAdminHome(); } else { stopChatPoll(); S.view='home'; render(); } return }
   if (t.id==='resetDemo'){ Local.resetDemo(); toast('اتصفّرت التجربة'); loadAdminHome(); return }
   if (t.id==='addGroup'){ addGroup(); return }
   if (t.id==='addSupervisor'){ addSupervisor(); return }
   if (t.id==='addManager'){ addManager(); return }
   if (t.id==='claimOwner'){ claimOwner(); return }
+  if (t.id==='resendVerify'){ resendVerify(); return }
+  if (t.id==='doOwnerLogin'){ doOwnerLogin(); return }
+  if (t.id==='forgotPass'){ forgotPass(); return }
   if (t.id==='exportLog'){ exportSheet(); return }
   if (t.id==='addChild'){ addChild(); return }
   if (t.id==='openChat'){ openChat(); return }
@@ -912,7 +942,8 @@ document.addEventListener('keydown', function(e){
   if (e.target && e.target.id==='groupName'){ addGroup() }
   if (e.target && e.target.id==='supName'){ addSupervisor() }
   if (e.target && e.target.id==='mgrName'){ addManager() }
-  if (e.target && e.target.id==='ownerCode'){ makeOwnerCode() }
+  if (e.target && (e.target.id==='ownerLoginUser' || e.target.id==='ownerLoginPass')){ doOwnerLogin() }
+  if (e.target && e.target.id==='ownerPass'){ claimOwner() }
   if (e.key==='Enter' && e.target && e.target.id==='supMsg'){ sendSupMsg() }
   if (e.key==='Enter' && e.target && e.target.id==='staffMsg'){ sendStaff() }
   if (e.target && e.target.id==='msgInput'){ sendMsg() }
@@ -920,21 +951,59 @@ document.addEventListener('keydown', function(e){
 
 /* ============ منطق ============ */
 function claimOwner(){
-  var el=$('ownerName'), box=$('ownerMsg');
-  var name=((el&&el.value)||'').trim();
-  if (name.length<2){ box.innerHTML='<div class="err">اكتب اسمك.</div>'; return }
-  box.innerHTML='<div class="hint">جاري الإنشاء...</div>';
-  API.call('setupOwner',{name:name}).then(function(r){
-    if (!r||!r.ok){ box.innerHTML='<div class="err">'+esc((r&&r.error)||'حصلت مشكلة')+'</div>'; return }
-    S.noOwner=false; S.ownerChecked=true; enterAdmin(r);
+  var box=$('ownerMsg');
+  var name = $('ownerName') ? ($('ownerName').value||'').trim() : '';
+  var user = $('ownerUser') ? ($('ownerUser').value||'').trim() : '';
+  var mail = $('ownerEmail') ? ($('ownerEmail').value||'').trim() : OWNER_MAIL;
+  var pass = $('ownerPass') ? ($('ownerPass').value||'') : '';
+  if (!S.pendingOwner){
+    if (name.length<2){ box.innerHTML='<div class="err">اكتب اسمك.</div>'; return }
+    if (user.length<3){ box.innerHTML='<div class="err">اكتب اسم مستخدم ٣ حروف على الأقل.</div>'; return }
+    if (pass.length<6){ box.innerHTML='<div class="err">كلمة السر ٦ على الأقل.</div>'; return }
+  }
+  box.innerHTML='<div class="hint">لحظة...</div>';
+  API.call('ownerRegister',{name:name, username:user, email:mail, password:pass}).then(function(r){
+    if (r && r.pendingVerify){
+      S.pendingOwner = r.email || mail;
+      S.ownerNote = r.error;
+      render();
+      return;
+    }
+    if (!r || !r.ok){ box.innerHTML='<div class="err">'+esc((r&&r.error)||'حصلت مشكلة')+'</div>'; return }
+    S.noOwner=false; S.pendingOwner=null; S.ownerNote=null; S.ownerChecked=true; enterAdmin(r);
   }).catch(function(e){ box.innerHTML='<div class="err">'+esc(e.message)+'</div>' });
 }
 
-function makeOwnerCode(){
-  API.call('addOwnerCode',{token:S.adminToken, name:S.adminName||'المالك'}).then(function(r){
-    if (!r||!r.ok){ toast('مش قادر أعمل الكود'); return }
-    toast('كود الدخول الاحتياطي: '+r.code+' — اختار «مدير مشرفين» واكتبه.');
-  }).catch(function(){ toast('مش قادر أعمل الكود') });
+function resendVerify(){
+  var box=$('ownerMsg');
+  if (box) box.innerHTML='<div class="hint">لحظة...</div>';
+  API.call('ownerResend',{}).then(function(r){
+    if (box) box.innerHTML = (r && r.ok)
+      ? '<div class="ok">بعتنا لينك التأكيد على '+esc(r.email)+'.</div>'
+      : '<div class="err">'+esc((r&&r.error)||'مش قادر أبعت')+'</div>';
+  }).catch(function(e){ if (box) box.innerHTML='<div class="err">'+esc(e.message)+'</div>' });
+}
+
+function doOwnerLogin(){
+  var u=$('ownerLoginUser'), p=$('ownerLoginPass'), box=$('loginMsg');
+  var login=((u&&u.value)||'').trim(), pass=((p&&p.value)||'');
+  if (!login || !pass){ box.innerHTML='<div class="err">اكتب اسم المستخدم وكلمة السر.</div>'; return }
+  box.innerHTML='<div class="hint">لحظة...</div>';
+  API.call('ownerSignIn',{login:login, password:pass}).then(function(r){
+    if (!r || !r.ok){ box.innerHTML='<div class="err">'+esc((r&&r.error)||'مش قادر أدخل')+'</div>'; return }
+    enterAdmin(r);
+  }).catch(function(e){ box.innerHTML='<div class="err">'+esc(e.message)+'</div>' });
+}
+
+function forgotPass(){
+  var u=$('ownerLoginUser'), box=$('loginMsg');
+  var login=((u&&u.value)||'').trim();
+  if (!login){ box.innerHTML='<div class="err">اكتب اسم المستخدم أو الجيميل الأول، وبعدها اضغط «نسيت كلمة السر».</div>'; return }
+  box.innerHTML='<div class="hint">لحظة...</div>';
+  API.call('ownerReset',{login:login}).then(function(r){
+    if (!r || !r.ok){ box.innerHTML='<div class="err">'+esc((r&&r.error)||'مش قادر أبعت')+'</div>'; return }
+    box.innerHTML='<div class="ok">بعتنا لينك تغيير كلمة السر على '+esc(r.email)+'. افتح جيميلك، اضغط اللينك، واكتب كلمة سر جديدة.</div>';
+  }).catch(function(e){ box.innerHTML='<div class="err">'+esc(e.message)+'</div>' });
 }
 
 function doLogin(){
@@ -1358,8 +1427,9 @@ function delStaffMsg(id){ API.call('staffDelete',{token:S.adminToken, id:id}).th
   }
   var tok = localStorage.getItem('salah_token');
   if (tok){ S.token=tok; S.name=localStorage.getItem('salah_name')||''; loadHome(); return }
-  API.call('ownerExists',{}).then(function(r){
-    S.noOwner = !(r && r.exists);
+  API.call('ownerState',{}).then(function(r){
+    S.noOwner = !(r && r.hasOwner);
+    S.pendingOwner = (r && r.pending) ? (r.email||OWNER_MAIL) : null;
     S.view='login'; render();
   }).catch(function(){ S.view='login'; render() });
 })();
