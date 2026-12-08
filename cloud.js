@@ -141,7 +141,7 @@
       var ref = db.collection('groups').doc(m.groupId).collection('log').doc(uid+'_'+todayKey()+'_'+prayer);
       return ref.get().then(function(d){
         if (!d.exists) return {ok:false, error:'سجّل الصلاة الأول'};
-        return ref.update({audio:arg.audio||'', mime:arg.mime||''}).then(function(){ return {ok:true} });
+        return ref.update({audio:arg.audio||'', mime:arg.mime||'', text:arg.text||''}).then(function(){ return {ok:true} });
       });
     });
   };
@@ -369,7 +369,7 @@
         var g = res[0].exists ? res[0].data() : {};
         var children=[], log=[], chat=[], supervisors=[];
         res[1].forEach(function(d){ var c=d.data(); children.push({id:d.id, name:c.name, code:c.code, used:!!c.used, last:c.last||''}) });
-        res[2].forEach(function(d){ var r=d.data(); log.push({name:r.name, prayer:r.prayer, time:r.time, status:r.status, audio:r.audio||''}) });
+        res[2].forEach(function(d){ var r=d.data(); log.push({name:r.name, prayer:r.prayer, time:r.time, status:r.status, audio:r.audio||'', text:r.text||''}) });
         res[3].forEach(function(d){ var r=d.data(); chat.push({id:d.id, name:r.name, text:r.text, time:r.time}) });
         res[4].forEach(function(d){
           var s=d.data();
