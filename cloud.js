@@ -718,9 +718,9 @@
     return requireMember(uid).then(function(m){
       if (m.role !== 'owner') throw new Error('تعيين النواب للمالك بس');
       return newCode().then(function(code){
-        return db.collection('codes').doc(code).set({role:'manager', name:name, groupIds:[], used:false, createdAt:Date.now(), by:uid})
-          .then(function(){
-            return db.collection('staff').add({name:name, role:'manager', code:code, used:false, groupIds:[], createdAt:Date.now()})
+        return db.collection('staff').add({name:name, role:'manager', code:code, used:false, groupIds:[], createdAt:Date.now()})
+          .then(function(ref){
+            return db.collection('codes').doc(code).set({role:'manager', name:name, groupIds:[], used:false, createdAt:Date.now(), by:uid, staffId:ref.id})
               .then(function(){ return {ok:true, name:name, code:code} });
           });
       });
@@ -734,9 +734,9 @@
       if (!isAdminRole(m.role)) throw new Error('مش مسموح');
       return newCode().then(function(code){
         var groupIds = gid ? [gid] : [];
-        return db.collection('codes').doc(code).set({role:'supervisor', name:name, groupIds:groupIds, used:false, createdAt:Date.now(), by:uid})
-          .then(function(){
-            return db.collection('staff').add({name:name, role:'supervisor', code:code, used:false, groupIds:groupIds, createdAt:Date.now()})
+        return db.collection('staff').add({name:name, role:'supervisor', code:code, used:false, groupIds:groupIds, createdAt:Date.now()})
+          .then(function(ref){
+            return db.collection('codes').doc(code).set({role:'supervisor', name:name, groupIds:groupIds, used:false, createdAt:Date.now(), by:uid, staffId:ref.id})
               .then(function(){ return {ok:true, name:name, code:code} });
           });
       });
@@ -837,7 +837,20 @@
       });
     });
   };
-  Cloud.deleteMyAccount = function(arg){ return Cloud.deleteStaff({token: arg && arg.token}); };
+  Cloud.deleteMyAccount = function(arg){
+    var uid = arg && arg.token;
+    return requireMember(uid).then(function(m){
+      if (m.role==='owner') throw new Error('حساب المالك مش بيتحذف');
+      // صاحب الحساب: يمسح سطره في staff وكوده وعضويته — من غير أي قراءة (القواعد بتسمح له بحذف سطره هو)
+      if (!m.staffId) return Cloud.deleteStaff({token: uid});
+      var batch = db.batch();
+      batch.delete(db.collection('staff').doc(m.staffId));
+      if (m.code) batch.delete(db.collection('codes').doc(m.code));
+      return batch.commit().then(function(){
+        return db.collection('members').doc(uid).delete().catch(function(){});
+      }).then(function(){ Cloud.clearCache(); return {ok:true, name:m.name||''} });
+    });
+  };
 
   Cloud.deleteChild = function(arg){
     var uid = arg && arg.token, childId = arg && arg.childId;
