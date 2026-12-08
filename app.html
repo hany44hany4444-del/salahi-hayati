@@ -597,15 +597,18 @@ function roleBtn(k,label){
   var on = (S.loginRole||'student')===k;
   return '<button class="rolebtn'+(on?' on':'')+'" data-role="'+k+'">'+label+'</button>';
 }
-function viewLogin(){
-  var setup = S.noOwner ? (
-    '<div class="card" style="margin-top:14px">'+
+function ownerSetupCard(){
+  if (!S.noOwner) return '';
+  return '<div class="card" style="margin-top:14px">'+
       '<h2 style="font-size:19px;color:var(--green)">أول مرة؟ اعمل حساب المالك</h2>'+
       '<p class="lead">ده بيحصل مرة واحدة بس: أول حساب بيبقى مالك التطبيق، ومنه تعمل مديري المشرفين والمشرفين.</p>'+
       '<div class="row" style="margin-top:10px"><input id="ownerName" type="text" placeholder="اسمك"><button class="btn" id="claimOwner" style="flex:0 0 auto;width:auto">إنشاء حساب المالك</button></div>'+
       '<div id="ownerMsg"></div>'+
-    '</div>'
-  ) : '';
+    '</div>';
+}
+
+function viewLogin(){
+  var setup = ownerSetupCard();
   return '<div class="wrap">'+brand()+
     '<div class="card">'+
       '<h2 style="font-size:20px;color:var(--green)">ادخل بالكود</h2>'+
@@ -694,6 +697,7 @@ function viewAdminLogin(){
       '<div style="margin-top:14px"><input id="pin" type="password" inputmode="numeric" placeholder="الرقم السري أو كود الدعوة"></div>'+
       '<div id="adminMsg"></div>'+
       '<div style="margin-top:14px"><button class="btn" id="doAdminLogin">دخول</button></div>'+
+      ownerSetupCard()+
       '<p class="hint">رقم المدير الافتراضي 1234.</p>'+
     '</div>'+
   '</div>';
