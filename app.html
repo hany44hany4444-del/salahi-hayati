@@ -1825,11 +1825,6 @@ function saveTemplates(){
   }).catch(function(e){ if (box) box.innerHTML='<div class="err">'+esc(e.message)+'</div>' });
 }
 
-function delMsg(id){
-  API.call('chatDelete',{token:S.adminToken, id:id}).then(function(r){
-    if (r&&r.ok){ toast('اتمسحت'); reloadGroup() } else { toast('مش اتمسحت') }
-  });
-}
 
 /* ============ تسجيل الصوت ============ */
 var REC = {prayer:null, recorder:null, chunks:[], blob:null, timer:null, sec:0, stream:null};
