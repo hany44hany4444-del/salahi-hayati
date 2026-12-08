@@ -39,7 +39,7 @@ updater = """<script>
 })();
 </script>
 """
-s = s.replace('</body>', updater + '</body>', 1)
+s = s.replace('</body>', "<!--UPDATER-START-->" + updater + "<!--UPDATER-END-->" + '</body>', 1)
 open('shared.html','w',encoding='utf-8').write(s)
 open('version.json','w',encoding='utf-8').write('{"v":"%s"}' % VER)
 print('shared.html built', len(s), 'version', VER)

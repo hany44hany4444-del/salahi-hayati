@@ -25,6 +25,8 @@ jobs:
       - name: add android platform
         working-directory: android-app
         run: npx cap add android
+      - name: build local web bundle
+        run: python3 build_www.py
       - name: patch icons
         working-directory: android-app
         run: python3 patch_icons.py

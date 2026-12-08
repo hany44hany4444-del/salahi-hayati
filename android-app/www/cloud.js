@@ -1,0 +1,1059 @@
+/* باك إند Firebase (Firestore) — نفس واجهة الـ API بتاعة النسخة التجريبية */
+(function(){
+  var cfg = window.FIREBASE_CONFIG;
+  if (!cfg || !cfg.projectId || !window.firebase) return;
+
+  if (!firebase.apps.length) firebase.initializeApp(cfg);
+  var db = firebase.firestore();
+  var auth = firebase.auth();
+
+  var TIMES = {cache:null, day:null};
+
+  function todayKey(){
+    var x=new Date();
+    return x.getFullYear()+'-'+('0'+(x.getMonth()+1)).slice(-2)+'-'+('0'+x.getDate()).slice(-2);
+  }
+  function nowHM(){
+    var x=new Date();
+    return ('0'+x.getHours()).slice(-2)+':'+('0'+x.getMinutes()).slice(-2);
+  }
+  function signedIn(){
+    return new Promise(function(res,rej){
+      var u = auth.currentUser;
+      if (u) return res(u);
+      auth.signInAnonymously().then(function(c){ res(c.user) }).catch(rej);
+    });
+  }
+  function freshAuth(){
+    return new Promise(function(res,rej){
+      var u = auth.currentUser;
+      if (!u) return signedIn().then(res, rej);
+      auth.signOut().then(function(){ return signedIn() }).then(res).catch(rej);
+    });
+  }
+  function memberOf(uid){
+    return db.collection('members').doc(uid).get().then(function(d){ return d.exists ? d.data() : null });
+  }
+  function requireMemberRaw(token){
+    if (!token) return Promise.reject(new Error('الجلسة انتهت'));
+    return memberOf(token).then(function(m){ if (!m) throw new Error('الجلسة انتهت'); return m });
+  }
+  // كاش قصير لسجل العضو: بيوفر قراءة (رحلة شبكة) في كل نداء
+  function requireMember(token){
+    var now = Date.now();
+    if (MEMB.id===token && MEMB.p && (now-MEMB.at) < 120000) return MEMB.p;
+    var p = requireMemberRaw(token);
+    MEMB.id=token; MEMB.at=now; MEMB.p=p;
+    p.catch(function(){ if (MEMB.p===p){ MEMB.id=null; MEMB.p=null } });
+    return p;
+  }
+  function isAdminRole(r){ return r==='owner' || r==='manager' }
+  function adhanTimes(){
+    if (TIMES.cache && TIMES.day===todayKey()) return Promise.resolve(TIMES.cache);
+    var url='https://api.aladhan.com/v1/timingsByCity?city=Cairo&country=Egypt&method=5';
+    return fetch(url).then(function(r){ return r.json() }).then(function(j){
+      var t=j.data.timings;
+      var m={fajr:cut(t.Fajr), sunrise:cut(t.Sunrise), dhuhr:cut(t.Dhuhr), asr:cut(t.Asr),
+             maghrib:cut(t.Maghrib), isha:cut(t.Isha)};
+      TIMES.cache=m; TIMES.day=todayKey();
+      return m;
+    }).catch(function(){
+      return {fajr:'05:06', sunrise:'06:39', dhuhr:'11:47', asr:'14:37', maghrib:'16:55', isha:'18:18'};
+    });
+  }
+  function cut(s){ return String(s||'').slice(0,5) }
+  function windowEnd(t, key){
+    if (key==='fajr') return t.sunrise;
+    if (key==='dhuhr') return t.asr;
+    if (key==='asr') return t.maghrib;
+    if (key==='maghrib') return t.isha;
+    return '23:59';
+  }
+  function newCode(){
+    var code = String(Math.floor(100000 + Math.random()*900000));
+    return db.collection('codes').doc(code).get().then(function(d){
+      if (d.exists) return newCode();
+      return code;
+    });
+  }
+  function statusOf(time, t, key){
+    return (time <= windowEnd(t,key)) ? 'ontime' : 'late';
+  }
+
+  var Cloud = {};
+  var MEMB={id:null, at:0, p:null};  // كاش سجل العضو
+
+  /* ---------- دخول الطفل ---------- */
+  Cloud.loginWithCode = function(arg){
+    var code = String((arg&&arg.code)||'').trim();
+    return signedIn().then(function(u){
+      return memberOf(u.uid).then(function(ex){
+        if (ex && ex.role!=='child') return freshAuth();
+        return u;
+      }).then(function(u2){
+        return db.collection('codes').doc(code).get().then(function(snap){
+          if (!snap.exists) return {ok:false, error:'الكود مش صح.'};
+          var c = snap.data();
+          if (c.role !== 'child') return {ok:false, error:'الكود ده مش كود طالب.'};
+          if (c.used) return {ok:false, error:'الكود ده اتستخدم قبل كده.'};
+          var childRef = db.collection('groups').doc(c.groupId).collection('children').doc(c.childId);
+          var batch = db.batch();
+          batch.set(db.collection('members').doc(u2.uid), {
+            role:'child', name:c.name, groupId:c.groupId, childId:c.childId, code:code, createdAt:Date.now()
+          });
+          batch.update(snap.ref, {used:true, usedBy:u2.uid, usedAt:Date.now()});
+          return batch.commit().then(function(){
+            // بعد ما العضوية اتسجلت، نعلّم سطر الطفل (القواعد بتسمح للطفل يعدّل سطره هو بس)
+            return childRef.update({used:true, uid:u2.uid}).catch(function(){}).then(function(){
+              return {ok:true, token:u2.uid, name:c.name};
+            });
+          });
+        });
+      });
+    });
+  };
+
+  Cloud.session = function(arg){
+    var uid = arg && arg.token;
+    return requireMember(uid).then(function(m){
+      if (m.role !== 'child') throw new Error('الجلسة مش جلسة طالب');
+      return Promise.all([
+        db.collection('groups').doc(m.groupId).get(),
+        adhanTimes(),
+        db.collection('groups').doc(m.groupId).collection('log')
+          .where('date','==',todayKey()).where('uid','==',uid).get()
+      ]).then(function(res){
+        var g = res[0].exists ? res[0].data() : {name:''};
+        var t = res[1];
+        var recs = {};
+        res[2].forEach(function(d){ var r=d.data(); recs[r.prayer]=r });
+        var now = nowHM();
+        var today = PRAYERS.map(function(p){
+          var rec = recs[p.key];
+          var st;
+          if (rec) st = statusOf(rec.time, t, p.key);
+          else if (now > windowEnd(t,p.key)) st = 'missing';
+          else if (now < t[p.key]) st = 'notyet';
+          else st = 'pending';
+          return {key:p.key, label:p.label, adhan:t[p.key], recordedAt:rec?rec.time:null, status:st};
+        });
+        return {ok:true, name:m.name, group:g.name, today:today};
+      });
+    });
+  };
+
+  Cloud.submitPrayer = function(arg){
+    var uid = arg && arg.token, prayer = arg && arg.prayer;
+    return requireMember(uid).then(function(m){
+      if (m.role !== 'child') throw new Error('مش مسموح');
+      return adhanTimes().then(function(t){
+        var time = nowHM();
+        var id = todayKey()+'_'+prayer;
+        return db.collection('groups').doc(m.groupId).collection('log').doc(uid+'_'+id).set({
+          uid:uid, childId:m.childId, name:m.name, groupId:m.groupId, prayer:prayer,
+          time:time, date:todayKey(), status:statusOf(time,t,prayer), audio:null, createdAt:Date.now()
+        }).then(function(){ return {ok:true, time:time} });
+      });
+    });
+  };
+
+  Cloud.attachAudio = function(arg){
+    var uid = arg && arg.token, prayer = arg && arg.prayer;
+    return requireMember(uid).then(function(m){
+      var ref = db.collection('groups').doc(m.groupId).collection('log').doc(uid+'_'+todayKey()+'_'+prayer);
+      return ref.get().then(function(d){
+        if (!d.exists) return {ok:false, error:'سجّل الصلاة الأول'};
+        return ref.update({audio:arg.audio||'', mime:arg.mime||'', text:arg.text||''}).then(function(){ return {ok:true} });
+      });
+    });
+  };
+
+  /* تقرير صوتي: نص الطفل بيتفهم، والصلاة بتتحدد منه، والسجل بيتكتب لوحده */
+  var PKEYS = ['fajr','dhuhr','asr','maghrib','isha'];
+  Cloud.voiceReport = function(arg){
+    var uid = arg && arg.token, tapped = arg && arg.prayer, parsed = arg && arg.parsedPrayer;
+    var prayer = (PKEYS.indexOf(parsed)>=0) ? parsed : tapped;
+    if (PKEYS.indexOf(prayer)<0) return Promise.resolve({ok:false, error:'الصلاة مش محددة'});
+    return requireMember(uid).then(function(m){
+      if (m.role !== 'child') throw new Error('مش مسموح');
+      return adhanTimes().then(function(t){
+        var time = nowHM();
+        var ref = db.collection('groups').doc(m.groupId).collection('log').doc(uid+'_'+todayKey()+'_'+prayer);
+        return ref.get().catch(function(){ return null }).then(function(d){
+          var row = (d && d.exists) ? d.data() : {uid:uid, childId:m.childId, name:m.name, groupId:m.groupId,
+            prayer:prayer, time:time, date:todayKey(), status:statusOf(time,t,prayer), createdAt:Date.now()};
+          row.audio = arg.audio || row.audio || '';
+          row.mime = arg.mime || row.mime || '';
+          row.text = arg.text || '';
+          row.voicePrayer = parsed || '';
+          row.updatedAt = Date.now();
+          return ref.set(row, {merge:true}).then(function(){
+            return {ok:true, prayer:prayer, time:row.time, status:row.status};
+          });
+        });
+      });
+    });
+  };
+
+  Cloud.prayerTimes = function(){
+    return adhanTimes().then(function(t){
+      return {ok:true, times:{fajr:t.fajr, dhuhr:t.dhuhr, asr:t.asr, maghrib:t.maghrib, isha:t.isha}, now:nowHM()};
+    });
+  };
+
+  /* ---------- الغرف ---------- */
+  function gidFor(m, arg){
+    var gid = (arg && arg.groupId) || m.groupId;
+    if (!gid) throw new Error('مفيش مجموعة');
+    if (m.role==='child' && gid !== m.groupId) throw new Error('مش مسموح');
+    if (m.role==='supervisor' && (m.groupIds||[]).indexOf(gid)<0) throw new Error('المجموعة دي مش تحت إشرافك');
+    return gid;
+  }
+
+  var KIDS_PAGE = 50;
+
+  var CHAT_PAGE = 30;
+  Cloud.chatList = function(arg){
+    var uid = arg && arg.token;
+    var before = (arg && arg.before) || 0;
+    return requireMember(uid).then(function(m){
+      var q = db.collection('groups').doc(gidFor(m,arg)).collection('chat').orderBy('ts');
+      if (before) q = q.endBefore(before);
+      return q.limitToLast(CHAT_PAGE).get()
+        .then(function(snap){
+          var list=[];
+          snap.forEach(function(d){ var r=d.data();
+            list.push({id:d.id, name:r.name, text:r.text, time:r.time, ts:r.ts||0, bot:!!r.bot, kind:r.kind||'text', media:r.media||'', dur:r.dur||'', fname:r.fname||'', uid:r.uid||'', seen:r.seen||[]}) });
+          return {ok:true, messages:list, more:list.length===CHAT_PAGE};
+        });
+    });
+  };
+  Cloud.chatSend = function(arg){
+    var uid = arg && arg.token;
+    var kind = String((arg&&arg.kind)||'text');
+    var txt = String((arg&&arg.text)||'').trim().slice(0,300);
+    var media = String((arg&&arg.media)||'');
+    if (['text','sticker','image','voice','file'].indexOf(kind) < 0) kind='text';
+    if (kind==='text' && !txt) return Promise.resolve({ok:false, error:'الرسالة فاضية'});
+    if (media && media.length > 800000) return Promise.resolve({ok:false, error:'الملف كبير — جرّب حاجة أصغر'});
+    if (txt && hasLink(txt)) return Promise.resolve({ok:false, error:'ممنوع تبعت روابط في الغرفة'});
+    return requireMember(uid).then(function(m){
+      var d = {name:m.name, text:txt, time:nowHM(), ts:Date.now(), uid:uid, role:m.role, kind:kind, seen:[]};
+      if (arg && arg.prayer && ['fajr','dhuhr','asr','maghrib','isha'].indexOf(String(arg.prayer))>=0) d.prayer = String(arg.prayer);
+      if (media) d.media = media;
+      if (arg && arg.dur) d.dur = String(arg.dur).slice(0,6);
+      if (arg && arg.fname) d.fname = String(arg.fname).slice(0,60);
+      return db.collection('groups').doc(gidFor(m,arg)).collection('chat').add(d).then(function(){ return {ok:true} });
+    });
+  };
+
+  Cloud.chatSeen = function(arg){
+    var uid = arg && arg.token, ids = (arg&&arg.ids)||[];
+    if (!ids.length) return Promise.resolve({ok:true});
+    return requireMember(uid).then(function(m){
+      var col = db.collection('groups').doc(gidFor(m,arg)).collection('chat');
+      return Promise.all(ids.slice(0,30).map(function(id){
+        return col.doc(id).update({seen: firebase.firestore.FieldValue.arrayUnion(uid)}).catch(function(){});
+      })).then(function(){ return {ok:true} });
+    });
+  };
+  Cloud.chatDelete = function(arg){
+    var uid = arg && arg.token, id = arg && arg.id;
+    return requireMember(uid).then(function(m){
+      var gid = gidFor(m,arg);
+      if (m.role==='child') throw new Error('مش مسموح');
+      return db.collection('groups').doc(gid).collection('chat').doc(id).delete()
+        .then(function(){ return {ok:true} });
+    });
+  };
+
+  /* ---------- غرفة المشرفين لكل مجموعة ---------- */
+  Cloud.supChatList = function(arg){
+    var uid = arg && arg.token, gid = arg && arg.groupId;
+    return requireMember(uid).then(function(m){
+      if (!(isAdminRole(m.role) || (m.role==='supervisor' && (m.groupIds||[]).indexOf(gid)>-1)))
+        throw new Error('المجموعة دي مش تحت إشرافك');
+      return db.collection('groups').doc(gid).collection('supchat').orderBy('ts').limitToLast(30).get()
+        .then(function(q){
+          var list=[];
+          q.forEach(function(d){ var r=d.data(); list.push({id:d.id, name:r.name, text:r.text, time:r.time, bot:!!r.bot, kind:r.kind||'text', media:r.media||'', dur:r.dur||'', uid:r.uid||'', seen:r.seen||[]}) });
+          return {ok:true, messages:list};
+        });
+    });
+  };
+  Cloud.supChatSend = function(arg){
+    var uid = arg && arg.token, gid = arg && arg.groupId;
+    var kind = String((arg&&arg.kind)||'text');
+    var txt = String((arg&&arg.text)||'').trim().slice(0,300);
+    var media = String((arg&&arg.media)||'');
+    if (['text','sticker','image','voice','file'].indexOf(kind) < 0) kind='text';
+    if (kind==='text' && !txt) return Promise.resolve({ok:false, error:'الرسالة فاضية'});
+    if (media && media.length > 800000) return Promise.resolve({ok:false, error:'الملف كبير — جرّب حاجة أصغر'});
+    if (txt && hasLink(txt)) return Promise.resolve({ok:false, error:'ممنوع تبعت روابط في الغرفة'});
+    return requireMember(uid).then(function(m){
+      if (!(isAdminRole(m.role) || (m.role==='supervisor' && (m.groupIds||[]).indexOf(gid)>-1)))
+        throw new Error('المجموعة دي مش تحت إشرافك');
+      var d = {name:m.name, text:txt, time:nowHM(), ts:Date.now(), uid:uid, role:m.role, kind:kind, seen:[]};
+      if (media) d.media = media;
+      if (arg && arg.dur) d.dur = String(arg.dur).slice(0,6);
+      if (arg && arg.fname) d.fname = String(arg.fname).slice(0,60);
+      return db.collection('groups').doc(gid).collection('supchat').add(d).then(function(){ return {ok:true} });
+    });
+  };
+  Cloud.supChatSeen = function(arg){
+    var uid = arg && arg.token, gid = arg && arg.groupId, ids = (arg&&arg.ids)||[];
+    if (!ids.length) return Promise.resolve({ok:true});
+    return requireMember(uid).then(function(m){
+      if (!(isAdminRole(m.role) || (m.role==='supervisor' && (m.groupIds||[]).indexOf(gid)>-1))) throw new Error('مش مسموح');
+      var col = db.collection('groups').doc(gid).collection('supchat');
+      return Promise.all(ids.slice(0,30).map(function(id){
+        return col.doc(id).update({seen: firebase.firestore.FieldValue.arrayUnion(uid)}).catch(function(){});
+      })).then(function(){ return {ok:true} });
+    });
+  };
+  Cloud.supChatDelete = function(arg){
+    var uid = arg && arg.token, gid = arg && arg.groupId, id = arg && arg.id;
+    return requireMember(uid).then(function(m){
+      if (!(isAdminRole(m.role) || m.role==='supervisor')) throw new Error('مش مسموح');
+      return db.collection('groups').doc(gid).collection('supchat').doc(id).delete()
+        .then(function(){ return {ok:true} });
+    });
+  };
+
+  /* ---------- الغرفة الإدارية ---------- */
+  Cloud.staffList = function(arg){
+    var uid = arg && arg.token;
+    return requireMember(uid).then(function(m){
+      if (m.role==='child') throw new Error('مش مسموح');
+      return db.collection('staffchat').orderBy('ts').limitToLast(40).get().then(function(q){
+        var list=[];
+          q.forEach(function(d){ var r=d.data(); list.push({id:d.id, name:r.name, role:r.role, text:r.text, time:r.time, kind:r.kind||'text', media:r.media||'', dur:r.dur||'', uid:r.uid||'', seen:r.seen||[]}) });
+        return {ok:true, messages:list, me:m.name, role:m.role};
+      });
+    });
+  };
+  Cloud.staffSend = function(arg){
+    var uid = arg && arg.token;
+    var kind = String((arg&&arg.kind)||'text');
+    var txt = String((arg&&arg.text)||'').trim().slice(0,300);
+    var media = String((arg&&arg.media)||'');
+    if (['text','sticker','image','voice','file'].indexOf(kind) < 0) kind='text';
+    if (kind==='text' && !txt) return Promise.resolve({ok:false, error:'الرسالة فاضية'});
+    if (media && media.length > 800000) return Promise.resolve({ok:false, error:'الملف كبير — جرّب حاجة أصغر'});
+    if (txt && hasLink(txt)) return Promise.resolve({ok:false, error:'ممنوع تبعت روابط في الغرفة'});
+    return requireMember(uid).then(function(m){
+      if (m.role==='child') throw new Error('مش مسموح');
+      var d = {name:m.name, role:m.role, text:txt, time:nowHM(), ts:Date.now(), uid:uid, kind:kind, seen:[]};
+      if (media) d.media = media;
+      if (arg && arg.dur) d.dur = String(arg.dur).slice(0,6);
+      if (arg && arg.fname) d.fname = String(arg.fname).slice(0,60);
+      return db.collection('staffchat').add(d).then(function(){ return {ok:true} });
+    });
+  };
+  Cloud.staffSeen = function(arg){
+    var uid = arg && arg.token, ids = (arg&&arg.ids)||[];
+    if (!ids.length) return Promise.resolve({ok:true});
+    return requireMember(uid).then(function(m){
+      if (m.role==='child') throw new Error('مش مسموح');
+      return Promise.all(ids.slice(0,30).map(function(id){
+        return db.collection('staffchat').doc(id).update({seen: firebase.firestore.FieldValue.arrayUnion(uid)}).catch(function(){});
+      })).then(function(){ return {ok:true} });
+    });
+  };
+  Cloud.staffDelete = function(arg){
+    var uid = arg && arg.token, id = arg && arg.id;
+    return requireMember(uid).then(function(m){
+      if (m.role==='child') throw new Error('مش مسموح');
+      return db.collection('staffchat').doc(id).delete().then(function(){ return {ok:true} });
+    });
+  };
+
+  /* ---------- محادثة المديرين ---------- */
+  function requireManagerRole(uid){
+    return requireMember(uid).then(function(m){
+      if (!(m.role==='owner' || m.role==='manager')) throw new Error('محادثة المديرين للمديرين بس');
+      return m;
+    });
+  }
+  Cloud.adminChatList = function(arg){
+    var uid = arg && arg.token;
+    return requireManagerRole(uid).then(function(){
+      return db.collection('adminchat').orderBy('ts').limitToLast(30).get().then(function(q){
+        var list=[];
+        q.forEach(function(d){ var r=d.data(); list.push({id:d.id, name:r.name, role:r.role, text:r.text, time:r.time, kind:r.kind||'text', media:r.media||'', dur:r.dur||'', uid:r.uid||'', seen:r.seen||[]}) });
+        return {ok:true, messages:list};
+      });
+    });
+  };
+  Cloud.adminChatSend = function(arg){
+    var uid = arg && arg.token;
+    var kind = String((arg&&arg.kind)||'text');
+    var txt = String((arg&&arg.text)||'').trim().slice(0,300);
+    var media = String((arg&&arg.media)||'');
+    if (['text','sticker','image','voice','file'].indexOf(kind) < 0) kind='text';
+    if (kind==='text' && !txt) return Promise.resolve({ok:false, error:'الرسالة فاضية'});
+    if (media && media.length > 800000) return Promise.resolve({ok:false, error:'الملف كبير — جرّب حاجة أصغر'});
+    if (txt && hasLink(txt)) return Promise.resolve({ok:false, error:'ممنوع تبعت روابط في الغرفة'});
+    return requireManagerRole(uid).then(function(m){
+      var d = {name:m.name, role:m.role, text:txt, time:nowHM(), ts:Date.now(), uid:uid, kind:kind, seen:[]};
+      if (media) d.media = media;
+      if (arg && arg.dur) d.dur = String(arg.dur).slice(0,6);
+      if (arg && arg.fname) d.fname = String(arg.fname).slice(0,60);
+      return db.collection('adminchat').add(d).then(function(){ return {ok:true} });
+    });
+  };
+  Cloud.adminChatSeen = function(arg){
+    var uid = arg && arg.token, ids = (arg&&arg.ids)||[];
+    if (!ids.length) return Promise.resolve({ok:true});
+    return requireManagerRole(uid).then(function(){
+      return Promise.all(ids.slice(0,30).map(function(id){
+        return db.collection('adminchat').doc(id).update({seen: firebase.firestore.FieldValue.arrayUnion(uid)}).catch(function(){});
+      })).then(function(){ return {ok:true} });
+    });
+  };
+  Cloud.adminChatDelete = function(arg){
+    var uid = arg && arg.token, id = arg && arg.id;
+    return requireManagerRole(uid).then(function(){
+      return db.collection('adminchat').doc(id).delete().then(function(){ return {ok:true} });
+    });
+  };
+
+  /* ---------- دخول الإدارة ---------- */
+  Cloud.inviteLogin = function(arg){
+    var code = String((arg&&arg.code)||'').trim(), expect = arg && arg.expect;
+    function consume(u){
+      return db.collection('codes').doc(code).get().then(function(snap){
+        if (!snap.exists) return {ok:false, error:'كود الدعوة مش صح.'};
+        var c = snap.data();
+        if (c.role === 'child') return {ok:false, error:'الكود ده كود طالب.'};
+        if (c.used) return {ok:false, error:'كود الدعوة ده اتستخدم قبل كده.'};
+        var okExpect = !expect || expect===c.role || (expect==='manager' && c.role==='owner');
+        if (!okExpect) return {ok:false, error:'الكود ده بتاع '+(c.role==='owner'||c.role==='manager'?'مدير مشرفين':'مشرف')+'.'};
+        var batch = db.batch();
+        batch.set(db.collection('members').doc(u.uid), {
+          role:c.role, name:c.name, groupIds:c.groupIds||[], staffId:c.staffId||null, code:code, createdAt:Date.now()
+        });
+        batch.update(snap.ref, {used:true, usedBy:u.uid, usedAt:Date.now()});
+        return batch.commit().then(function(){
+          return {ok:true, token:u.uid, role:c.role, name:c.name, groupIds:c.groupIds||[]};
+        });
+      });
+    }
+    return signedIn().then(function(u){
+      return memberOf(u.uid).then(function(existing){
+        var reuse = existing && existing.role!=='child' &&
+          (!expect || existing.role===expect || (expect==='manager' && existing.role==='owner'));
+        if (reuse) return {ok:true, token:u.uid, role:existing.role, name:existing.name, groupIds:existing.groupIds||[]};
+        if (existing) return freshAuth().then(consume);
+        return consume(u);
+      });
+    });
+  };
+  Cloud.adminLogin = function(){ return Promise.resolve({ok:false, error:'ادخل بكود المدير.'}) };
+
+  /* ---------- حساب المالك: اسم مستخدم + كلمة سر، مربوط بالجيميل ---------- */
+  var OWNER_EMAIL = 'hany44hany4444@gmail.com';
+  Cloud.OWNER_EMAIL = OWNER_EMAIL;
+
+  function pendGet(){ try { return JSON.parse(localStorage.getItem('salah_pending_owner')||'null') } catch(e){ return null } }
+  function pendSet(o){ try { localStorage.setItem('salah_pending_owner', JSON.stringify(o)) } catch(e){} }
+  function pendClear(){ try { localStorage.removeItem('salah_pending_owner') } catch(e){} }
+
+  function hashName(v){
+    var str = 'slh:' + String(v||'').trim().toLowerCase();
+    var enc = new TextEncoder().encode(str);
+    return crypto.subtle.digest('SHA-256', enc).then(function(buf){
+      var a = Array.prototype.slice.call(new Uint8Array(buf));
+      return a.map(function(x){ return ('0'+x.toString(16)).slice(-2) }).join('');
+    });
+  }
+  function authErrMsg(e){
+    var c = (e && e.code) || '';
+    if (c==='auth/wrong-password' || c==='auth/invalid-credential' || c==='auth/invalid-login-credentials' || c==='auth/user-not-found' || c==='auth/invalid-password') return 'اسم المستخدم أو كلمة السر غلط.';
+    if (c==='auth/email-already-in-use') return 'الجيميل ده عليه حساب بالفعل — اضغط «نسيت كلمة السر» واسترجعها.';
+    if (c==='auth/weak-password') return 'كلمة السر لازم ٦ حروف أو أرقام على الأقل.';
+    if (c==='auth/invalid-email') return 'الجيميل مش مظبوط.';
+    if (c==='auth/too-many-requests') return 'محاولات كتير — استنى دقيقة وجرب تاني.';
+    if (c==='auth/network-request-failed') return 'النت واقع — جرب تاني.';
+    if (c==='auth/operation-not-allowed') return 'دخول اسم المستخدم وكلمة السر مش مفعّل.';
+    return (e && e.message) || 'حصلت مشكلة';
+  }
+  function emailOf(login){
+    var v = String(login||'').trim();
+    if (v.indexOf('@') > -1) return Promise.resolve(v.toLowerCase());
+    return hashName(v).then(function(h){
+      return db.collection('loginmap').doc(h).get().then(function(d){
+        return d.exists ? String(d.data().email||'').toLowerCase() : '';
+      });
+    }).catch(function(){ return '' });
+  }
+
+  Cloud.ownerState = function(){
+    return signedIn().then(function(){
+      var cur = auth.currentUser;
+      var isMail = !!(cur && cur.email && cur.email.toLowerCase()===OWNER_EMAIL);
+      return db.collection('meta').doc('owner').get().then(function(d){
+        return {ok:true, hasOwner:d.exists, pending:(isMail && !d.exists), email:(isMail?cur.email:null)};
+      });
+    }).catch(function(){ return {ok:true, hasOwner:true, pending:false} });
+  };
+
+  function writeOwnerDocs(u, name, username, email){
+    return hashName(username).then(function(h){
+      var batch = db.batch();
+      batch.set(db.collection('members').doc(u.uid), {role:'owner', name:name, username:username, email:email, groupIds:[], code:'', createdAt:Date.now()});
+      batch.set(db.collection('meta').doc('owner'), {uid:u.uid, name:name, email:email, username:username, at:Date.now()});
+      batch.set(db.collection('loginmap').doc(h), {email:email, at:Date.now()});
+      return batch.commit().then(function(){
+        pendClear();
+        return {ok:true, token:u.uid, role:'owner', name:name};
+      }).catch(function(e){
+        return {ok:false, error:'الحساب اتعمل، بس تسجيله كمالك اترفض: '+((e&&e.message)||'')};
+      });
+    });
+  }
+
+  function finishOwner(u, name, username, email, fresh){
+    return u.reload().then(function(){
+      var verified = !!u.emailVerified;
+      return u.getIdToken(true).then(function(){
+        return writeOwnerDocs(u, name, username, email).then(function(r){
+          if (r && r.ok && !verified) r.unverified = true;
+          return r;
+        });
+      });
+    });
+  }
+
+  Cloud.ownerRegister = function(arg){
+    arg = arg || {};
+    var name = String(arg.name||'').trim();
+    var username = String(arg.username||'').trim();
+    var email = String(arg.email||'').trim().toLowerCase();
+    var password = String(arg.password||'');
+    var cur = auth.currentUser;
+    var continuing = !!(cur && cur.email && cur.email.toLowerCase()===OWNER_EMAIL);
+    if (continuing){
+      var p = pendGet() || {};
+      if (!name) name = String(p.name||'').trim();
+      if (!username) username = String(p.username||'').trim();
+      if (!name) name = 'المالك';
+      if (!username) username = String(OWNER_EMAIL).split('@')[0].replace(/[^A-Za-z0-9_]/g,'').slice(0,20);
+      return finishOwner(cur, name, username, OWNER_EMAIL, false);
+    }
+    if (name.length < 2) return Promise.resolve({ok:false, error:'اكتب اسمك.'});
+    if (!/^[A-Za-z0-9_\.]{3,20}$/.test(username)) return Promise.resolve({ok:false, error:'اسم المستخدم ٣ حروف على الأقل، حروف إنجليزي وأرقام و_ بس.'});
+    if (email !== OWNER_EMAIL) return Promise.resolve({ok:false, error:'حساب المالك مربوط بجيميل '+OWNER_EMAIL+' بس.'});
+    if (password.length < 6) return Promise.resolve({ok:false, error:'كلمة السر لازم ٦ حروف أو أرقام على الأقل.'});
+    return auth.createUserWithEmailAndPassword(email, password).then(function(cred){
+      var u = cred.user;
+      pendSet({name:name, username:username, email:email});
+      return u.updateProfile({displayName:name}).catch(function(){})
+        .then(function(){ return u.sendEmailVerification().catch(function(){}) })
+        .then(function(){ return finishOwner(u, name, username, email, true) });
+    }).catch(function(e){
+      if (e && e.code === 'auth/email-already-in-use'){
+        return auth.signInWithEmailAndPassword(email, password).then(function(cred){
+          pendSet({name:name, username:username, email:email});
+          return finishOwner(cred.user, name, username, email, false);
+        }).catch(function(){
+          return {ok:false, error:'الجيميل ده عليه حساب مالك بالفعل، بس كلمة السر مش مطابقة. اضغط «نسيت كلمة السر؟» وتسترجعها، وبعدها ادخل من «عندك حساب؟ ادخل».'};
+        });
+      }
+      return {ok:false, error:authErrMsg(e)};
+    });
+  };
+
+  Cloud.ownerResend = function(){
+    var u = auth.currentUser;
+    if (!u || !u.email) return Promise.resolve({ok:false, error:'مفيش حساب مفتوح — اكتب بياناتك تاني.'});
+    return u.sendEmailVerification().then(function(){ return {ok:true, email:u.email} })
+      .catch(function(e){ return {ok:false, error:authErrMsg(e)} });
+  };
+
+  Cloud.ownerSignIn = function(arg){
+    var login = String((arg&&arg.login)||'').trim();
+    var password = String((arg&&arg.password)||'');
+    if (!login || !password) return Promise.resolve({ok:false, error:'اكتب اسم المستخدم وكلمة السر.'});
+    return emailOf(login).then(function(email){
+      if (!email) return {ok:false, error:'اسم المستخدم أو كلمة السر غلط.'};
+      return auth.signInWithEmailAndPassword(email, password).then(function(cred){
+        var u = cred.user;
+        return memberOf(u.uid).then(function(m){
+          if (m && m.role === 'owner') return {ok:true, token:u.uid, role:'owner', name:m.name||''};
+          // داخل بالجيميل المربوط بس لسه مسجلش مالك: نكمّل بدل ما نحجزه برّه
+          if (u.email && u.email.toLowerCase() === OWNER_EMAIL){
+            var p = pendGet() || {};
+            var nm = (m && m.name) || p.name || 'المالك';
+            var un = (m && m.username) || p.username || String(OWNER_EMAIL).split('@')[0].replace(/[^A-Za-z0-9_]/g,'').slice(0,20);
+            return finishOwner(u, nm, un, OWNER_EMAIL, false);
+          }
+          return auth.signOut().catch(function(){}).then(function(){
+            return {ok:false, error:'الحساب ده مش حساب مالك.'};
+          });
+        });
+      });
+    }).catch(function(e){ return {ok:false, error:authErrMsg(e)} });
+  };
+
+  Cloud.ownerReset = function(arg){
+    var login = String((arg&&arg.login)||'').trim();
+    if (!login) return Promise.resolve({ok:false, error:'اكتب اسم المستخدم أو الجيميل الأول.'});
+    return emailOf(login).then(function(email){
+      if (!email) return {ok:false, error:'مفيش حساب بالاسم ده — جرب الجيميل.'};
+      return auth.sendPasswordResetEmail(email).then(function(){
+        return {ok:true, email:email};
+      });
+    }).catch(function(e){ return {ok:false, error:authErrMsg(e)} });
+  };
+
+  Cloud.signOutOwner = function(){
+    var u = auth.currentUser;
+    if (u && u.email) return auth.signOut().then(function(){ return {ok:true} }).catch(function(){ return {ok:true} });
+    return Promise.resolve({ok:true});
+  };
+
+  /* ---------- رسايل أوقات الصلاة ---------- */
+  var PRAYER_AR = {fajr:'الفجر', dhuhr:'الظهر', asr:'العصر', maghrib:'المغرب', isha:'العشاء'};
+  var PRAYER_KEYS = ['fajr','dhuhr','asr','maghrib','isha'];
+
+  Cloud.saveTemplates = function(arg){
+    var uid = arg && arg.token, gid = arg && arg.groupId, t = (arg && arg.templates) || {};
+    var clean = {};
+    PRAYER_KEYS.forEach(function(k){
+      var v = String(t[k]||'').trim().slice(0,120);
+      if (v) clean[k] = v;
+    });
+    return requireMember(uid).then(function(m){
+      var admin = isAdminRole(m.role);
+      var sup = m.role==='supervisor' && (m.groupIds||[]).indexOf(gid)>-1;
+      if (!admin && !sup) throw new Error('مش مسموح');
+      return db.collection('groups').doc(gid).update({templates:clean})
+        .then(function(){ return {ok:true} });
+    });
+  };
+
+  Cloud.postAdhan = function(arg){
+    var uid = arg && arg.token, gidArg = arg && arg.groupId;
+    return requireMember(uid).then(function(m){
+      var gid = (m.role==='child') ? m.groupId : (gidArg || (m.groupIds||[])[0]);
+      if (!gid) return {ok:true, posted:0};
+      return adhanTimes().then(function(t){
+        var now = nowHM(), day = todayKey();
+        var due = PRAYER_KEYS.filter(function(k){ return t[k] && t[k] <= now });
+        if (!due.length) return {ok:true, posted:0};
+        return db.collection('groups').doc(gid).get().then(function(d){
+          var tpl = (d.exists && d.data().templates) || {};
+          var col = db.collection('groups').doc(gid).collection('chat');
+          return Promise.all(due.map(function(k){
+            var txt = String(tpl[k]||'').trim() || ('حان وقت صلاة '+PRAYER_AR[k]+' — صلّي وسجّل');
+            return col.doc('adhan_'+k+'_'+day).set({
+              uid:'app', bot:true, kind:'adhan', prayer:k, day:day,
+              name:'صلاتي حياتي', text:txt, time:t[k], ts:Date.now()
+            }).then(function(){ return 1 }).catch(function(){ return 0 });
+          })).then(function(a){ return {ok:true, posted:a.reduce(function(x,y){return x+y},0)} });
+        });
+      });
+    });
+  };
+
+  /* ---------- لوحة الإدارة ---------- */
+  Cloud.adminHome = function(arg){
+    var uid = arg && arg.token;
+    return requireMember(uid).then(function(m){
+      if (m.role==='child') throw new Error('مش مسموح');
+      var admin = isAdminRole(m.role);
+      // المدير بيقرا كل المجموعات وكل الطاقم. المشرف بيقرا مجموعاته هو بس (باليـ id)
+      function groupRow(id, data){
+        var x = data || {};
+        var kc = (typeof x.kidsCount === 'number' && x.kidsCount >= 0) ? x.kidsCount : null;
+        return {id:id, name:x.name, kidsCount: kc};
+      }
+      var groupsP = admin
+        ? db.collection('groups').get().then(function(q){ var a=[]; q.forEach(function(d){ a.push(groupRow(d.id, d.data())) }); return a; })
+        : Promise.all((m.groupIds||[]).map(function(gid){
+            return db.collection('groups').doc(gid).get().then(function(d){
+              return d.exists ? groupRow(d.id, d.data()) : null;
+            });
+          })).then(function(a){ return a.filter(function(x){ return !!x }) });
+      var staffP = admin
+        ? db.collection('staff').get().then(function(q){ var a=[]; q.forEach(function(d){ a.push({id:d.id, s:d.data()}) }); return a; })
+        : Promise.resolve([]);
+      return Promise.all([groupsP, staffP]).then(function(res){
+        var kids={};
+        var myGroups = res[0];
+        var staff=[], managers=[];
+        res[1].forEach(function(row){
+          var d = {id: row.id}, s = row.s;
+          if (s.role==='supervisor') staff.push({id:d.id, name:s.name, code:s.code, used:!!s.used, groupIds:s.groupIds||[]});
+          else if (s.role==='manager') managers.push({id:d.id, name:s.name, code:s.code, used:!!s.used});
+        });
+        // الأعداد بقت على مستند الجروب (kidsCount) — بنقرا الأطفال بس للجروبات القديمة اللي مفيهاش عدّاد
+        var needCount = myGroups.filter(function(g){ return g.kidsCount === null });
+        return Promise.all(needCount.map(function(g){
+          return db.collection('groups').doc(g.id).collection('children').get().then(function(q){
+            kids[g.id]=q.size;
+            try{ db.collection('groups').doc(g.id).update({kidsCount:q.size}).catch(function(){}) }catch(e){}
+            return q.size;
+          }).catch(function(){ kids[g.id]=kids[g.id]||0; return 0 });
+        })).then(function(){
+          myGroups.forEach(function(g){ if (g.kidsCount !== null) kids[g.id] = g.kidsCount });
+        }).then(function(){
+          var out = myGroups.map(function(g){
+            return {id:g.id, name:g.name, kids:kids[g.id]||0,
+                    sups: staff.filter(function(s){ return (s.groupIds||[]).indexOf(g.id)>-1 }).length};
+          });
+          return {ok:true, role:m.role, name:m.name,
+            groups: out,
+            supervisors: admin ? staff.map(function(s){
+              return {id:s.id, name:s.name, code:s.code, used:s.used, groupIds:(s.groupIds||[]),
+                groupNames: out.filter(function(g){ return (s.groupIds||[]).indexOf(g.id)>-1 }).map(function(g){return g.name})};
+            }) : [],
+            managers: admin ? managers : []};
+        });
+      });
+    });
+  };
+
+  Cloud.groupData = function(arg){
+    var uid = arg && arg.token, gid = arg && arg.groupId;
+    return requireMember(uid).then(function(m){
+      if (m.role==='child') throw new Error('مش مسموح');
+      var admin = isAdminRole(m.role);
+      var sup = m.role==='supervisor' && (m.groupIds||[]).indexOf(gid)>-1;
+      if (!admin && !sup) throw new Error('المجموعة دي مش تحت إشرافك');
+      var gcol = db.collection('groups').doc(gid);
+      return Promise.all([
+        gcol.get(),
+        gcol.collection('children').orderBy(firebase.firestore.FieldPath.documentId()).limit(KIDS_PAGE).get(),
+        admin ? db.collection('staff').get() : Promise.resolve({forEach:function(){}})
+      ]).then(function(res){
+        var g = res[0].exists ? res[0].data() : {};
+        var children=[], supervisors=[];
+        res[1].forEach(function(d){ var c=d.data(); children.push({id:d.id, name:c.name, code:c.code, used:!!c.used, last:c.last||'', uid:c.uid||''}) });
+        res[2].forEach(function(d){
+          var s=d.data();
+          if (s.role!=='supervisor') return;
+          if ((s.groupIds||[]).indexOf(gid)>-1) supervisors.push({id:d.id, name:s.name, used:!!s.used});
+        });
+        if (sup && !supervisors.length) supervisors.push({id:'me', name:m.name, used:true});
+        var moreKids = children.length===KIDS_PAGE;
+        var kidsCount = (typeof g.kidsCount==='number') ? g.kidsCount : (moreKids ? null : children.length);
+        return {ok:true, group:{id:gid, name:g.name||'', templates:(g.templates||{})}, children:children,
+                kidsCount:kidsCount, moreKids:moreKids, pageSize:KIDS_PAGE,
+                supervisors:supervisors, canManage:(m.role==='owner'||m.role==='manager')};
+      });
+    });
+  };
+
+  /* صفحة أطفال واحدة في المرة، والباقي بحمل عند الطلب */
+  Cloud.groupKids = function(arg){
+    var uid = arg && arg.token, gid = arg && arg.groupId;
+    var limit = Math.min(60, Math.max(10, (arg && arg.limit) || KIDS_PAGE));
+    var after = (arg && arg.after) || null;
+    return requireMember(uid).then(function(m){
+      if (m.role==='child') throw new Error('مش مسموح');
+      groupAccess(m, gid);
+      var q = db.collection('groups').doc(gid).collection('children')
+        .orderBy(firebase.firestore.FieldPath.documentId()).limit(limit);
+      if (after) q = q.startAfter(after);
+      return q.get().then(function(snap){
+        var list=[];
+        snap.forEach(function(d){ var c=d.data();
+          list.push({id:d.id, name:c.name, code:c.code, used:!!c.used, last:c.last||'', uid:c.uid||''}) });
+        return {ok:true, children:list, last:list.length?list[list.length-1].id:null, more:list.length===limit};
+      });
+    });
+  };
+
+  /* ---------- السجلات والإحصائيات (تحميل عند الطلب، من غير صوت) ---------- */
+  function ymd(dt){ var y=dt.getFullYear(), m=('0'+(dt.getMonth()+1)).slice(-2), d=('0'+dt.getDate()).slice(-2); return y+'-'+m+'-'+d }
+  function logRangeDates(range){
+    var now=new Date(), from=todayKey();
+    if (range==='week') from=ymd(new Date(now.getTime()-6*86400000));
+    else if (range==='month') from=ymd(new Date(now.getFullYear(), now.getMonth(), 1));
+    return {from:from, to:todayKey()};
+  }
+  function buildStats(kids, rows, rg){
+    var d0=new Date(rg.from+'T00:00:00'), d1=new Date(rg.to+'T00:00:00');
+    var daysTotal=Math.max(1, Math.round((d1-d0)/86400000)+1);
+    var byKid={};
+    kids.forEach(function(k){ byKid[k.id]={id:k.id, name:k.name, group:k.group||'', gid:k.gid||'', total:0, ontime:0, late:0, days:{}} });
+    var byName={};
+    kids.forEach(function(k){ byName[k.name]=byKid[k.id] });
+    rows.forEach(function(r){
+      var k = byKid[r.childId] || byName[r.name];
+      if (!k) return;
+      k.total++; if (r.status==='ontime') k.ontime++; else k.late++;
+      k.days[r.date]=1;
+    });
+    var list=Object.keys(byKid).map(function(id){
+      var k=byKid[id], dd=Object.keys(k.days).length;
+      return {id:k.id, name:k.name, group:k.group, gid:k.gid, total:k.total, ontime:k.ontime, late:k.late,
+              days:dd, missed:Math.max(0, daysTotal-dd), rate:Math.round((k.total/(5*daysTotal))*100)};
+    });
+    list.sort(function(a,b){ return (b.rate-a.rate) || (b.total-a.total) || (a.name<b.name?-1:1) });
+    return {list:list, daysTotal:daysTotal};
+  }
+  function groupAccess(m, gid){
+    var admin=isAdminRole(m.role), sup=m.role==='supervisor'&&(m.groupIds||[]).indexOf(gid)>-1;
+    if (!admin && !sup) throw new Error('المجموعة دي مش تحت إشرافك');
+    return {admin:admin};
+  }
+  Cloud.groupLog = function(arg){
+    var uid=arg&&arg.token, gid=arg&&arg.groupId, range=(arg&&arg.range)||'day';
+    return requireMember(uid).then(function(m){
+      if (m.role==='child') throw new Error('مش مسموح');
+      groupAccess(m, gid);
+      var rg=logRangeDates(range);
+      return Promise.all([
+        db.collection('groups').doc(gid).collection('log').where('date','>=',rg.from).limit(400).get(),
+        db.collection('groups').doc(gid).collection('children').get()
+      ]).then(function(res){
+        var rows=[], kids=[];
+        res[0].forEach(function(d){ var r=d.data();
+          rows.push({id:d.id, name:r.name, prayer:r.prayer, time:r.time, status:r.status, text:r.text||'',
+                     hasAudio:!!r.audio, date:r.date, childId:r.childId||''}) });
+        res[1].forEach(function(d){ kids.push({id:d.id, name:d.data().name, gid:gid}) });
+        rows.sort(function(a,b){ return ((b.date||'')+(b.time||'')) < ((a.date||'')+(a.time||'')) ? -1 : 1 });
+        var st=buildStats(kids, rows, rg);
+        return {ok:true, rows:rows, range:range, from:rg.from, to:rg.to, stats:st.list, daysTotal:st.daysTotal, children:kids};
+      });
+    });
+  };
+  Cloud.logAudio = function(arg){
+    var uid=arg&&arg.token, gid=arg&&arg.groupId, id=arg&&arg.logId;
+    return requireMember(uid).then(function(m){
+      if (m.role==='child') throw new Error('مش مسموح');
+      groupAccess(m, gid);
+      return db.collection('groups').doc(gid).collection('log').doc(id).get().then(function(d){
+        if (!d.exists) return {ok:false, error:'التسجيل مش موجود'};
+        var r=d.data();
+        return {ok:true, audio:r.audio||'', mime:r.mime||''};
+      });
+    });
+  };
+  Cloud.rank = function(arg){
+    var uid=arg&&arg.token, range=(arg&&arg.range)||'month';
+    return requireMember(uid).then(function(m){
+      if (m.role==='child') throw new Error('مش مسموح');
+      var admin=isAdminRole(m.role);
+      var groupsP = admin
+        ? db.collection('groups').get().then(function(q){ var a=[]; q.forEach(function(d){ a.push(d.id) }); return a })
+        : Promise.resolve((m.groupIds||[]).slice());
+      return groupsP.then(function(ids){
+        var rg=logRangeDates(range);
+        return Promise.all(ids.map(function(gid){
+          return Promise.all([
+            db.collection('groups').doc(gid).collection('log').where('date','>=',rg.from).limit(400).get(),
+            db.collection('groups').doc(gid).collection('children').get(),
+            db.collection('groups').doc(gid).get()
+          ]).then(function(res){
+            var gname = res[2].exists ? (res[2].data().name||'') : '';
+            var kids=[]; res[1].forEach(function(d){ kids.push({id:d.id, name:d.data().name, gid:gid, group:gname}) });
+            var rows=[]; res[0].forEach(function(d){ var r=d.data(); rows.push({childId:r.childId||'', name:r.name, status:r.status, date:r.date}) });
+            return {kids:kids, rows:rows};
+          }).catch(function(){ return {kids:[], rows:[]} });
+        })).then(function(parts){
+          var kids=[], rows=[];
+          parts.forEach(function(p){ kids=kids.concat(p.kids); rows=rows.concat(p.rows) });
+          var st=buildStats(kids, rows, rg);
+          return {ok:true, range:range, from:rg.from, to:rg.to, list:st.list, daysTotal:st.daysTotal};
+        });
+      });
+    });
+  };
+
+  /* ---------- إنشاء وإدارة ---------- */
+  Cloud.addGroup = function(arg){
+    var uid = arg && arg.token, name=String((arg&&arg.name)||'').trim();
+    if (name.length<2) return Promise.resolve({ok:false, error:'اكتب اسم المجموعة'});
+    return requireMember(uid).then(function(m){
+      if (!isAdminRole(m.role)) throw new Error('المشرف مش بينشئ مجموعات');
+      return db.collection('groups').add({name:name, createdAt:Date.now(), by:uid})
+        .then(function(ref){ return {ok:true, id:ref.id, name:name} });
+    });
+  };
+
+  Cloud.addManager = function(arg){
+    var uid = arg && arg.token, name = String((arg&&arg.name)||'').trim();
+    return requireMember(uid).then(function(m){
+      if (m.role !== 'owner') throw new Error('تعيين النواب للمالك بس');
+      return newCode().then(function(code){
+        return db.collection('staff').add({name:name, role:'manager', code:code, used:false, groupIds:[], createdAt:Date.now()})
+          .then(function(ref){
+            return db.collection('codes').doc(code).set({role:'manager', name:name, groupIds:[], used:false, createdAt:Date.now(), by:uid, staffId:ref.id})
+              .then(function(){ return {ok:true, name:name, code:code} });
+          });
+      });
+    });
+  };
+
+  Cloud.addSupervisor = function(arg){
+    var uid = arg && arg.token, name=String((arg&&arg.name)||'').trim(), gid = arg && arg.groupId;
+    if (name.length<2) return Promise.resolve({ok:false, error:'اكتب اسم المشرف'});
+    return requireMember(uid).then(function(m){
+      if (!isAdminRole(m.role)) throw new Error('مش مسموح');
+      return newCode().then(function(code){
+        var groupIds = gid ? [gid] : [];
+        return db.collection('staff').add({name:name, role:'supervisor', code:code, used:false, groupIds:groupIds, createdAt:Date.now()})
+          .then(function(ref){
+            return db.collection('codes').doc(code).set({role:'supervisor', name:name, groupIds:groupIds, used:false, createdAt:Date.now(), by:uid, staffId:ref.id})
+              .then(function(){ return {ok:true, name:name, code:code} });
+          });
+      });
+    });
+  };
+
+  Cloud.assignSupervisor = function(arg){
+    var uid = arg && arg.token, supId = arg && arg.supervisorId, gid = arg && arg.groupId, on = !!(arg && arg.on);
+    return requireMember(uid).then(function(m){
+      if (!isAdminRole(m.role)) throw new Error('مش مسموح');
+      var ref = db.collection('staff').doc(supId);
+      return ref.get().then(function(d){
+        if (!d.exists) return {ok:false, error:'المشرف مش موجود'};
+        var s = d.data(), ids = (s.groupIds||[]).slice();
+        var i = ids.indexOf(gid);
+        if (on && i<0) ids.push(gid);
+        if (!on && i>-1) ids.splice(i,1);
+        return ref.update({groupIds:ids}).then(function(){
+          return db.collection('codes').doc(s.code).get().then(function(cd){
+            if (!cd.exists) return {ok:true};
+            return cd.ref.update({groupIds:ids}).then(function(){ return {ok:true} });
+          });
+        });
+      });
+    });
+  };
+
+  Cloud.addChild = function(arg){
+    var uid = arg && arg.token, gid = arg && arg.groupId, name=String((arg&&arg.name)||'').trim();
+    if (name.length<2) return Promise.resolve({ok:false, error:'اكتب اسم الطفل'});
+    return requireMember(uid).then(function(m){
+      var admin = isAdminRole(m.role);
+      var sup = m.role==='supervisor' && (m.groupIds||[]).indexOf(gid)>-1;
+      if (!admin && !sup) throw new Error('المجموعة دي مش تحت إشرافك');
+      return newCode().then(function(code){
+        var batch = db.batch();
+        var childRef = db.collection('groups').doc(gid).collection('children').doc();
+        batch.set(childRef, {name:name, code:code, used:false, createdAt:Date.now(), by:uid});
+        batch.set(db.collection('codes').doc(code), {role:'child', name:name, groupId:gid, childId:childRef.id, used:false, createdAt:Date.now(), by:uid});
+        batch.update(db.collection('groups').doc(gid), {kidsCount: firebase.firestore.FieldValue.increment(1)});
+        return batch.commit().then(function(){ return {ok:true, name:name, code:code, id:childRef.id} });
+      });
+    });
+  };
+
+  Cloud.newChildCode = function(arg){
+    var uid = arg && arg.token, childId = arg && arg.childId;
+    return requireMember(uid).then(function(m){
+      if (m.role==='child') throw new Error('مش مسموح');
+      var gid = (arg && arg.groupId) || (m.role==='supervisor' ? (m.groupIds||[])[0] : null);
+      if (!gid) throw new Error('المجموعة مش محددة');
+      var childRef = db.collection('groups').doc(gid).collection('children').doc(childId);
+      return childRef.get().then(function(d){
+        if (!d.exists) throw new Error('الطفل مش موجود');
+        var c = d.data();
+        return newCode().then(function(code){
+          var batch = db.batch();
+          batch.update(d.ref, {code:code, used:false, uid:null});
+          batch.set(db.collection('codes').doc(code), {role:'child', name:c.name, groupId:d.ref.parent.parent.id, childId:childId, used:false, createdAt:Date.now(), by:uid});
+          return batch.commit().then(function(){ return {ok:true, name:c.name, code:code} });
+        });
+      });
+    });
+  };
+
+  /* حذف حساب مشرف/مدير: المدير والمالك يحذفوا المشرفين، والمالك بس يحذف المديرين.
+     رسايل الشخص المحذوف تفضل في الغرف باسمه (قرار هاني). */
+  Cloud.deleteStaff = function(arg){
+    var uid = arg && arg.token, staffId = (arg && arg.staffId) || null;
+    return requireMember(uid).then(function(m){
+      if (m.role==='child') throw new Error('مش مسموح');
+      var find = staffId
+        ? db.collection('staff').doc(staffId).get().then(function(d){ return d.exists ? d : null })
+        : db.collection('staff').where('code','==',(m.code||'__none__')).limit(1).get().then(function(q){ return q.empty ? null : q.docs[0] });
+      return find.then(function(d){
+        if (!d) throw new Error('الحساب مش موجود');
+        var s = d.data();
+        var self = !!(m.code && s.code === m.code);
+        if (s.role==='owner') throw new Error('حساب المالك مش بيتحذف');
+        if (s.role==='manager' && !self && m.role!=='owner') throw new Error('حذف المديرين للمالك بس');
+        if (s.role==='supervisor' && !self && !isAdminRole(m.role)) throw new Error('مش مسموح');
+        var batch = db.batch();
+        batch.delete(d.ref);
+        if (s.code) batch.delete(db.collection('codes').doc(s.code));
+        return batch.commit().then(function(){
+          var jobs = [];
+          if (self) {
+            jobs.push(db.collection('members').doc(uid).delete().catch(function(){}));
+          } else if (s.code) {
+            jobs.push(db.collection('members').where('code','==',s.code).get().then(function(q){
+              var b = db.batch(); q.forEach(function(x){ b.delete(x.ref) }); return b.commit();
+            }).catch(function(){}));
+          }
+          return Promise.all(jobs);
+        }).then(function(){
+          Cloud.clearCache();
+          return {ok:true, name:s.name||''};
+        });
+      });
+    });
+  };
+  Cloud.deleteMyAccount = function(arg){
+    var uid = arg && arg.token;
+    return requireMember(uid).then(function(m){
+      if (m.role==='owner') throw new Error('حساب المالك مش بيتحذف');
+      // صاحب الحساب: يمسح سطره في staff وكوده وعضويته — من غير أي قراءة (القواعد بتسمح له بحذف سطره هو)
+      if (!m.staffId) return Cloud.deleteStaff({token: uid});
+      var batch = db.batch();
+      batch.delete(db.collection('staff').doc(m.staffId));
+      if (m.code) batch.delete(db.collection('codes').doc(m.code));
+      return batch.commit().then(function(){
+        return db.collection('members').doc(uid).delete().catch(function(){});
+      }).then(function(){ Cloud.clearCache(); return {ok:true, name:m.name||''} });
+    });
+  };
+
+  Cloud.deleteChild = function(arg){
+    var uid = arg && arg.token, childId = arg && arg.childId;
+    return requireMember(uid).then(function(m){
+      if (m.role==='child') throw new Error('مش مسموح');
+      var gid = (arg && arg.groupId) || (m.role==='supervisor' ? (m.groupIds||[])[0] : null);
+      if (!gid) throw new Error('المجموعة مش محددة');
+      var childRef = db.collection('groups').doc(gid).collection('children').doc(childId);
+      return childRef.get().then(function(d){
+        if (!d.exists) throw new Error('الطفل مش موجود');
+        var batch = db.batch();
+        batch.delete(d.ref);
+        batch.update(db.collection('groups').doc(gid), {kidsCount: firebase.firestore.FieldValue.increment(-1)});
+        return batch.commit().then(function(){ return {ok:true} });
+      });
+    });
+  };
+
+  window.Cloud = Cloud;
+  /* ===== كاش في الميموري: التنقل جوه البرنامج من غير قراءة سيرفر كل مرة ===== */
+  var CACHE = {};
+  Cloud.clearCache = function(){ CACHE = {} };
+  function memoCall(key, ttl, fn){
+    var c = CACHE[key], now = Date.now();
+    if (c && (now - c.at) < ttl) return Promise.resolve(c.v);
+    return fn().then(function(v){
+      if (v && v.ok !== false) CACHE[key] = {v:v, at:Date.now()};
+      return v;
+    });
+  }
+  (function(){
+    var _home = Cloud.adminHome, _group = Cloud.groupData, _log = Cloud.groupLog, _rank = Cloud.rank;
+    Cloud.adminHome = function(a){ return memoCall('home:'+((a&&a.token)||''), 120000, function(){ return _home(a) }) };
+    Cloud.groupData = function(a){ return memoCall('group:'+((a&&a.groupId)||''), 300000, function(){ return _group(a) }) };
+    Cloud.groupLog = function(a){ return memoCall('log:'+((a&&a.groupId)||'')+':'+((a&&a.range)||'day'), 60000, function(){ return _log(a) }) };
+    Cloud.rank = function(a){ return memoCall('rank:'+((a&&a.token)||'')+':'+((a&&a.range)||'month'), 60000, function(){ return _rank(a) }) };
+    var WRITES = ['addGroup','addChild','delChild','newChildCode','addSupervisor','assignSupervisor','addManager','markPrayer','saveTemplates','chatSend','supChatSend','staffSend','adminChatSend','chatDelete','supChatDelete','staffDelete','adminChatDelete','postAdhan','exportSheet'];
+    WRITES.forEach(function(n){
+      var f = Cloud[n]; if (typeof f !== 'function') return;
+      Cloud[n] = function(a){ Cloud.clearCache(); return f(a) };
+    });
+  })();
+})();
