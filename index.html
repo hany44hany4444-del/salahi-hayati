@@ -220,6 +220,32 @@
   .msg{padding:6px 10px 4px;min-width:0;max-width:min(82%,520px)}
   .msg .at{position:static;margin:2px 0 0;justify-content:flex-end;gap:4px;right:auto;left:auto}
   .msg .bmenu{position:fixed;top:0;left:0;right:auto;min-width:112px;max-width:calc(100vw - 16px)}
+
+  /* ===== تصميم المحادثة (فقاعات أوضح + أفاتار + مسافات) ===== */
+  .msgs{gap:12px;padding:14px 12px 18px;background:linear-gradient(#fbf7ec,#f8f3e6)}
+  .msg{position:relative;display:flex;align-items:flex-end;gap:8px;max-width:88%;
+       background:none;box-shadow:none;padding:0;border-radius:0;align-self:flex-start}
+  .msg.me{flex-direction:row-reverse;align-self:flex-end}
+  .msg .bub{background:#fff;border:1px solid #e8efe9;border-radius:18px 18px 18px 6px;
+       padding:8px 13px 7px;box-shadow:0 1px 3px rgba(13,79,60,.07);max-width:100%;min-width:0}
+  .msg.me .bub{background:#dcf8d0;border-color:#c6e8bb;border-radius:18px 18px 6px 18px}
+  .msg .av{width:32px;height:32px;flex:0 0 32px;border-radius:50%;background:#0d4f3c;color:#fbf7ec;
+       display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:800;
+       margin-bottom:2px;box-shadow:0 1px 2px rgba(13,79,60,.18)}
+  .msg.me .av{display:none}
+  .msg .who{font-size:12.5px;font-weight:800;color:#0b6b4f;margin-bottom:3px}
+  .msg .txt{font-size:16px;line-height:1.62;color:#12261d}
+  .msg .at{font-size:11px;color:#7d8c85;margin-top:5px;gap:6px}
+  .msg .tick{font-size:11.5px}
+  .msg .tick.read{color:#2ea8e0}
+  .msg.bot{align-self:center;max-width:94%}
+  .msg.bot .bub{background:#fff8e6;border-color:#f0dfae;border-radius:16px}
+  .msg.stkmsg .bub{background:none;border:0;box-shadow:none;padding:0}
+  .msg .chatimg{max-width:240px;border-radius:12px}
+  .composer{background:#fff;border:1px solid #e6ebe8;border-radius:22px;padding:6px 8px;
+       box-shadow:0 2px 8px rgba(13,79,60,.06)}
+  .composer input[type=text]{font-size:16px;padding:9px 12px;border-radius:16px;background:#f4f7f5;border:1px solid transparent}
+  .composer input[type=text]:focus{background:#fff;border-color:#bcd9c9;outline:none}
 </style>
 </head>
 <body>
@@ -230,11 +256,11 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="60">
-<script>window.APP_VERSION="60";</script>
-<script src="fb-sdk-10.12.2.min.js?v=60"></script>
+<meta name="app-version" content="61">
+<script>window.APP_VERSION="61";</script>
+<script src="fb-sdk-10.12.2.min.js?v=61"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="cloud.js?v=60"></script>
+<script src="cloud.js?v=61"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -869,11 +895,15 @@ function msgHtml(m, me, delAttr){
         '<button type="button" class="danger" '+delAttr+'="'+esc(m.id)+'">مسح</button>'+
       '</div>';
   }
+  var initial = String(m.name||'?').trim().charAt(0);
   return '<div class="msg '+(me?'me':'')+(bot?' bot':'')+(kind==='sticker'?' stkmsg':'')+'">'+
+    (bot?'':'<div class="av">'+esc(initial)+'</div>')+
+    '<div class="bub">'+
+      '<div class="who">'+esc(m.name)+(bot?' <span class="tag">تطبيق</span>':'')+'</div>'+
+      body+
+      '<div class="at">'+ticks+'<span>'+esc(m.time)+'</span></div>'+
+    '</div>'+
     menu+
-    '<div class="who">'+esc(m.name)+(bot?' <span class="tag">تطبيق</span>':'')+'</div>'+
-    body+
-    '<div class="at">'+ticks+'<span>'+esc(m.time)+'</span></div>'+
   '</div>';
 }
 
