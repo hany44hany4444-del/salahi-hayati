@@ -822,10 +822,13 @@
         if (s.code) batch.delete(db.collection('codes').doc(s.code));
         return batch.commit().then(function(){
           var jobs = [];
-          if (s.code) jobs.push(db.collection('members').where('code','==',s.code).get().then(function(q){
-            var b = db.batch(); q.forEach(function(x){ b.delete(x.ref) }); return b.commit();
-          }).catch(function(){}));
-          if (self) jobs.push(db.collection('members').doc(uid).delete().catch(function(){}));
+          if (self) {
+            jobs.push(db.collection('members').doc(uid).delete().catch(function(){}));
+          } else if (s.code) {
+            jobs.push(db.collection('members').where('code','==',s.code).get().then(function(q){
+              var b = db.batch(); q.forEach(function(x){ b.delete(x.ref) }); return b.commit();
+            }).catch(function(){}));
+          }
           return Promise.all(jobs);
         }).then(function(){
           Cloud.clearCache();
