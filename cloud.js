@@ -146,11 +146,19 @@
     });
   };
 
-  /* ---------- غرفة الأطفال ---------- */
+  /* ---------- الغرف ---------- */
+  function gidFor(m, arg){
+    var gid = (arg && arg.groupId) || m.groupId;
+    if (!gid) throw new Error('مفيش مجموعة');
+    if (m.role==='child' && gid !== m.groupId) throw new Error('مش مسموح');
+    if (m.role==='supervisor' && (m.groupIds||[]).indexOf(gid)<0) throw new Error('المجموعة دي مش تحت إشرافك');
+    return gid;
+  }
+
   Cloud.chatList = function(arg){
     var uid = arg && arg.token;
     return requireMember(uid).then(function(m){
-      return db.collection('groups').doc(m.groupId).collection('chat').orderBy('ts').limitToLast(60).get()
+      return db.collection('groups').doc(gidFor(m,arg)).collection('chat').orderBy('ts').limitToLast(60).get()
         .then(function(q){
           var list=[];
           q.forEach(function(d){ var r=d.data(); list.push({id:d.id, name:r.name, text:r.text, time:r.time, bot:!!r.bot, kind:r.kind||'text', media:r.media||'', dur:r.dur||'', uid:r.uid||'', seen:r.seen||[]}) });
@@ -171,7 +179,7 @@
       var d = {name:m.name, text:txt, time:nowHM(), ts:Date.now(), uid:uid, role:m.role, kind:kind, seen:[]};
       if (media) d.media = media;
       if (arg && arg.dur) d.dur = String(arg.dur).slice(0,6);
-      return db.collection('groups').doc(m.groupId).collection('chat').add(d).then(function(){ return {ok:true} });
+      return db.collection('groups').doc(gidFor(m,arg)).collection('chat').add(d).then(function(){ return {ok:true} });
     });
   };
 
@@ -179,7 +187,7 @@
     var uid = arg && arg.token, ids = (arg&&arg.ids)||[];
     if (!ids.length) return Promise.resolve({ok:true});
     return requireMember(uid).then(function(m){
-      var col = db.collection('groups').doc(m.groupId).collection('chat');
+      var col = db.collection('groups').doc(gidFor(m,arg)).collection('chat');
       return Promise.all(ids.slice(0,30).map(function(id){
         return col.doc(id).update({seen: firebase.firestore.FieldValue.arrayUnion(uid)}).catch(function(){});
       })).then(function(){ return {ok:true} });
@@ -188,8 +196,9 @@
   Cloud.chatDelete = function(arg){
     var uid = arg && arg.token, id = arg && arg.id;
     return requireMember(uid).then(function(m){
-      if (!(isAdminRole(m.role) || m.role==='supervisor')) throw new Error('مش مسموح');
-      return db.collection('groups').doc(m.groupId).collection('chat').doc(id).delete()
+      var gid = gidFor(m,arg);
+      if (m.role==='child') throw new Error('مش مسموح');
+      return db.collection('groups').doc(gid).collection('chat').doc(id).delete()
         .then(function(){ return {ok:true} });
     });
   };
@@ -209,15 +218,32 @@
     });
   };
   Cloud.supChatSend = function(arg){
-    var uid = arg && arg.token, gid = arg && arg.groupId, txt=String((arg&&arg.text)||'').trim().slice(0,300);
-    if (!txt) return Promise.resolve({ok:false, error:'الرسالة فاضية'});
-    if (hasLink(txt)) return Promise.resolve({ok:false, error:'ممنوع تبعت روابط في الغرفة'});
+    var uid = arg && arg.token, gid = arg && arg.groupId;
+    var kind = String((arg&&arg.kind)||'text');
+    var txt = String((arg&&arg.text)||'').trim().slice(0,300);
+    var media = String((arg&&arg.media)||'');
+    if (['text','sticker','image','voice'].indexOf(kind) < 0) kind='text';
+    if (kind==='text' && !txt) return Promise.resolve({ok:false, error:'الرسالة فاضية'});
+    if (media && media.length > 800000) return Promise.resolve({ok:false, error:'الملف كبير — جرّب حاجة أصغر'});
+    if (txt && hasLink(txt)) return Promise.resolve({ok:false, error:'ممنوع تبعت روابط في الغرفة'});
     return requireMember(uid).then(function(m){
       if (!(isAdminRole(m.role) || (m.role==='supervisor' && (m.groupIds||[]).indexOf(gid)>-1)))
         throw new Error('المجموعة دي مش تحت إشرافك');
-      return db.collection('groups').doc(gid).collection('supchat').add({
-        name:m.name, text:txt, time:nowHM(), ts:Date.now(), uid:uid, role:m.role
-      }).then(function(){ return {ok:true} });
+      var d = {name:m.name, text:txt, time:nowHM(), ts:Date.now(), uid:uid, role:m.role, kind:kind, seen:[]};
+      if (media) d.media = media;
+      if (arg && arg.dur) d.dur = String(arg.dur).slice(0,6);
+      return db.collection('groups').doc(gid).collection('supchat').add(d).then(function(){ return {ok:true} });
+    });
+  };
+  Cloud.supChatSeen = function(arg){
+    var uid = arg && arg.token, gid = arg && arg.groupId, ids = (arg&&arg.ids)||[];
+    if (!ids.length) return Promise.resolve({ok:true});
+    return requireMember(uid).then(function(m){
+      if (!(isAdminRole(m.role) || (m.role==='supervisor' && (m.groupIds||[]).indexOf(gid)>-1))) throw new Error('مش مسموح');
+      var col = db.collection('groups').doc(gid).collection('supchat');
+      return Promise.all(ids.slice(0,30).map(function(id){
+        return col.doc(id).update({seen: firebase.firestore.FieldValue.arrayUnion(uid)}).catch(function(){});
+      })).then(function(){ return {ok:true} });
     });
   };
   Cloud.supChatDelete = function(arg){
@@ -236,20 +262,36 @@
       if (m.role==='child') throw new Error('مش مسموح');
       return db.collection('staffchat').orderBy('ts').limitToLast(80).get().then(function(q){
         var list=[];
-        q.forEach(function(d){ var r=d.data(); list.push({id:d.id, name:r.name, role:r.role, text:r.text, time:r.time}) });
+          q.forEach(function(d){ var r=d.data(); list.push({id:d.id, name:r.name, role:r.role, text:r.text, time:r.time, kind:r.kind||'text', media:r.media||'', dur:r.dur||'', uid:r.uid||'', seen:r.seen||[]}) });
         return {ok:true, messages:list, me:m.name, role:m.role};
       });
     });
   };
   Cloud.staffSend = function(arg){
-    var uid = arg && arg.token, txt=String((arg&&arg.text)||'').trim().slice(0,300);
-    if (!txt) return Promise.resolve({ok:false, error:'الرسالة فاضية'});
-    if (hasLink(txt)) return Promise.resolve({ok:false, error:'ممنوع تبعت روابط في الغرفة'});
+    var uid = arg && arg.token;
+    var kind = String((arg&&arg.kind)||'text');
+    var txt = String((arg&&arg.text)||'').trim().slice(0,300);
+    var media = String((arg&&arg.media)||'');
+    if (['text','sticker','image','voice'].indexOf(kind) < 0) kind='text';
+    if (kind==='text' && !txt) return Promise.resolve({ok:false, error:'الرسالة فاضية'});
+    if (media && media.length > 800000) return Promise.resolve({ok:false, error:'الملف كبير — جرّب حاجة أصغر'});
+    if (txt && hasLink(txt)) return Promise.resolve({ok:false, error:'ممنوع تبعت روابط في الغرفة'});
     return requireMember(uid).then(function(m){
       if (m.role==='child') throw new Error('مش مسموح');
-      return db.collection('staffchat').add({
-        name:m.name, role:m.role, text:txt, time:nowHM(), ts:Date.now(), uid:uid
-      }).then(function(){ return {ok:true} });
+      var d = {name:m.name, role:m.role, text:txt, time:nowHM(), ts:Date.now(), uid:uid, kind:kind, seen:[]};
+      if (media) d.media = media;
+      if (arg && arg.dur) d.dur = String(arg.dur).slice(0,6);
+      return db.collection('staffchat').add(d).then(function(){ return {ok:true} });
+    });
+  };
+  Cloud.staffSeen = function(arg){
+    var uid = arg && arg.token, ids = (arg&&arg.ids)||[];
+    if (!ids.length) return Promise.resolve({ok:true});
+    return requireMember(uid).then(function(m){
+      if (m.role==='child') throw new Error('مش مسموح');
+      return Promise.all(ids.slice(0,30).map(function(id){
+        return db.collection('staffchat').doc(id).update({seen: firebase.firestore.FieldValue.arrayUnion(uid)}).catch(function(){});
+      })).then(function(){ return {ok:true} });
     });
   };
   Cloud.staffDelete = function(arg){
@@ -257,6 +299,55 @@
     return requireMember(uid).then(function(m){
       if (m.role==='child') throw new Error('مش مسموح');
       return db.collection('staffchat').doc(id).delete().then(function(){ return {ok:true} });
+    });
+  };
+
+  /* ---------- محادثة المديرين ---------- */
+  function requireManagerRole(uid){
+    return requireMember(uid).then(function(m){
+      if (!(m.role==='owner' || m.role==='manager')) throw new Error('محادثة المديرين للمديرين بس');
+      return m;
+    });
+  }
+  Cloud.adminChatList = function(arg){
+    var uid = arg && arg.token;
+    return requireManagerRole(uid).then(function(){
+      return db.collection('adminchat').orderBy('ts').limitToLast(60).get().then(function(q){
+        var list=[];
+        q.forEach(function(d){ var r=d.data(); list.push({id:d.id, name:r.name, role:r.role, text:r.text, time:r.time, kind:r.kind||'text', media:r.media||'', dur:r.dur||'', uid:r.uid||'', seen:r.seen||[]}) });
+        return {ok:true, messages:list};
+      });
+    });
+  };
+  Cloud.adminChatSend = function(arg){
+    var uid = arg && arg.token;
+    var kind = String((arg&&arg.kind)||'text');
+    var txt = String((arg&&arg.text)||'').trim().slice(0,300);
+    var media = String((arg&&arg.media)||'');
+    if (['text','sticker','image','voice'].indexOf(kind) < 0) kind='text';
+    if (kind==='text' && !txt) return Promise.resolve({ok:false, error:'الرسالة فاضية'});
+    if (media && media.length > 800000) return Promise.resolve({ok:false, error:'الملف كبير — جرّب حاجة أصغر'});
+    if (txt && hasLink(txt)) return Promise.resolve({ok:false, error:'ممنوع تبعت روابط في الغرفة'});
+    return requireManagerRole(uid).then(function(m){
+      var d = {name:m.name, role:m.role, text:txt, time:nowHM(), ts:Date.now(), uid:uid, kind:kind, seen:[]};
+      if (media) d.media = media;
+      if (arg && arg.dur) d.dur = String(arg.dur).slice(0,6);
+      return db.collection('adminchat').add(d).then(function(){ return {ok:true} });
+    });
+  };
+  Cloud.adminChatSeen = function(arg){
+    var uid = arg && arg.token, ids = (arg&&arg.ids)||[];
+    if (!ids.length) return Promise.resolve({ok:true});
+    return requireManagerRole(uid).then(function(){
+      return Promise.all(ids.slice(0,30).map(function(id){
+        return db.collection('adminchat').doc(id).update({seen: firebase.firestore.FieldValue.arrayUnion(uid)}).catch(function(){});
+      })).then(function(){ return {ok:true} });
+    });
+  };
+  Cloud.adminChatDelete = function(arg){
+    var uid = arg && arg.token, id = arg && arg.id;
+    return requireManagerRole(uid).then(function(){
+      return db.collection('adminchat').doc(id).delete().then(function(){ return {ok:true} });
     });
   };
 
@@ -534,7 +625,7 @@
           return {ok:true, role:m.role, name:m.name,
             groups: out,
             supervisors: admin ? staff.map(function(s){
-              return {id:s.id, name:s.name, code:s.code, used:s.used,
+              return {id:s.id, name:s.name, code:s.code, used:s.used, groupIds:(s.groupIds||[]),
                 groupNames: out.filter(function(g){ return (s.groupIds||[]).indexOf(g.id)>-1 }).map(function(g){return g.name})};
             }) : [],
             managers: admin ? managers : []};
@@ -559,8 +650,8 @@
       ]).then(function(res){
         var g = res[0].exists ? res[0].data() : {};
         var children=[], log=[], chat=[], supervisors=[];
-        res[1].forEach(function(d){ var c=d.data(); children.push({id:d.id, name:c.name, code:c.code, used:!!c.used, last:c.last||''}) });
-        res[2].forEach(function(d){ var r=d.data(); log.push({name:r.name, prayer:r.prayer, time:r.time, status:r.status, audio:r.audio||'', text:r.text||''}) });
+        res[1].forEach(function(d){ var c=d.data(); children.push({id:d.id, name:c.name, code:c.code, used:!!c.used, last:c.last||'', uid:c.uid||''}) });
+        res[2].forEach(function(d){ var r=d.data(); log.push({name:r.name, prayer:r.prayer, time:r.time, status:r.status, audio:r.audio||'', text:r.text||'', uid:r.uid||'', childId:r.childId||''}) });
         res[3].forEach(function(d){ var r=d.data(); chat.push({id:d.id, name:r.name, text:r.text, time:r.time, bot:!!r.bot, kind:r.kind||''}) });
         res[4].forEach(function(d){
           var s=d.data();
