@@ -530,7 +530,7 @@ var Local = (function(){
       if(!ch) return {ok:false, error:'الجلسة انتهت'};
       var list=[];
       d.chat.forEach(function(m){
-        if(m.groupId===ch.groupId && !m.deleted) list.push({id:m.id,name:m.name,text:m.text,time:m.time,reply:m.reply||null,dm:m.dm||'',to:m.to||'',uid:m.uid||''});
+        if(m.groupId===ch.groupId && !m.deleted && !m.dm) list.push({id:m.id,name:m.name,text:m.text,time:m.time,reply:m.reply||null,to:m.to||'',uid:m.uid||''});
       });
       return {ok:true, messages:list.slice(-60)};
     },

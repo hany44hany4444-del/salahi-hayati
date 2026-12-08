@@ -237,6 +237,7 @@
         .then(function(snap){
           var list=[];
           snap.forEach(function(d){ var r=d.data();
+            if (r.dm) return; // رسايل المحادثات المباشرة (نسخ قديمة) متظهرش في غرفة المجموعة
             list.push({id:d.id, name:r.name, text:r.text, time:r.time, ts:r.ts||0, bot:!!r.bot, kind:r.kind||'text', media:r.media||'', dur:r.dur||'', fname:r.fname||'', uid:r.uid||'', seen:r.seen||[], reply:r.reply||null, to:r.to||''}) });
           return {ok:true, messages:list, more:list.length===CHAT_PAGE};
         });
