@@ -197,6 +197,15 @@
   .sendbtn{flex:0 0 auto;width:38px;height:38px;border-radius:50%;border:none;background:#0b6b4f;color:#fff;font-size:15px;cursor:pointer}
   .attachrow{display:none;gap:8px;padding:6px 2px;flex-wrap:wrap}
   .attachrow .chip{border:1px solid rgba(13,79,60,.18);background:#fff;border-radius:14px;padding:6px 10px;font:inherit;font-size:13px;cursor:pointer;color:#0b6b4f;font-weight:700}
+
+  body.chatmode{overflow:hidden}
+  .chatwrap{position:fixed;inset:0;z-index:60;display:flex;flex-direction:column;background:#efe7db;height:100vh;height:100dvh;width:100%}
+  .chathead{display:flex;align-items:center;gap:8px;background:#0b6b4f;color:#fff;padding:12px;flex:0 0 auto;box-shadow:0 2px 6px rgba(0,0,0,.12)}
+  .chathead .ctitle{flex:1;font-weight:800;font-size:16.5px;text-align:right}
+  .chathead .cback{background:transparent;border:none;color:#fff;font-size:26px;line-height:1;cursor:pointer;padding:0 6px}
+  .chatwrap .msgs{flex:1 1 auto;max-height:none;min-height:0;overflow-y:auto;border-radius:0;padding:10px 8px;background:#efe7db}
+  .chatfoot{flex:0 0 auto;padding:6px 8px 10px;background:#efe7db}
+  .chatfoot .composer{position:static;margin-top:0}
 </style>
 </head>
 <body>
@@ -208,7 +217,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="cloud.js?v=27"></script>
+<script src="cloud.js?v=28"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -666,6 +675,7 @@ function render(){
   else if (S.view==='child') app.innerHTML = viewChild();
   else if (S.view==='room')  app.innerHTML = viewRoom();
   else if (S.view==='managers') app.innerHTML = viewManagers();
+  document.body.classList.toggle('chatmode', S.view==='room'||S.view==='chat');
   pbarLoad();
 }
 
@@ -882,14 +892,13 @@ function composerHtml(){
 }
 
 function chatPageHtml(title, backLabel){
-  return '<div class="wrap">'+brand()+
-    '<div class="card">'+
-      '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">'+esc(title)+'</h2>'+
-        '<button class="link-btn" id="backBtn">'+esc(backLabel)+'</button></div>'+
-      '<div class="msgs" id="msgs"><div class="empty">بيتحمّل…</div></div>'+
-      composerHtml()+
-      '<p class="hint">الرسايل باسمك. ممنوع اللينكات، والمشرف يقدر يمسح أي رسالة.</p>'+
+  return '<div class="chatwrap">'+
+    '<div class="chathead">'+
+      '<button class="cback" id="backBtn" type="button" title="رجوع">\u2039</button>'+
+      '<div class="ctitle">'+esc(title)+'</div>'+
     '</div>'+
+    '<div class="msgs" id="msgs"><div class="empty">بيتحمّل…</div></div>'+
+    '<div class="chatfoot">'+composerHtml()+'</div>'+
   '</div>';
 }
 
