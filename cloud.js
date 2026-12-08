@@ -202,6 +202,11 @@
   };
 
   /* ---------- الغرف ---------- */
+  function cleanReply(rp){
+    if (!rp || (!rp.id && !rp.text)) return null;
+    return {id:String(rp.id||'').slice(0,80), name:String(rp.name||'').slice(0,40),
+            text:String(rp.text||'').slice(0,140), kind:String(rp.kind||'text').slice(0,10)};
+  }
   function gidFor(m, arg){
     var gid = (arg && arg.groupId) || m.groupId;
     if (!gid) throw new Error('مفيش مجموعة');
@@ -223,7 +228,7 @@
         .then(function(snap){
           var list=[];
           snap.forEach(function(d){ var r=d.data();
-            list.push({id:d.id, name:r.name, text:r.text, time:r.time, ts:r.ts||0, bot:!!r.bot, kind:r.kind||'text', media:r.media||'', dur:r.dur||'', fname:r.fname||'', uid:r.uid||'', seen:r.seen||[]}) });
+            list.push({id:d.id, name:r.name, text:r.text, time:r.time, ts:r.ts||0, bot:!!r.bot, kind:r.kind||'text', media:r.media||'', dur:r.dur||'', fname:r.fname||'', uid:r.uid||'', seen:r.seen||[], reply:r.reply||null}) });
           return {ok:true, messages:list, more:list.length===CHAT_PAGE};
         });
     });
@@ -239,6 +244,7 @@
     if (txt && hasLink(txt)) return Promise.resolve({ok:false, error:'ممنوع تبعت روابط في الغرفة'});
     return requireMember(uid).then(function(m){
       var d = {name:m.name, text:txt, time:nowHM(), ts:Date.now(), uid:uid, role:m.role, kind:kind, seen:[]};
+      var rp = cleanReply(arg && arg.reply); if (rp) d.reply = rp;
       if (arg && arg.prayer && ['fajr','dhuhr','asr','maghrib','isha'].indexOf(String(arg.prayer))>=0) d.prayer = String(arg.prayer);
       if (media) d.media = media;
       if (arg && arg.dur) d.dur = String(arg.dur).slice(0,6);
@@ -276,7 +282,7 @@
       return db.collection('groups').doc(gid).collection('supchat').orderBy('ts').limitToLast(30).get()
         .then(function(q){
           var list=[];
-          q.forEach(function(d){ var r=d.data(); list.push({id:d.id, name:r.name, text:r.text, time:r.time, bot:!!r.bot, kind:r.kind||'text', media:r.media||'', dur:r.dur||'', uid:r.uid||'', seen:r.seen||[]}) });
+          q.forEach(function(d){ var r=d.data(); list.push({id:d.id, name:r.name, text:r.text, time:r.time, bot:!!r.bot, kind:r.kind||'text', media:r.media||'', dur:r.dur||'', uid:r.uid||'', seen:r.seen||[], reply:r.reply||null}) });
           return {ok:true, messages:list};
         });
     });
@@ -294,6 +300,7 @@
       if (!(isAdminRole(m.role) || (m.role==='supervisor' && (m.groupIds||[]).indexOf(gid)>-1)))
         throw new Error('المجموعة دي مش تحت إشرافك');
       var d = {name:m.name, text:txt, time:nowHM(), ts:Date.now(), uid:uid, role:m.role, kind:kind, seen:[]};
+      var rp = cleanReply(arg && arg.reply); if (rp) d.reply = rp;
       if (media) d.media = media;
       if (arg && arg.dur) d.dur = String(arg.dur).slice(0,6);
       if (arg && arg.fname) d.fname = String(arg.fname).slice(0,60);
@@ -327,7 +334,7 @@
       if (m.role==='child') throw new Error('مش مسموح');
       return db.collection('staffchat').orderBy('ts').limitToLast(40).get().then(function(q){
         var list=[];
-          q.forEach(function(d){ var r=d.data(); list.push({id:d.id, name:r.name, role:r.role, text:r.text, time:r.time, kind:r.kind||'text', media:r.media||'', dur:r.dur||'', uid:r.uid||'', seen:r.seen||[]}) });
+          q.forEach(function(d){ var r=d.data(); list.push({id:d.id, name:r.name, role:r.role, text:r.text, time:r.time, kind:r.kind||'text', media:r.media||'', dur:r.dur||'', uid:r.uid||'', seen:r.seen||[], reply:r.reply||null}) });
         return {ok:true, messages:list, me:m.name, role:m.role};
       });
     });
@@ -344,6 +351,7 @@
     return requireMember(uid).then(function(m){
       if (m.role==='child') throw new Error('مش مسموح');
       var d = {name:m.name, role:m.role, text:txt, time:nowHM(), ts:Date.now(), uid:uid, kind:kind, seen:[]};
+      var rp = cleanReply(arg && arg.reply); if (rp) d.reply = rp;
       if (media) d.media = media;
       if (arg && arg.dur) d.dur = String(arg.dur).slice(0,6);
       if (arg && arg.fname) d.fname = String(arg.fname).slice(0,60);
@@ -380,7 +388,7 @@
     return requireManagerRole(uid).then(function(){
       return db.collection('adminchat').orderBy('ts').limitToLast(30).get().then(function(q){
         var list=[];
-        q.forEach(function(d){ var r=d.data(); list.push({id:d.id, name:r.name, role:r.role, text:r.text, time:r.time, kind:r.kind||'text', media:r.media||'', dur:r.dur||'', uid:r.uid||'', seen:r.seen||[]}) });
+        q.forEach(function(d){ var r=d.data(); list.push({id:d.id, name:r.name, role:r.role, text:r.text, time:r.time, kind:r.kind||'text', media:r.media||'', dur:r.dur||'', uid:r.uid||'', seen:r.seen||[], reply:r.reply||null}) });
         return {ok:true, messages:list};
       });
     });
@@ -396,6 +404,7 @@
     if (txt && hasLink(txt)) return Promise.resolve({ok:false, error:'ممنوع تبعت روابط في الغرفة'});
     return requireManagerRole(uid).then(function(m){
       var d = {name:m.name, role:m.role, text:txt, time:nowHM(), ts:Date.now(), uid:uid, kind:kind, seen:[]};
+      var rp = cleanReply(arg && arg.reply); if (rp) d.reply = rp;
       if (media) d.media = media;
       if (arg && arg.dur) d.dur = String(arg.dur).slice(0,6);
       if (arg && arg.fname) d.fname = String(arg.fname).slice(0,60);

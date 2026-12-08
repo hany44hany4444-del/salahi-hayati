@@ -175,10 +175,30 @@
   .msg .at{position:absolute;bottom:3px;left:10px;right:10px;display:flex;justify-content:flex-end;align-items:center;gap:4px;font-size:10px;color:#667781;direction:ltr}
   .msg .tick{font-size:11px;color:#8aa39a}
   .msg .tick.read{color:#34b7f1}
-  .msg .dots{position:absolute;top:1px;left:2px;width:18px;height:18px;border:none;background:transparent;color:#9aa5a1;font-size:15px;line-height:1;cursor:pointer;padding:0}
-  .msg .bmenu{position:absolute;top:20px;left:4px;background:#fff;border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.18);display:none;z-index:9;min-width:104px;overflow:hidden}
-  .msg .bmenu button{display:block;width:100%;text-align:right;padding:8px 12px;border:none;background:#fff;font:inherit;font-size:13px;cursor:pointer;color:#12261d}
+  .msg .dots{width:30px;height:30px;flex:0 0 30px;border-radius:50%;border:1px solid #cfe0d7;background:#fff;color:#0b6b4f;
+    font-size:19px;font-weight:800;line-height:1;cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center;
+    box-shadow:0 1px 4px rgba(13,79,60,.16);margin-bottom:2px}
+  .msg .dots:active{background:#e9f4ee;transform:scale(.94)}
+  .msg .bmenu{position:absolute;background:#fff;border-radius:12px;box-shadow:0 10px 26px rgba(0,0,0,.22);display:none;z-index:9;
+    min-width:156px;overflow:hidden;padding:4px}
+  .msg .bmenu button{display:flex;align-items:center;gap:9px;width:100%;text-align:right;padding:11px 12px;border:none;background:#fff;
+    font:inherit;font-size:14.5px;font-weight:700;cursor:pointer;color:#12261d;border-radius:9px}
+  .msg .bmenu button:active{background:#eef6f1}
   .msg .bmenu button.danger{color:#c0392b}
+  .msg .q{display:block;border-inline-start:4px solid #0b6b4f;background:rgba(13,79,60,.07);border-radius:8px;padding:5px 9px;
+    margin:0 0 6px;cursor:pointer;max-width:100%;text-align:start}
+  .msg.me .q{border-inline-start-color:#3f9463;background:rgba(13,79,60,.1)}
+  .msg .q .qn{display:block;font-size:12px;font-weight:800;color:#0b6b4f;margin-bottom:1px}
+  .msg .q .qt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13px;color:#4a5a52;line-height:1.4;word-break:break-word}
+  .msg.flash .bub{outline:2px solid #c79a24;outline-offset:2px;transition:outline .2s}
+  .replystrip{display:none;align-items:center;gap:8px;background:#fff;border:1px solid #dbe7e0;border-inline-start:4px solid #0b6b4f;
+    border-radius:12px;padding:7px 10px;margin-bottom:6px;box-shadow:0 2px 6px rgba(13,79,60,.07)}
+  .replystrip.on{display:flex}
+  .replystrip .rs-body{flex:1;min-width:0}
+  .replystrip .rs-n{font-size:12px;font-weight:800;color:#0b6b4f}
+  .replystrip .rs-t{font-size:13px;color:#4a5a52;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .replystrip .rs-x{border:none;background:#eef4f0;color:#0b6b4f;width:27px;height:27px;border-radius:50%;font-size:14px;
+    cursor:pointer;flex:0 0 27px;line-height:1}
   .msg .chatimg{max-width:210px;border-radius:8px;display:block}
   .msg .chatfile{display:inline-block;background:#fff;border:1px solid rgba(13,79,60,.18);border-radius:8px;padding:7px 10px;color:#0b6b4f;font-weight:800;text-decoration:none;font-size:13px}
   .msg.stkmsg{background:transparent;box-shadow:none;padding:0}
@@ -219,7 +239,7 @@
 
   .msg{padding:6px 10px 4px;min-width:0;max-width:min(82%,520px)}
   .msg .at{position:static;margin:2px 0 0;justify-content:flex-end;gap:4px;right:auto;left:auto}
-  .msg .bmenu{position:fixed;top:0;left:0;right:auto;min-width:112px;max-width:calc(100vw - 16px)}
+  .msg .bmenu{position:fixed;top:0;left:0;right:auto;min-width:156px;max-width:calc(100vw - 16px)}
 
   /* ===== تصميم المحادثة (فقاعات أوضح + أفاتار + مسافات) ===== */
   .msgs{gap:12px;padding:14px 12px 18px;background:linear-gradient(#fbf7ec,#f8f3e6)}
@@ -288,12 +308,12 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="71">
-<script>window.APP_VERSION="71";</script>
-<script src="fb-sdk-10.12.2.min.js?v=71"></script>
+<meta name="app-version" content="72">
+<script>window.APP_VERSION="72";</script>
+<script src="fb-sdk-10.12.2.min.js?v=72"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=71"></script>
-<script src="cloud.js?v=71"></script>
+<script src="localdb.js?v=72"></script>
+<script src="cloud.js?v=72"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -502,7 +522,7 @@ var Local = (function(){
       if(!ch) return {ok:false, error:'الجلسة انتهت'};
       var list=[];
       d.chat.forEach(function(m){
-        if(m.groupId===ch.groupId && !m.deleted) list.push({id:m.id,name:m.name,text:m.text,time:m.time});
+        if(m.groupId===ch.groupId && !m.deleted) list.push({id:m.id,name:m.name,text:m.text,time:m.time,reply:m.reply||null});
       });
       return {ok:true, messages:list.slice(-60)};
     },
@@ -514,7 +534,7 @@ var Local = (function(){
       if(!txt) return {ok:false, error:'الرسالة فاضية'};
       if(hasLink(txt)) return {ok:false, error:'ممنوع تبعت روابط في الغرفة'};
       d.chat.push({id:'m-'+Math.random().toString(36).slice(2), groupId:ch.groupId, childId:ch.id,
-                   name:ch.name, text:txt, time:nowHM(), deleted:false});
+                   name:ch.name, text:txt, time:nowHM(), deleted:false, reply:(arg&&arg.reply)||null});
       save(d);
       return {ok:true};
     },
@@ -936,6 +956,13 @@ function voiceHtml(m){
     '<span class="dur">'+esc(dur)+'</span></div>';
 }
 
+function qText(o){
+  o = o || {};
+  var t = String(o.text||'').trim();
+  if (t) return t;
+  var k = o.kind || 'text';
+  return k==='image' ? '\u{1F5BC}\uFE0F صورة' : (k==='file' ? '\u{1F4CE} ملف' : (k==='voice' ? '\u{1F3A4} رسالة صوتية' : (k==='sticker' ? '\u2B50 ستيكر' : 'رسالة')));
+}
 function msgHtml(m, me, delAttr){
   var bot = !!m.bot, kind = m.kind || 'text';
   var body;
@@ -951,18 +978,21 @@ function msgHtml(m, me, delAttr){
   }
   var menu = '';
   if (delAttr){
-    menu = '<button class="dots" type="button" data-bmenu="1">\u22EE</button>'+
+    menu = '<button class="dots" type="button" data-bmenu="1" title="خيارات الرسالة" aria-label="خيارات">\u22EE</button>'+
       '<div class="bmenu">'+
-        '<button type="button" data-reply="'+esc(m.name)+'">رد</button>'+
-        '<button type="button" class="danger" '+delAttr+'="'+esc(m.id)+'">مسح</button>'+
+        '<button type="button" data-reply="'+esc(m.id)+'">\u21A9\uFE0F رد</button>'+
+        '<button type="button" class="danger" '+delAttr+'="'+esc(m.id)+'">\u{1F5D1}\uFE0F مسح</button>'+
       '</div>';
   }
+  var q = (m.reply && (m.reply.text || m.reply.name))
+    ? '<div class="q" data-qid="'+esc(m.reply.id||'')+'"><span class="qn">'+esc(m.reply.name||'')+'</span><span class="qt">'+esc(qText(m.reply))+'</span></div>'
+    : '';
   var initial = String(m.name||'?').trim().charAt(0);
-  return '<div class="msg '+(me?'me':'')+(bot?' bot':'')+(kind==='sticker'?' stkmsg':'')+'">'+
+  return '<div class="msg '+(me?'me':'')+(bot?' bot':'')+(kind==='sticker'?' stkmsg':'')+'" data-mid="'+esc(m.id)+'">'+
     (bot?'':'<div class="av">'+esc(initial)+'</div>')+
     '<div class="bub">'+
       '<div class="who">'+esc(m.name)+(bot?' <span class="tag">تطبيق</span>':'')+'</div>'+
-      body+
+      q+body+
       '<div class="at">'+ticks+'<span>'+esc(m.time)+'</span></div>'+
     '</div>'+
     menu+
@@ -988,6 +1018,10 @@ function composerHtml(){
       '<button class="chip" id="attachBtn" type="button">\u{1F5BC}\uFE0F صورة</button>'+
       '<button class="chip" id="fileBtn" type="button">\u{1F4CE} ملف</button>'+
       '<button class="chip" id="stickerBtn" type="button">\u2B50 ستيكر</button>'+
+    '</div>'+
+    '<div class="replystrip" id="replyStrip">'+
+      '<div class="rs-body"><div class="rs-n" id="rsN"></div><div class="rs-t" id="rsT"></div></div>'+
+      '<button class="rs-x" id="replyCancel" type="button" title="إلغاء الرد">\u2715</button>'+
     '</div>'+
     '<div class="composer">'+
       '<button class="cbtn" id="emojiBtn" type="button" title="إيموجي">\u{1F60A}</button>'+
@@ -1657,7 +1691,11 @@ document.addEventListener('click', function(e){
       }
       return }
 
-    var er=near('[data-reply]'); if (er){ var ri=$('msgInput'); if(ri){ ri.value='@'+er.getAttribute('data-reply')+': '; ri.focus() } var rb=er.parentNode; if(rb) rb.style.display='none'; return }
+    var er=near('[data-reply]'); if (er){
+      document.querySelectorAll('.bmenu').forEach(function(x){ x.style.display='none' });
+      startReply(er.getAttribute('data-reply')); return }
+    var eq=near('[data-qid]'); if (eq){ jumpToMsg(eq.getAttribute('data-qid')); return }
+    if (t.id==='replyCancel'){ REPLY=null; setReplyStrip(); return }
     var ep=near('[data-play]'); if (ep){ var au=ep.parentNode.querySelector('audio'); if(au){ if(au.paused){ au.play(); ep.textContent='\u275A\u275A' } else { au.pause(); ep.textContent='\u25B6' } } return }
     var e7=near('[data-delmsg]'); if (e7){ delMsg(e7.getAttribute('data-delmsg')); return }
     var e8=near('[data-pray]'); if (e8){ markPrayer(e8.getAttribute('data-pray')); return }
@@ -2068,6 +2106,33 @@ function copyText(txt){
 
 /* ============ الغرفة (مكوّن واحد للتلات غرف) ============ */
 var CH = {kind:'kids', gid:null, token:null, me:'', canDel:false, timer:null, last:-1, msgs:[]};
+var REPLY = null;
+function setReplyStrip(){
+  var s=$('replyStrip'); if (!s) return;
+  if (REPLY){
+    var a=$('rsN'), b=$('rsT');
+    if (a) a.textContent = REPLY.name || '';
+    if (b) b.textContent = qText(REPLY);
+    s.classList.add('on');
+  } else s.classList.remove('on');
+}
+function startReply(id){
+  var m=null; (CH.msgs||[]).forEach(function(x){ if (x.id===id) m=x });
+  if (!m) return;
+  REPLY = {id:m.id, name:m.name||'', text:String(m.text||''), kind:m.kind||'text'};
+  setReplyStrip();
+  var ri=$('msgInput'); if (ri) ri.focus();
+}
+function jumpToMsg(id){
+  if (!id) return;
+  var box=$('msgs'); if (!box) return;
+  var el=null;
+  box.querySelectorAll('[data-mid]').forEach(function(x){ if (x.getAttribute('data-mid')===id) el=x });
+  if (!el) return;
+  el.scrollIntoView({block:'center', behavior:'smooth'});
+  el.classList.add('flash');
+  setTimeout(function(){ el.classList.remove('flash') }, 1200);
+}
 
 function chListName(){ return CH.kind==='sup' ? 'supChatList' : (CH.kind==='staff' ? 'staffList' : (CH.kind==='admin' ? 'adminChatList' : 'chatList')); }
 function chSendName(){ return CH.kind==='sup' ? 'supChatSend' : (CH.kind==='staff' ? 'staffSend' : (CH.kind==='admin' ? 'adminChatSend' : 'chatSend')); }
@@ -2090,6 +2155,7 @@ function chOpen(kind, gid, token, me){
   CH.me = me || S.name || S.adminName || '';
   CH.canDel = (kind!=='kids') || (CH.token===S.adminToken && !!S.adminToken);
   CH.last = -1; CH.msgs = [];
+  REPLY = null; setReplyStrip();
   CH.filter = (S.view==='proom') ? function(m){ return prayerOfMsg(m)===S.prayer } : null;
   chPull(true);
   CH.timer = setInterval(function(){ chPull(false) }, 20000);
@@ -2154,9 +2220,11 @@ function sendMsg(){
   if (!txt) return;
   el.value='';
   var payload = {text:txt};
+  if (REPLY) payload.reply = {id:REPLY.id, name:REPLY.name, text:qText(REPLY).slice(0,140), kind:REPLY.kind};
   if (S.view==='proom' && S.prayer) payload.prayer = S.prayer;
   chCall(chSendName(), payload).then(function(r){
     if (!r||!r.ok){ toast((r&&r.error)||'الرسالة مبعتتش'); if(el) el.value=txt; return }
+    REPLY=null; setReplyStrip();
     chPull(true);
   }).catch(function(e){ toast(e.message); if(el) el.value=txt });
 }
