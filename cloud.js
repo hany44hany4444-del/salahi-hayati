@@ -374,7 +374,7 @@
       if (!name) name = String(p.name||'').trim();
       if (!username) username = String(p.username||'').trim();
       if (!name) name = 'المالك';
-      if (!username) return Promise.resolve({ok:false, error:'اكتب اسم المستخدم تاني.'});
+      if (!username) username = String(OWNER_EMAIL).split('@')[0].replace(/[^A-Za-z0-9_]/g,'').slice(0,20);
       return finishOwner(cur, name, username, OWNER_EMAIL, false);
     }
     if (name.length < 2) return Promise.resolve({ok:false, error:'اكتب اسمك.'});
@@ -416,12 +416,17 @@
       return auth.signInWithEmailAndPassword(email, password).then(function(cred){
         var u = cred.user;
         return memberOf(u.uid).then(function(m){
-          if (!m || m.role !== 'owner'){
-            return auth.signOut().catch(function(){}).then(function(){
-              return {ok:false, error:'الحساب ده مش حساب مالك.'};
-            });
+          if (m && m.role === 'owner') return {ok:true, token:u.uid, role:'owner', name:m.name||''};
+          // داخل بالجيميل المربوط بس لسه مسجلش مالك: نكمّل بدل ما نحجزه برّه
+          if (u.email && u.email.toLowerCase() === OWNER_EMAIL){
+            var p = pendGet() || {};
+            var nm = (m && m.name) || p.name || 'المالك';
+            var un = (m && m.username) || p.username || String(OWNER_EMAIL).split('@')[0].replace(/[^A-Za-z0-9_]/g,'').slice(0,20);
+            return finishOwner(u, nm, un, OWNER_EMAIL, false);
           }
-          return {ok:true, token:u.uid, role:'owner', name:m.name||''};
+          return auth.signOut().catch(function(){}).then(function(){
+            return {ok:false, error:'الحساب ده مش حساب مالك.'};
+          });
         });
       });
     }).catch(function(e){ return {ok:false, error:authErrMsg(e)} });
