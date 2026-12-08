@@ -3,7 +3,7 @@
   var cfg = window.FIREBASE_CONFIG;
   if (!cfg || !cfg.projectId || !window.firebase) return;
 
-  firebase.initializeApp(cfg);
+  if (!firebase.apps.length) firebase.initializeApp(cfg);
   var db = firebase.firestore();
   var auth = firebase.auth();
 
