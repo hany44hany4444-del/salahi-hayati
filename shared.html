@@ -288,12 +288,12 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="68">
-<script>window.APP_VERSION="68";</script>
-<script src="fb-sdk-10.12.2.min.js?v=68"></script>
+<meta name="app-version" content="69">
+<script>window.APP_VERSION="69";</script>
+<script src="fb-sdk-10.12.2.min.js?v=69"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=68"></script>
-<script src="cloud.js?v=68"></script>
+<script src="localdb.js?v=69"></script>
+<script src="cloud.js?v=69"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -1155,8 +1155,13 @@ function viewGroups(){
     groups = '<div class="loadrow"><span class="spin"></span> بيجيب أسماء الجروبات\u2026</div>'+
              '<div class="skel-row"></div><div class="skel-row"></div>';
   }
-  if (!groups) groups = '<div class="empty">مفيش مجموعات لسه.</div>';
   var hasRows = (a.groups||[]).length > 0;
+  if (!groups && !S.homeLoading && S.homeErr){
+    groups = '<div class="empty" style="padding:18px 10px">'+
+      '<div style="color:var(--miss);font-weight:800;margin-bottom:10px">'+esc(S.homeErr)+'</div>'+
+      '<button class="btn" id="retryHome" style="width:auto;padding:10px 22px">حاول تاني</button></div>';
+  }
+  if (!groups) groups = '<div class="empty">مفيش مجموعات لسه.</div>';
   var newGroup = isManager ? '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">جروب جديد</h2>'+
       '<div class="row"><input id="groupName" type="text" placeholder="اسم الجروب"><button class="btn" id="addGroup" style="flex:0 0 auto;width:auto">إضافة</button></div>'+
     '</div>' : '';
@@ -1567,6 +1572,10 @@ function chatRows(list){
 /* ============ الأحداث ============ */
 document.addEventListener('click', function(e){
   var t = e.target;
+  try{
+    if (t && t.nodeType===3) t = t.parentNode;
+    if (t && t.closest){ var hb = t.closest('button'); if (hb) t = hb }
+  }catch(err){}
   if (t.id==='doLogin'){ doLogin(); return }
   if (t.getAttribute && t.getAttribute('data-role')){
     S.loginRole = t.getAttribute('data-role');
@@ -1593,6 +1602,7 @@ document.addEventListener('click', function(e){
   if (t.id==='openChat'){ openChat(); return }
   if (t.id==='openPMsgs'){ openPrayerMsgs(); return }
   if (t.getAttribute && t.getAttribute('data-prayer-msgs')){ openPrayerRoom(t.getAttribute('data-prayer-msgs')); return }
+  if (t.id==='retryHome'){ S.homeErr=null; S.homeLoading=true; render(); loadAdminHome(); return }
   if (t.id==='openGroups'){ S.view='groups'; render(); return }
   if (t.id==='openTeam'){ S.view='team'; render(); return }
   if (t.id==='openManagers'){ openManagers(); return }
@@ -1874,15 +1884,16 @@ function loadAdminHome(){ /* menu */
     var expired = !!(r && r.ok===false && String(r.error||'').indexOf('\u0627\u0644\u062c\u0644\u0633\u0629')===0);
     if (!r || !r.ok){
       S.homeLoading = false;
+      S.homeErr = (r && r.error) || 'مش قادر أجيب أسماء الجروبات';
       if (cache && !expired){ S.homeStale = true; if (S.view==='adminHome'||S.view==='groups'||S.view==='team') render(); return }
       localStorage.removeItem('salah_admin'); S.adminToken=null; S.view='login'; render(); return
     }
-    S.homeStale = false; S.homeLoading = false;
+    S.homeStale = false; S.homeLoading = false; S.homeErr = null;
     S.home=r; writeHomeCache(r);
     if (S.view!=='groups') S.view='adminHome';
     render();
     perfMark('home:paint(server)');
-  }).catch(function(){ S.homeLoading=false; if (!cache){ S.view='login'; render() } else { S.homeStale=true; render() } });
+  }).catch(function(){ S.homeLoading=false; S.homeErr='النت مش راضي يجيب الأسماء'; if (!cache){ S.view='login'; render() } else { S.homeStale=true; render() } });
 }
 
 function openGroup(gid){
