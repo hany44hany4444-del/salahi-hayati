@@ -1,16 +1,14 @@
 import json, sys
 cfg = json.load(open('firebase-config.json')) if len(sys.argv) < 2 else json.loads(sys.argv[1])
 s = open('app.html', encoding='utf-8').read()
-VER = '56'
+VER = '57'
 head = (
  '<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">\n'
  '<meta http-equiv="Pragma" content="no-cache">\n'
  '<meta http-equiv="Expires" content="0">\n'
  '<meta name="app-version" content="' + VER + '">\n'
  '<script>window.APP_VERSION="' + VER + '";</script>\n'
- '<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>\n'
- '<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>\n'
- '<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>\n'
+ '<script src="fb-sdk-10.12.2.min.js?v=' + VER + '"></script>\n'
  '<script>window.FIREBASE_CONFIG = ' + json.dumps(cfg) + ';</script>\n'
  '<script src="cloud.js?v=' + VER + '"></script>\n'
 )
