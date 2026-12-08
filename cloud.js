@@ -27,10 +27,21 @@
   function memberOf(uid){
     return db.collection('members').doc(uid).get().then(function(d){ return d.exists ? d.data() : null });
   }
-  function requireMember(token){
+  var MEMB={id:null, at:0, p:null};
+  function requireMemberRaw(token){
     if (!token) return Promise.reject(new Error('الجلسة انتهت'));
     return memberOf(token).then(function(m){ if (!m) throw new Error('الجلسة انتهت'); return m });
   }
+  // كاش قصير لسجل العضو: بيوفر قراءة (رحلة شبكة) في كل نداء
+  function requireMember(token){
+    var now = Date.now();
+    if (MEMB.id===token && MEMB.p && (now-MEMB.at) < 120000) return MEMB.p;
+    var p = requireMemberRaw(token);
+    MEMB.id=token; MEMB.at=now; MEMB.p=p;
+    p.catch(function(){ if (MEMB.p===p){ MEMB.id=null; MEMB.p=null } });
+    return p;
+  }
+  Cloud.forgetMember = function(){ MEMB.id=null; MEMB.p=null; return {ok:true} };
   function isAdminRole(r){ return r==='owner' || r==='manager' }
   function adhanTimes(){
     if (TIMES.cache && TIMES.day===todayKey()) return Promise.resolve(TIMES.cache);
@@ -164,7 +175,7 @@
   Cloud.chatList = function(arg){
     var uid = arg && arg.token;
     return requireMember(uid).then(function(m){
-      return db.collection('groups').doc(gidFor(m,arg)).collection('chat').orderBy('ts').limitToLast(60).get()
+      return db.collection('groups').doc(gidFor(m,arg)).collection('chat').orderBy('ts').limitToLast(30).get()
         .then(function(q){
           var list=[];
           q.forEach(function(d){ var r=d.data(); list.push({id:d.id, name:r.name, text:r.text, time:r.time, bot:!!r.bot, kind:r.kind||'text', media:r.media||'', dur:r.dur||'', uid:r.uid||'', seen:r.seen||[]}) });
@@ -216,7 +227,7 @@
     return requireMember(uid).then(function(m){
       if (!(isAdminRole(m.role) || (m.role==='supervisor' && (m.groupIds||[]).indexOf(gid)>-1)))
         throw new Error('المجموعة دي مش تحت إشرافك');
-      return db.collection('groups').doc(gid).collection('supchat').orderBy('ts').limitToLast(60).get()
+      return db.collection('groups').doc(gid).collection('supchat').orderBy('ts').limitToLast(30).get()
         .then(function(q){
           var list=[];
           q.forEach(function(d){ var r=d.data(); list.push({id:d.id, name:r.name, text:r.text, time:r.time, bot:!!r.bot, kind:r.kind||'text', media:r.media||'', dur:r.dur||'', uid:r.uid||'', seen:r.seen||[]}) });
@@ -268,7 +279,7 @@
     var uid = arg && arg.token;
     return requireMember(uid).then(function(m){
       if (m.role==='child') throw new Error('مش مسموح');
-      return db.collection('staffchat').orderBy('ts').limitToLast(80).get().then(function(q){
+      return db.collection('staffchat').orderBy('ts').limitToLast(40).get().then(function(q){
         var list=[];
           q.forEach(function(d){ var r=d.data(); list.push({id:d.id, name:r.name, role:r.role, text:r.text, time:r.time, kind:r.kind||'text', media:r.media||'', dur:r.dur||'', uid:r.uid||'', seen:r.seen||[]}) });
         return {ok:true, messages:list, me:m.name, role:m.role};
@@ -321,7 +332,7 @@
   Cloud.adminChatList = function(arg){
     var uid = arg && arg.token;
     return requireManagerRole(uid).then(function(){
-      return db.collection('adminchat').orderBy('ts').limitToLast(60).get().then(function(q){
+      return db.collection('adminchat').orderBy('ts').limitToLast(30).get().then(function(q){
         var list=[];
         q.forEach(function(d){ var r=d.data(); list.push({id:d.id, name:r.name, role:r.role, text:r.text, time:r.time, kind:r.kind||'text', media:r.media||'', dur:r.dur||'', uid:r.uid||'', seen:r.seen||[]}) });
         return {ok:true, messages:list};
@@ -655,7 +666,7 @@
         db.collection('groups').doc(gid).get(),
         db.collection('groups').doc(gid).collection('children').get(),
         db.collection('groups').doc(gid).collection('log').where('date','==',todayKey()).get(),
-        db.collection('groups').doc(gid).collection('chat').orderBy('ts').limitToLast(60).get(),
+        db.collection('groups').doc(gid).collection('chat').orderBy('ts').limitToLast(30).get(),
         admin ? db.collection('staff').get() : Promise.resolve({forEach:function(){}})
       ]).then(function(res){
         var g = res[0].exists ? res[0].data() : {};
