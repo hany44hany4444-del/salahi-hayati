@@ -288,12 +288,12 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="69">
-<script>window.APP_VERSION="69";</script>
-<script src="fb-sdk-10.12.2.min.js?v=69"></script>
+<meta name="app-version" content="71">
+<script>window.APP_VERSION="71";</script>
+<script src="fb-sdk-10.12.2.min.js?v=71"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=69"></script>
-<script src="cloud.js?v=69"></script>
+<script src="localdb.js?v=71"></script>
+<script src="cloud.js?v=71"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -1334,14 +1334,18 @@ function rangeChips(cur, attr){
 
 function openLogTab(range){
   S.gtab='log'; S.logRange=range||'day'; S.logData=null; S.logErr=null; S.view='group';
-  var rg=S.logRange, gid=S.groupId, ck='log:'+gid+':'+rg, fromCache=false;
+  var rg=S.logRange, gid=S.groupId, ck='log:'+cacheScope()+':'+gid+':'+rg, fromCache=false;
   cacheRead(ck, function(v){
     if (S.gtab!=='log' || S.logRange!==rg || S.groupId!==gid || S.logData) return;
     S.logData=v; fromCache=true; render(); perfMark('log:paint(cache)');
   });
   render();
   API.call('groupLog',{token:S.adminToken, groupId:gid, range:rg}).then(function(r){
-    if (!r||!r.ok){ if (!fromCache){ S.logErr=(r&&r.error)||'مش قادر أجيب السجلات'; render() } return }
+    if (!r||!r.ok){
+      try{ LDB.del(ck) }catch(e){}
+      S.logErr=(r&&r.error)||'مش قادر أجيب السجلات'; if (fromCache){ S.logData=null }
+      render(); return;
+    }
     cacheWrite(ck, r);
     if (S.gtab!=='log' || S.logRange!==rg) return;
     S.logData=r; render(); perfMark('log:paint(server)');
@@ -1350,14 +1354,18 @@ function openLogTab(range){
 
 function openRank(range){
   S.gtab='rank'; S.rankRange=range||'month'; S.rankData=null; S.rankErr=null; S.view='group';
-  var rg=S.rankRange, ck='rank:'+rg, fromCache=false;
+  var rg=S.rankRange, ck='rank:'+cacheScope()+':'+rg, fromCache=false;
   cacheRead(ck, function(v){
     if (S.gtab!=='rank' || S.rankRange!==rg || S.rankData) return;
     S.rankData=v; fromCache=true; render(); perfMark('rank:paint(cache)');
   });
   render();
   API.call('rank',{token:S.adminToken, range:rg}).then(function(r){
-    if (!r||!r.ok){ if (!fromCache){ S.rankErr=(r&&r.error)||'مش قادر أجيب الترتيب'; render() } return }
+    if (!r||!r.ok){
+      try{ LDB.del(ck) }catch(e){}
+      S.rankErr=(r&&r.error)||'مش قادر أجيب الترتيب'; if (fromCache){ S.rankData=null }
+      render(); return;
+    }
     cacheWrite(ck, r);
     if (S.gtab!=='rank' || S.rankRange!==rg) return;
     S.rankData=r; render(); perfMark('rank:paint(server)');
@@ -1602,6 +1610,7 @@ document.addEventListener('click', function(e){
   if (t.id==='openChat'){ openChat(); return }
   if (t.id==='openPMsgs'){ openPrayerMsgs(); return }
   if (t.getAttribute && t.getAttribute('data-prayer-msgs')){ openPrayerRoom(t.getAttribute('data-prayer-msgs')); return }
+  if (t.id==='chatRetry'){ var cb=$('msgs'); if (cb) cb.innerHTML=loadingHtml('بيجيب الرسايل\u2026'); chPull(true); return }
   if (t.id==='retryHome'){ S.homeErr=null; S.homeLoading=true; render(); loadAdminHome(); return }
   if (t.id==='openGroups'){ S.view='groups'; render(); return }
   if (t.id==='openTeam'){ S.view='team'; render(); return }
@@ -1846,6 +1855,7 @@ function loadHome(){
 }
 
 var HOME_CACHE = 'salah_home_';
+function cacheScope(){ return String(S.adminToken||'').slice(0,12) }
 function cacheRead(key, cb){
   try{ if (!window.LDB) return; LDB.get(key).then(function(rec){ if (rec && rec.v) cb(rec.v, rec.at) }).catch(function(){}) }catch(e){}
 }
@@ -1905,13 +1915,19 @@ function openGroup(gid){
     S.group = {group:{id:gid, name:gname, templates:{}}, children:[], supervisors:[], log:[], loading:true};
   }
   S.view='group'; render();
-  var painted=false, ck='g:'+gid;
+  var painted=false, ck='g:'+cacheScope()+':'+gid;
   try{ cacheRead(ck, function(v){
     if (S.groupId!==gid || !v || !v.ok) return;
     S.group=v; render(); painted=true; perfMark('group:paint(cache)');
   }) }catch(e){}
   API.call('groupData',{token:S.adminToken, groupId:gid}).then(function(r){
-    if (!r||!r.ok){ if (!painted) toast((r&&r.error)||'مش قادر أفتح المجموعة'); return }
+    if (!r||!r.ok){
+      try{ LDB.del(ck) }catch(e){}
+      S.group=null;
+      if (painted){ S.view='groups'; S.gtab=null; render() }
+      toast((r&&r.error)||'مش قادر أفتح المجموعة');
+      return;
+    }
     try{ cacheWrite(ck, r) }catch(e){}
     if (S.groupId!==gid) return;
     S.group=r; render(); perfMark('group:paint(server)');
@@ -1983,6 +1999,7 @@ function doLogout(){
   localStorage.removeItem('salah_token'); localStorage.removeItem('salah_name');
   localStorage.removeItem('salah_admin');
   try { for (var i=localStorage.length-1;i>=0;i--){ var k=localStorage.key(i); if (k && k.indexOf(HOME_CACHE)===0) localStorage.removeItem(k) } } catch(e){}
+  try { if (window.LDB) LDB.clearPrefix('') } catch(e){}
   try { API.call('signOutOwner',{}).catch(function(){}) } catch(e){}
   S.token=null; S.adminToken=null; S.home=null; S.group=null; S.role=null; S.adminName=null; S.homeStale=false;
   S.loginRole='student'; S.view='login'; stopRoomTimers(); render();
@@ -2082,7 +2099,16 @@ function chPull(first){
   if (!first && document.hidden) return;
   chCall(chListName()).then(function(r){
     if (!r || !r.ok){
-      if (first){ var b=$('msgs'); if (b) b.innerHTML='<div class="empty">'+esc((r&&r.error)||'مش مسموح')+'</div>' }
+      var b0=$('msgs');
+      if (b0){
+        var msg = String((r&&r.error)||'مش مسموح');
+        if (msg.indexOf('permission') > -1 || msg.indexOf('insufficient') > -1){
+          msg = 'مش مسموح تقرا رسايل الجروب ده بحسابك الحالي. اتأكد إن حسابك لسه عضو في الجروب، أو جرّب تدخل تاني.';
+        }
+        b0.innerHTML = '<div class="empty" style="padding:22px 12px;text-align:center">'+
+          '<div style="color:var(--miss);font-weight:800;margin-bottom:12px">'+esc(msg)+'</div>'+
+          '<button class="btn" id="chatRetry" style="width:auto;padding:10px 22px">حاول تاني</button></div>';
+      }
       return;
     }
     var list = r.messages || [];

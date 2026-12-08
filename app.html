@@ -1601,6 +1601,7 @@ document.addEventListener('click', function(e){
   if (t.id==='openChat'){ openChat(); return }
   if (t.id==='openPMsgs'){ openPrayerMsgs(); return }
   if (t.getAttribute && t.getAttribute('data-prayer-msgs')){ openPrayerRoom(t.getAttribute('data-prayer-msgs')); return }
+  if (t.id==='chatRetry'){ var cb=$('msgs'); if (cb) cb.innerHTML=loadingHtml('بيجيب الرسايل\u2026'); chPull(true); return }
   if (t.id==='retryHome'){ S.homeErr=null; S.homeLoading=true; render(); loadAdminHome(); return }
   if (t.id==='openGroups'){ S.view='groups'; render(); return }
   if (t.id==='openTeam'){ S.view='team'; render(); return }
@@ -2089,7 +2090,16 @@ function chPull(first){
   if (!first && document.hidden) return;
   chCall(chListName()).then(function(r){
     if (!r || !r.ok){
-      if (first){ var b=$('msgs'); if (b) b.innerHTML='<div class="empty">'+esc((r&&r.error)||'مش مسموح')+'</div>' }
+      var b0=$('msgs');
+      if (b0){
+        var msg = String((r&&r.error)||'مش مسموح');
+        if (msg.indexOf('permission') > -1 || msg.indexOf('insufficient') > -1){
+          msg = 'مش مسموح تقرا رسايل الجروب ده بحسابك الحالي. اتأكد إن حسابك لسه عضو في الجروب، أو جرّب تدخل تاني.';
+        }
+        b0.innerHTML = '<div class="empty" style="padding:22px 12px;text-align:center">'+
+          '<div style="color:var(--miss);font-weight:800;margin-bottom:12px">'+esc(msg)+'</div>'+
+          '<button class="btn" id="chatRetry" style="width:auto;padding:10px 22px">حاول تاني</button></div>';
+      }
       return;
     }
     var list = r.messages || [];
