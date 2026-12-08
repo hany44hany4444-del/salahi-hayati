@@ -31,9 +31,25 @@ service cloud.firestore {
       allow create: if signedIn()
         && request.auth.uid == uid
         && !exists(/databases/$(db)/documents/members/$(uid))
-        && exists(/databases/$(db)/documents/codes/$(request.resource.data.code))
-        && get(/databases/$(db)/documents/codes/$(request.resource.data.code)).data.get('used', false) == false
-        && get(/databases/$(db)/documents/codes/$(request.resource.data.code)).data.role == request.resource.data.role;
+        && (
+          // (أ) بكود دعوة صالح ولسه مستخدمش، ودوره مطابق
+          (exists(/databases/$(db)/documents/codes/$(request.resource.data.code))
+            && get(/databases/$(db)/documents/codes/$(request.resource.data.code)).data.get('used', false) == false
+            && get(/databases/$(db)/documents/codes/$(request.resource.data.code)).data.role == request.resource.data.role)
+          // (ب) أول مالك بس، قبل ما يبقى فيه مالك خالص، ومن غير كود
+          || (request.resource.data.role == 'owner'
+              && request.resource.data.get('code', '') == ''
+              && !exists(/databases/$(db)/documents/meta/owner))
+        );
+      allow update, delete: if isAdmin();
+    }
+
+    // أول مرة: مالك واحد بس يقدر يعمل حسابه بنفسه
+    match /meta/{docId} {
+      allow get: if signedIn();
+      allow create: if docId == 'owner' && signedIn()
+        && !exists(/databases/$(db)/documents/meta/owner)
+        && request.resource.data.uid == request.auth.uid;
       allow update, delete: if isAdmin();
     }
 
