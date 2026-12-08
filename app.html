@@ -958,6 +958,7 @@ function viewLogin(){
     '<div class="card">'+roles+body+'</div>'+
     ownerSetupCard()+
     '<p class="foot">كل صلاة بتتسجل بتوصل للمشرف بالوقت.</p>'+
+    '<p class="hint" style="text-align:center;margin-top:6px;font-size:11.5px;opacity:.6">نسخة <span id="verLbl"></span></p>'+
   '</div>';
 }
 
@@ -1221,7 +1222,7 @@ function viewAdminHome(){
       (isManager ? row('openManagers', 'المديرين', nm ? (nm+' مدير \u00B7 المالك والمديرين') : 'مفيش مديرين لسه') : '')+
       row('openTeam', 'المشرفين', isManager ? (ns ? (ns+' مشرف \u00B7 توزيعهم على المجموعات') : 'مفيش مشرفين لسه') : 'القائمة دي للمالك والمديرين بس')+
       row('openGroups', 'جروبات', ng ? (ng+' مجموعة \u00B7 اختار مجموعة تشوف المشرفين والأطفال والسجلات والمحادثة') : (S.homeLoading ? 'بيجيب الأسماء\u2026' : 'مفيش مجموعات لسه'))+
-    '</div>'+homeStatusHtml()+'</div>'+
+    '</div>'+(isManager && !ns && !nm && !S.homeLoading ? '<div style="text-align:center;margin:10px 0 0"><button class="btn sm ghost" id="retryHome" style="width:auto;padding:8px 18px">حدّث القايمة</button></div>' : '')+homeStatusHtml()+'</div>'+
     '<p class="hint" style="text-align:center;margin-top:14px;font-size:11.5px;opacity:.65">نسخة <span id="verLbl"></span></p>'+
     (a.role && a.role!=='owner' ? '<div style="text-align:center;margin:20px 0 6px"><button class="link-btn" id="delMyAccount" style="color:var(--miss)">حذف حسابي</button></div>' : '')+
   '</div>';
