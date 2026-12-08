@@ -1,0 +1,18 @@
+{
+  "appId": "com.hany.salahi",
+  "appName": "صلاتي حياتي",
+  "webDir": "www",
+  "server": {
+    "url": "https://hany44hany4444-del.github.io/salahi-hayati/shared.html",
+    "cleartext": false,
+    "allowNavigation": [
+      "hany44hany4444-del.github.io",
+      "*.googleapis.com",
+      "*.firebaseapp.com",
+      "*.google.com"
+    ]
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}
