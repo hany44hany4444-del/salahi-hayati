@@ -711,19 +711,40 @@
   var PRAYER_AR = {fajr:'الفجر', dhuhr:'الظهر', asr:'العصر', maghrib:'المغرب', isha:'العشاء'};
   var PRAYER_KEYS = ['fajr','dhuhr','asr','maghrib','isha'];
 
+  function tplList(tpl,k){
+    var v = tpl ? tpl[k] : null;
+    if (Array.isArray(v)) return v.map(function(x){ return String(x||'').trim() }).filter(function(x){ return !!x }).slice(0,20);
+    var one = String(v||'').trim();
+    return one ? [one] : [];
+  }
   Cloud.saveTemplates = function(arg){
     var uid = arg && arg.token, gid = arg && arg.groupId, t = (arg && arg.templates) || {};
     var clean = {};
     PRAYER_KEYS.forEach(function(k){
-      var v = String(t[k]||'').trim().slice(0,120);
-      if (v) clean[k] = v;
+      if (!(k in t)) return;
+      var v = t[k];
+      var arr = Array.isArray(v) ? v : String(v||'').split('\n');
+      var out = [];
+      arr.forEach(function(x){
+        x = String(x||'').replace(/\s+/g,' ').trim().slice(0,200);
+        if (x && out.indexOf(x) < 0 && out.length < 20) out.push(x);
+      });
+      clean[k] = out;
     });
     return requireMember(uid).then(function(m){
       var admin = isAdminRole(m.role);
       var sup = m.role==='supervisor' && (m.groupIds||[]).indexOf(gid)>-1;
       if (!admin && !sup) throw new Error('مش مسموح');
-      return db.collection('groups').doc(gid).update({templates:clean})
-        .then(function(){ return {ok:true} });
+      var ref = db.collection('groups').doc(gid);
+      return ref.get().then(function(d){
+        var old = (d.exists && d.data().templates) || {};
+        var merged = {};
+        PRAYER_KEYS.forEach(function(k){
+          if (k in clean) merged[k] = clean[k];
+          else if (old[k] != null) merged[k] = old[k];
+        });
+        return ref.update({templates:merged}).then(function(){ return {ok:true, templates:merged} });
+      });
     });
   };
 
@@ -739,8 +760,10 @@
         return db.collection('groups').doc(gid).get().then(function(d){
           var tpl = (d.exists && d.data().templates) || {};
           var col = db.collection('groups').doc(gid).collection('chat');
+          var dayNum = parseInt(String(day).replace(/-/g,''), 10) || 0;
           return Promise.all(due.map(function(k){
-            var txt = String(tpl[k]||'').trim() || ('حان وقت صلاة '+PRAYER_AR[k]+' — صلّي وسجّل');
+            var list = tplList(tpl,k);
+            var txt = (list.length ? list[dayNum % list.length] : '') || ('حان وقت صلاة '+PRAYER_AR[k]+' - صلّي وسجّل');
             return col.doc('adhan_'+k+'_'+day).set({
               uid:'app', bot:true, kind:'adhan', prayer:k, day:day,
               name:'صلاتي حياتي', text:txt, time:t[k], ts:Date.now()
