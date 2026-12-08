@@ -210,14 +210,21 @@
     return gid;
   }
 
+  var KIDS_PAGE = 50;
+
+  var CHAT_PAGE = 30;
   Cloud.chatList = function(arg){
     var uid = arg && arg.token;
+    var before = (arg && arg.before) || 0;
     return requireMember(uid).then(function(m){
-      return db.collection('groups').doc(gidFor(m,arg)).collection('chat').orderBy('ts').limitToLast(30).get()
-        .then(function(q){
+      var q = db.collection('groups').doc(gidFor(m,arg)).collection('chat').orderBy('ts');
+      if (before) q = q.endBefore(before);
+      return q.limitToLast(CHAT_PAGE).get()
+        .then(function(snap){
           var list=[];
-          q.forEach(function(d){ var r=d.data(); list.push({id:d.id, name:r.name, text:r.text, time:r.time, bot:!!r.bot, kind:r.kind||'text', media:r.media||'', dur:r.dur||'', uid:r.uid||'', seen:r.seen||[]}) });
-          return {ok:true, messages:list};
+          snap.forEach(function(d){ var r=d.data();
+            list.push({id:d.id, name:r.name, text:r.text, time:r.time, ts:r.ts||0, bot:!!r.bot, kind:r.kind||'text', media:r.media||'', dur:r.dur||'', fname:r.fname||'', uid:r.uid||'', seen:r.seen||[]}) });
+          return {ok:true, messages:list, more:list.length===CHAT_PAGE};
         });
     });
   };
@@ -704,27 +711,48 @@
       var admin = isAdminRole(m.role);
       var sup = m.role==='supervisor' && (m.groupIds||[]).indexOf(gid)>-1;
       if (!admin && !sup) throw new Error('المجموعة دي مش تحت إشرافك');
+      var gcol = db.collection('groups').doc(gid);
       return Promise.all([
-        db.collection('groups').doc(gid).get(),
-        db.collection('groups').doc(gid).collection('children').get(),
-        db.collection('groups').doc(gid).collection('log').where('date','==',todayKey()).get(),
-        db.collection('groups').doc(gid).collection('chat').orderBy('ts').limitToLast(30).get(),
+        gcol.get(),
+        gcol.collection('children').orderBy(firebase.firestore.FieldPath.documentId()).limit(KIDS_PAGE).get(),
+        gcol.collection('children').count().get().catch(function(){ return null }),
+        gcol.collection('log').where('date','==',todayKey()).count().get().catch(function(){ return null }),
         admin ? db.collection('staff').get() : Promise.resolve({forEach:function(){}})
       ]).then(function(res){
         var g = res[0].exists ? res[0].data() : {};
-        var children=[], log=[], chat=[], supervisors=[];
+        var children=[], supervisors=[];
         res[1].forEach(function(d){ var c=d.data(); children.push({id:d.id, name:c.name, code:c.code, used:!!c.used, last:c.last||'', uid:c.uid||''}) });
-        res[2].forEach(function(d){ var r=d.data(); log.push({name:r.name, prayer:r.prayer, time:r.time, status:r.status, hasAudio:!!r.audio, text:r.text||'', uid:r.uid||'', childId:r.childId||''}) });
-        res[3].forEach(function(d){ var r=d.data(); chat.push({id:d.id, name:r.name, text:r.text, time:r.time, bot:!!r.bot, kind:r.kind||''}) });
         res[4].forEach(function(d){
           var s=d.data();
           if (s.role!=='supervisor') return;
           if ((s.groupIds||[]).indexOf(gid)>-1) supervisors.push({id:d.id, name:s.name, used:!!s.used});
         });
         if (sup && !supervisors.length) supervisors.push({id:'me', name:m.name, used:true});
-        log.sort(function(a,b){ return a.time<b.time?1:-1 });
-        return {ok:true, group:{id:gid, name:g.name||'', templates:(g.templates||{})}, children:children, log:log, chat:chat,
+        var kidsTotal = res[2] ? (res[2].data().count||0) : children.length;
+        var logToday = res[3] ? (res[3].data().count||0) : 0;
+        return {ok:true, group:{id:gid, name:g.name||'', templates:(g.templates||{})}, children:children,
+                kidsTotal:kidsTotal, logToday:logToday,
                 supervisors:supervisors, canManage:(m.role==='owner'||m.role==='manager')};
+      });
+    });
+  };
+
+  /* صفحة أطفال واحدة في المرة، والباقي بحمل عند الطلب */
+  Cloud.groupKids = function(arg){
+    var uid = arg && arg.token, gid = arg && arg.groupId;
+    var limit = Math.min(60, Math.max(10, (arg && arg.limit) || KIDS_PAGE));
+    var after = (arg && arg.after) || null;
+    return requireMember(uid).then(function(m){
+      if (m.role==='child') throw new Error('مش مسموح');
+      groupAccess(m, gid);
+      var q = db.collection('groups').doc(gid).collection('children')
+        .orderBy(firebase.firestore.FieldPath.documentId()).limit(limit);
+      if (after) q = q.startAfter(after);
+      return q.get().then(function(snap){
+        var list=[];
+        snap.forEach(function(d){ var c=d.data();
+          list.push({id:d.id, name:c.name, code:c.code, used:!!c.used, last:c.last||'', uid:c.uid||''}) });
+        return {ok:true, children:list, last:list.length?list[list.length-1].id:null, more:list.length===limit};
       });
     });
   };
