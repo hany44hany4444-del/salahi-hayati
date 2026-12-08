@@ -906,6 +906,61 @@
     });
   };
 
+  /* ---------- دليل الأشخاص للمحادثات المباشرة ---------- */
+  // كل عضو بيسجّل نفسه في groups/{gid}/people/{uid} — اسم ودور بس، مفيش أكواد.
+  // والدليل بيتبني من السجلات دي، فأي حد يقدر يفتح محادثة مع أي حد في مجموعته.
+  Cloud.dmRegister = function(arg){
+    var uid = arg && arg.token;
+    return requireMember(uid).then(function(m){
+      var admin = isAdminRole(m.role);
+      var gidsP = admin
+        ? db.collection('groups').get().then(function(q){ var a=[]; q.forEach(function(d){ a.push(d.id) }); return a })
+        : Promise.resolve(((m.role==='child') ? [m.groupId] : (m.groupIds||[])).filter(function(x){ return !!x }));
+      return gidsP.then(function(gids){
+        var nmv = nm(m.name || ''), rv = m.role || '';
+        return Promise.all(gids.map(function(gid){
+          return db.collection('groups').doc(gid).collection('people').doc(uid)
+            .set({name:nmv, role:rv, ts:Date.now()}, {merge:true}).catch(function(){ return null });
+        })).then(function(){ return {ok:true, groups:gids.length} });
+      });
+    });
+  };
+
+  Cloud.dmPeople = function(arg){
+    var uid = arg && arg.token;
+    return requireMember(uid).then(function(m){
+      var admin = isAdminRole(m.role);
+      var gidsP = admin
+        ? db.collection('groups').get().then(function(q){ var a=[]; q.forEach(function(d){ a.push(d.id) }); return a })
+        : Promise.resolve(((m.role==='child') ? [m.groupId] : (m.groupIds||[])).filter(function(x){ return !!x }));
+      var staffP = admin
+        ? db.collection('members').get().then(function(q){
+            var a=[]; q.forEach(function(d){ var x=d.data()||{}; if (d.id!==uid) a.push({uid:d.id, name:nm(x.name||''), role:x.role||''}) });
+            return a;
+          }).catch(function(){ return [] })
+        : Promise.resolve([]);
+      return Promise.all([gidsP, staffP]).then(function(res){
+        var gids = res[0] || [], staff = res[1] || [];
+        return Promise.all(gids.map(function(gid){
+          return db.collection('groups').doc(gid).collection('people').limit(200).get()
+            .then(function(q){ var a=[]; q.forEach(function(d){ var x=d.data()||{}; a.push({uid:d.id, name:nm(x.name||''), role:x.role||''}) }); return a })
+            .catch(function(){ return [] });
+        })).then(function(parts){
+          var seen={}, out=[];
+          var push=function(p){ if (!p || !p.uid || p.uid===uid || seen[p.uid]) return; seen[p.uid]=1; out.push(p) };
+          staff.forEach(push);
+          parts.forEach(function(a){ a.forEach(push) });
+          var order = {owner:0, manager:1, supervisor:2, child:3};
+          out.sort(function(a,b){
+            var d=(order[a.role]||9)-(order[b.role]||9);
+            return d || (a.name<b.name?-1:(a.name>b.name?1:0));
+          });
+          return {ok:true, me:uid, people: out.slice(0,80)};
+        });
+      });
+    });
+  };
+
   /* صفحة أطفال واحدة في المرة، والباقي بحمل عند الطلب */
   Cloud.groupKids = function(arg){
     var uid = arg && arg.token, gid = arg && arg.groupId;
@@ -1181,13 +1236,22 @@
       if (m.role==='child') throw new Error('مش مسموح');
       var gid = (arg && arg.groupId) || (m.role==='supervisor' ? (m.groupIds||[])[0] : null);
       if (!gid) throw new Error('المجموعة مش محددة');
+      groupAccess(m, gid);
       var childRef = db.collection('groups').doc(gid).collection('children').doc(childId);
       return childRef.get().then(function(d){
         if (!d.exists) throw new Error('الطفل مش موجود');
+        var c = d.data() || {};
         var batch = db.batch();
         batch.delete(d.ref);
         batch.update(db.collection('groups').doc(gid), {kidsCount: firebase.firestore.FieldValue.increment(-1)});
-        return batch.commit().then(function(){ return {ok:true} });
+        if (c.code) batch.delete(db.collection('codes').doc(String(c.code)));
+        return batch.commit().then(function(){
+          // من غير مسح عضويته، حسابه يفضل قادر يقرا سجلات المجموعة
+          var jobs = [];
+          if (c.uid) jobs.push(db.collection('members').doc(c.uid).delete().catch(function(){}));
+          if (c.uid) jobs.push(db.collection('groups').doc(gid).collection('people').doc(c.uid).delete().catch(function(){}));
+          return Promise.all(jobs).then(function(){ Cloud.clearCache(); return {ok:true, name:c.name||''} });
+        });
       });
     });
   };
