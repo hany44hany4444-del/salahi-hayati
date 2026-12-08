@@ -755,9 +755,11 @@ function viewGroup(){
     var st = STATUS[r.status] || STATUS.pending;
     var audio = r.audio ? '<audio controls preload="none" src="'+esc(r.audio)+'" style="height:34px;max-width:190px"></audio>'
                         : '<span style="color:#9aa5a1">—</span>';
+    var txt = r.text ? esc(r.text) : '<span style="color:#9aa5a1">غير متاح</span>';
     return '<tr><td>'+esc(r.name)+'</td><td>'+esc(prayerLabel(r.prayer))+'</td><td class="code">'+esc(r.time)+'</td>'+
-      '<td><span class="chip '+st.cls+'">'+st.text+'</span></td><td>'+audio+'</td></tr>';
-  }).join('') : '<tr><td colspan="5" class="empty">مفيش تسجيلات النهارده.</td></tr>';
+      '<td><span class="chip '+st.cls+'">'+st.text+'</span></td>'+
+      '<td style="max-width:240px;font-size:13px">'+txt+'</td><td>'+audio+'</td></tr>';
+  }).join('') : '<tr><td colspan="6" class="empty">مفيش تسجيلات النهارده.</td></tr>';
 
   var supCard = '';
   if (g.canManage){
@@ -786,15 +788,17 @@ function viewGroup(){
       '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>الكود</th><th>الحالة</th><th>آخر تسجيل</th><th></th></tr></thead><tbody>'+kids+'</tbody></table></div>'+
     '</div>'+
     supCard+
-    '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">سجل النهارده</h2>'+
-      '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>الصلاة</th><th>الوقت</th><th>الحالة</th><th>الصوت</th></tr></thead><tbody>'+log+'</tbody></table></div>'+
+    '<div class="card"><div class="admin-head" style="margin-bottom:10px">'+
+        '<h2 style="font-size:19px;color:var(--green)">سجل النهارده</h2>'+
+        '<button class="btn sm" id="exportLog" style="width:auto">تحميل شيت</button></div>'+
+      '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>الصلاة</th><th>الوقت</th><th>الحالة</th><th>النص</th><th>الصوت</th></tr></thead><tbody>'+log+'</tbody></table></div>'+
     '</div>'+
     '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">غرفة المشرفين (المشرفين بس)</h2>'+
       '<div id="supRoomBox"><div class="empty">بيتحمّل…</div></div>'+
       '<div class="row" style="margin-top:10px"><input id="supMsg" type="text" placeholder="رسالة لمشرفي المجموعة"><button class="btn" id="supSend" style="flex:0 0 auto;width:auto">إرسال</button></div>'+
     '</div>'+
     '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">غرفة الأطفال</h2>'+
-      '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>الرسالة</th><th>الوقت</th><th></th></tr></thead><tbody>'+chatRows(g.chat)+'</tbody></table></div>'+
+      roomBubbles(g.chat,'data-delmsg',S.adminName)+
     '</div>'+
   '</div>';
 }
@@ -890,6 +894,7 @@ document.addEventListener('keydown', function(e){
   if (e.target && e.target.id==='supName'){ addSupervisor() }
   if (e.target && e.target.id==='mgrName'){ addManager() }
   if (e.target && e.target.id==='claimOwner'){ claimOwner() }
+  if (e.target && e.target.id==='exportLog'){ exportSheet() }
   if (e.target && e.target.id==='ownerCode'){ makeOwnerCode() }
   if (e.key==='Enter' && e.target && e.target.id==='supMsg'){ sendSupMsg() }
   if (e.key==='Enter' && e.target && e.target.id==='staffMsg'){ sendStaff() }
@@ -1135,6 +1140,29 @@ function delMsg(id){
 
 /* ============ تسجيل الصوت ============ */
 var REC = {prayer:null, recorder:null, chunks:[], blob:null, timer:null, sec:0, stream:null};
+var SPEECH = {rec:null, text:'', supported:false, lang:'ar-EG'};
+
+function startSpeech(){
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  SPEECH.text=''; SPEECH.supported=false;
+  if (!SR) return;
+  try {
+    var r = new SR();
+    r.lang = SPEECH.lang; r.continuous = true; r.interimResults = true;
+    r.onresult = function(ev){
+      var t='';
+      for (var i=0;i<ev.results.length;i++){ t += ev.results[i][0].transcript + ' ' }
+      SPEECH.text = t.replace(/\s+/g,' ').trim();
+      var el=$('recText'); if (el) el.textContent = SPEECH.text ? ('اتفرّغ: '+SPEECH.text) : 'بيفرّغ الكلام…';
+    };
+    r.onerror = function(){};
+    r.start();
+    SPEECH.rec = r; SPEECH.supported = true;
+  } catch(e){ SPEECH.supported = false }
+}
+function stopSpeech(){
+  if (SPEECH.rec){ try{ SPEECH.rec.stop() }catch(e){} SPEECH.rec=null }
+}
 
 function markPrayer(prayer){
   API.call('submitPrayer',{token:S.token, prayer:prayer}).then(function(r){
@@ -1152,13 +1180,30 @@ function openRecord(prayer){
     '<div class="mic-wrap"><button class="mic" id="micBtn"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round">'+
       '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg></button></div>'+
     '<div class="timer" id="recTimer"></div>'+
+    '<div class="hint" id="recText"></div>'+
     '<div id="recPreview"></div>'+
     '<div class="row" style="margin-top:14px"><button class="btn ghost" id="skipAudio">خلصت</button>'+
     '<button class="btn" id="sendAudio" disabled>ابعت الصوت</button></div>';
   $('sheet').classList.add('open');
 }
 
-function closeSheet(){ stopRec(); $('sheet').classList.remove('open'); $('sheetIn').innerHTML='' }
+function closeSheet(){ stopRec(); stopSpeech(); $('sheet').classList.remove('open'); $('sheetIn').innerHTML='' }
+
+function exportSheet(){
+  var rows = [['الاسم','الصلاة','الوقت','الحالة','النص','الصوت']];
+  ((S.group&&S.group.log)||[]).forEach(function(r){
+    rows.push([r.name, prayerLabel(r.prayer), r.time, (r.status==='ontime'?'في الوقت':'متأخر'),
+               (r.text||'غير متاح'), (r.audio?'متاح في التطبيق':'مفيش')]);
+  });
+  var csv = '\ufeff' + rows.map(function(row){
+    return row.map(function(c){ return '"' + String(c==null?'':c).replace(/"/g,'""') + '"' }).join(',');
+  }).join('\r\n');
+  var blob = new Blob([csv], {type:'text/csv;charset=utf-8'});
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'صلوات-' + (S.group&&S.group.group?S.group.group.name:'المجموعة') + '.csv';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+}
 
 function stopRec(){
   if (REC.timer){ clearInterval(REC.timer); REC.timer=null }
@@ -1184,9 +1229,11 @@ function toggleRec(){
         '<p class="hint">المدة: '+REC.sec+' ثانية. تقدر تعيد التسجيل.</p>';
       $('sendAudio').disabled=false;
       $('micBtn').classList.remove('rec');
+      stopSpeech();
       stopRec();
     };
     REC.recorder.start();
+    startSpeech();
     $('micBtn').classList.add('rec');
     REC.timer = setInterval(function(){
       REC.sec++;
@@ -1202,7 +1249,7 @@ function sendAudio(){
   var reader=new FileReader();
   reader.onloadend=function(){
     var base64=String(reader.result).split(',')[1]||'';
-    API.call('attachAudio',{token:S.token, prayer:REC.prayer, audio:base64, mime:REC.blob.type}).then(function(r){
+    API.call('attachAudio',{token:S.token, prayer:REC.prayer, audio:base64, mime:REC.blob.type, text:SPEECH.text||''}).then(function(r){
       if (r && r.ok){ closeSheet(); toast('وصلت للمشرف، ربنا يتقبل'); loadHome() }
       else { $('sendAudio').disabled=false; $('sendAudio').textContent='ابعت الصوت'; toast((r&&r.error)||'حصلت مشكلة') }
     }).catch(function(e){ $('sendAudio').disabled=false; $('sendAudio').textContent='ابعت الصوت'; toast(e.message) });
