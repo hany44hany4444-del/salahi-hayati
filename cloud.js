@@ -715,23 +715,21 @@
       return Promise.all([
         gcol.get(),
         gcol.collection('children').orderBy(firebase.firestore.FieldPath.documentId()).limit(KIDS_PAGE).get(),
-        gcol.collection('children').count().get().catch(function(){ return null }),
-        gcol.collection('log').where('date','==',todayKey()).count().get().catch(function(){ return null }),
         admin ? db.collection('staff').get() : Promise.resolve({forEach:function(){}})
       ]).then(function(res){
         var g = res[0].exists ? res[0].data() : {};
         var children=[], supervisors=[];
         res[1].forEach(function(d){ var c=d.data(); children.push({id:d.id, name:c.name, code:c.code, used:!!c.used, last:c.last||'', uid:c.uid||''}) });
-        res[4].forEach(function(d){
+        res[2].forEach(function(d){
           var s=d.data();
           if (s.role!=='supervisor') return;
           if ((s.groupIds||[]).indexOf(gid)>-1) supervisors.push({id:d.id, name:s.name, used:!!s.used});
         });
         if (sup && !supervisors.length) supervisors.push({id:'me', name:m.name, used:true});
-        var kidsTotal = res[2] ? (res[2].data().count||0) : children.length;
-        var logToday = res[3] ? (res[3].data().count||0) : 0;
+        var moreKids = children.length===KIDS_PAGE;
+        var kidsCount = (typeof g.kidsCount==='number') ? g.kidsCount : (moreKids ? null : children.length);
         return {ok:true, group:{id:gid, name:g.name||'', templates:(g.templates||{})}, children:children,
-                kidsTotal:kidsTotal, logToday:logToday,
+                kidsCount:kidsCount, moreKids:moreKids, pageSize:KIDS_PAGE,
                 supervisors:supervisors, canManage:(m.role==='owner'||m.role==='manager')};
       });
     });
@@ -929,6 +927,7 @@
         var childRef = db.collection('groups').doc(gid).collection('children').doc();
         batch.set(childRef, {name:name, code:code, used:false, createdAt:Date.now(), by:uid});
         batch.set(db.collection('codes').doc(code), {role:'child', name:name, groupId:gid, childId:childRef.id, used:false, createdAt:Date.now(), by:uid});
+        batch.update(db.collection('groups').doc(gid), {kidsCount: firebase.firestore.FieldValue.increment(1)});
         return batch.commit().then(function(){ return {ok:true, name:name, code:code, id:childRef.id} });
       });
     });
@@ -1014,7 +1013,10 @@
       var childRef = db.collection('groups').doc(gid).collection('children').doc(childId);
       return childRef.get().then(function(d){
         if (!d.exists) throw new Error('الطفل مش موجود');
-        return d.ref.delete().then(function(){ return {ok:true} });
+        var batch = db.batch();
+        batch.delete(d.ref);
+        batch.update(db.collection('groups').doc(gid), {kidsCount: firebase.firestore.FieldValue.increment(-1)});
+        return batch.commit().then(function(){ return {ok:true} });
       });
     });
   };
