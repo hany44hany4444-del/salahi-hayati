@@ -683,12 +683,10 @@
           else if (s.role==='manager') managers.push({id:d.id, name:s.name, code:s.code, used:!!s.used});
         });
         return Promise.all(myGroups.map(function(g){
-          var col = db.collection('groups').doc(g.id).collection('children');
-          var pc = (typeof col.count === 'function')
-            ? col.count().get().then(function(sn){ return (sn.data()||{}).count || 0 })
-                .catch(function(){ return col.get().then(function(q){ return q.size }) })
-            : col.get().then(function(q){ return q.size });
-          return pc.then(function(n){ kids[g.id] = n; return n }).catch(function(){ kids[g.id] = kids[g.id] || 0; return 0 });
+          return db.collection('groups').doc(g.id).collection('children').get().then(function(q){
+            kids[g.id]=q.size;
+            return q.size;
+          });
         })).then(function(){
           var out = myGroups.map(function(g){
             return {id:g.id, name:g.name, kids:kids[g.id]||0,
