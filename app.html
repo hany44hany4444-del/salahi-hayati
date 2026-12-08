@@ -1147,6 +1147,7 @@ function viewGroups(){
              '<div class="skel-row"></div><div class="skel-row"></div>';
   }
   if (!groups) groups = '<div class="empty">مفيش مجموعات لسه.</div>';
+  var hasRows = (a.groups||[]).length > 0;
   var newGroup = isManager ? '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">جروب جديد</h2>'+
       '<div class="row"><input id="groupName" type="text" placeholder="اسم الجروب"><button class="btn" id="addGroup" style="flex:0 0 auto;width:auto">إضافة</button></div>'+
     '</div>' : '';
@@ -1156,7 +1157,7 @@ function viewGroups(){
     newGroup+
     '<div class="card" style="margin-top:12px"><div class="glist">'+groups+'</div>'+
       '<p class="hint">دوس على اسم الجروب تشوف المشرفين والأطفال والسجلات والمحادثة.</p></div>'+
-    homeStatusHtml()+
+    (hasRows ? homeStatusHtml() : (S.homeStale && !S.homeLoading ? homeStatusHtml() : ''))+
   '</div>';
 }
 
