@@ -327,13 +327,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="89">
-<script>window.APP_VERSION="89";</script>
-<script src="fb-sdk-10.12.2.min.js?v=89"></script>
+<meta name="app-version" content="90">
+<script>window.APP_VERSION="90";</script>
+<script src="fb-sdk-10.12.2.min.js?v=90"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=89"></script>
-<script src="cloud.js?v=89"></script>
-<script src="notify.js?v=89"></script>
+<script src="localdb.js?v=90"></script>
+<script src="cloud.js?v=90"></script>
+<script src="notify.js?v=90"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -3253,16 +3253,34 @@ function stopRoomTimers(){ chStop(); }
     return;
   }
   var admRaw = localStorage.getItem('salah_admin') || sessionStorage.getItem('salah_admin');
-  if (admRaw){
-    try { var adm=JSON.parse(admRaw); S.adminToken=adm.token; S.role=adm.role; S.adminName=adm.name||''; perfMark('boot:admin-session'); loadAdminHome(); return } catch(e){}
-  }
+  var adm=null;
+  if (admRaw){ try { adm=JSON.parse(admRaw) } catch(e){ adm=null } }
   var tok = localStorage.getItem('salah_token');
-  if (tok){ S.token=tok; S.name=localStorage.getItem('salah_name')||''; loadHome(); return }
+  if (!adm && !tok){ ownerGate(); return }
+  // الهوية بتيجي من جلسة فايربيز الحالية. التوكن المخزّن ممكن يكون قديم
+  // (تغيير حساب على نفس الجهاز)، فبنزامنه قبل أي قراءة.
+  API.call('myUid',{}).then(function(r){
+    var live = (r && r.uid) || '';
+    if (adm){
+      if (live) adm.token = live;
+      S.adminToken=adm.token; S.role=adm.role; S.adminName=adm.name||'';
+      if (live) localStorage.setItem('salah_admin', JSON.stringify(adm));
+      perfMark('boot:admin-session'); loadAdminHome(); return;
+    }
+    S.token = live || tok; S.name=localStorage.getItem('salah_name')||'';
+    if (live) localStorage.setItem('salah_token', live);
+    loadHome();
+  }).catch(function(){
+    if (adm){ S.adminToken=adm.token; S.role=adm.role; S.adminName=adm.name||''; loadAdminHome(); return }
+    S.token=tok; S.name=localStorage.getItem('salah_name')||''; loadHome();
+  });
+  function ownerGate(){
   API.call('ownerState',{}).then(function(r){
     S.noOwner = !(r && r.hasOwner);
     S.pendingOwner = (r && r.pending) ? (r.email||OWNER_MAIL) : null;
     S.view='login'; render();
   }).catch(function(){ S.view='login'; render() });
+  }
 })();
 </script>
 <script>try{initBackButton()}catch(e){};try{if(window.NOTIF)NOTIF.init(handleNotifTap)}catch(e){}</script>

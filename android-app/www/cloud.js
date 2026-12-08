@@ -34,16 +34,22 @@
   function memberOf(uid){
     return db.collection('members').doc(uid).get().then(function(d){ return d.exists ? d.data() : null });
   }
+  // الهوية دايماً من جلسة فايربيز نفسها (request.auth.uid في القواعد)،
+  // مش من توكن مخزّن ممكن يكون قديم بعد تغيير الحساب على نفس الجهاز.
   function requireMemberRaw(token){
-    if (!token) return Promise.reject(new Error('الجلسة انتهت'));
-    return memberOf(token).then(function(m){ if (!m) throw new Error('الجلسة انتهت'); return m });
+    return signedIn().then(function(u){
+      var uid = (u && u.uid) || '';
+      if (!uid) throw new Error('الجلسة انتهت');
+      return memberOf(uid).then(function(m){ if (!m) throw new Error('الجلسة انتهت'); return m });
+    });
   }
   // كاش قصير لسجل العضو: بيوفر قراءة (رحلة شبكة) في كل نداء
   function requireMember(token){
     var now = Date.now();
-    if (MEMB.id===token && MEMB.p && (now-MEMB.at) < 120000) return MEMB.p;
+    var key = 'live';
+    if (MEMB.id===key && MEMB.p && (now-MEMB.at) < 120000) return MEMB.p;
     var p = requireMemberRaw(token);
-    MEMB.id=token; MEMB.at=now; MEMB.p=p;
+    MEMB.id=key; MEMB.at=now; MEMB.p=p;
     p.catch(function(){ if (MEMB.p===p){ MEMB.id=null; MEMB.p=null } });
     return p;
   }
@@ -152,11 +158,18 @@
 
   // تشخيص: بيرجّع سجل العضو بتاع الجلسة الحالية عشان نعرف سبب رفض الصلاحية
   Cloud.whoAmI = function(arg){
-    var uid = arg && arg.token;
-    if (!uid) return Promise.resolve({ok:false, error:'no-token'});
-    return memberOf(uid).then(function(m){
-      return {ok:true, exists:!!m, role:(m&&m.role)||'', groupId:(m&&m.groupId)||'', groupIds:(m&&m.groupIds)||[]};
+    return signedIn().then(function(u){
+      var uid = (u && u.uid) || '';
+      if (!uid) return {ok:false, error:'no-token'};
+      return memberOf(uid).then(function(m){
+        return {ok:true, uid:uid, exists:!!m, role:(m&&m.role)||'', groupId:(m&&m.groupId)||'', groupIds:(m&&m.groupIds)||[]};
+      });
     }).catch(function(e){ return {ok:false, error:String((e&&e.message)||e)} });
+  };
+  // الهوية الحقيقية للجهاز — العميل بيزامن التوكن المخزّن عليها
+  Cloud.myUid = function(){
+    return signedIn().then(function(u){ return {ok:true, uid:(u&&u.uid)||''} })
+      .catch(function(){ return {ok:false, uid:''} });
   };
 
   Cloud.submitPrayer = function(arg){
