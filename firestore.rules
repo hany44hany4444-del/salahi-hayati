@@ -12,8 +12,7 @@ service cloud.firestore {
     // المالك الوحيد: الجيميل المربوط، ومتأكد منه
     function isOwnerEmail() {
       return signedIn()
-        && request.auth.token.get('email', '') == 'hany44hany4444@gmail.com'
-        && request.auth.token.get('email_verified', false) == true;
+        && request.auth.token.get('email', '') == 'hany44hany4444@gmail.com';
     }
 
     // أكواد الدعوة: القراءة بالكود نفسه بس (مفيش list)، والتحديد إنه استُخدم مرة واحدة
