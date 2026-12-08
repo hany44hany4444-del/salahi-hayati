@@ -62,6 +62,14 @@
     });
   }
   function cut(s){ return String(s||'').slice(0,5) }
+  // أسماء ممكن تيجي من مستندات قديمة كـ object — بناخد النص بس
+  function nm(v){
+    if (v === null || v === undefined) return '';
+    if (typeof v === 'string') return v;
+    if (typeof v === 'number') return String(v);
+    if (typeof v === 'object') return String(v.name || v.label || v.title || v.text || v.value || '');
+    return '';
+  }
   function windowEnd(t, key){
     if (key==='fajr') return t.sunrise;
     if (key==='dhuhr') return t.asr;
@@ -105,7 +113,7 @@
           return batch.commit().then(function(){
             // بعد ما العضوية اتسجلت، نعلّم سطر الطفل (القواعد بتسمح للطفل يعدّل سطره هو بس)
             return childRef.update({used:true, uid:u2.uid}).catch(function(){}).then(function(){
-              return {ok:true, token:u2.uid, name:c.name};
+              return {ok:true, token:u2.uid, name:nm(c.name)};
             });
           });
         });
@@ -137,7 +145,7 @@
           else st = 'pending';
           return {key:p.key, label:p.label, adhan:t[p.key], recordedAt:rec?rec.time:null, status:st};
         });
-        return {ok:true, name:m.name, group:g.name, today:today};
+        return {ok:true, name:nm(m.name), group:nm(g.name), today:today};
       });
     });
   };
@@ -802,6 +810,7 @@
         var staff=[], managers=[];
         res[1].forEach(function(row){
           var d = {id: row.id}, s = row.s;
+          if (s) s.name = nm(s.name);
           if (s.role==='supervisor') staff.push({id:d.id, name:s.name, code:s.code, used:!!s.used, groupIds:s.groupIds||[]});
           else if (s.role==='manager') managers.push({id:d.id, name:s.name, code:s.code, used:!!s.used});
         });

@@ -857,6 +857,13 @@ function arClock(hm){
   var ap = h<12 ? 'ص' : 'م'; var h12 = h%12; if (h12===0) h12=12;
   return arNum(h12)+':'+arNum(('0'+m).slice(-2))+' '+ap;
 }
+function txt(v){
+  if (v === null || v === undefined) return '';
+  if (typeof v === 'string') return v;
+  if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+  if (typeof v === 'object') return String(v.name || v.label || v.title || v.text || v.value || '');
+  return '';
+}
 var P_ORDER=[['fajr','الفجر'],['dhuhr','الظهر'],['asr','العصر'],['maghrib','المغرب'],['isha','العشاء']];
 function pbarNow(){
   var t=PBAR.t;
@@ -885,7 +892,7 @@ setInterval(function(){ pbarLoad(); pbarRefresh() }, 60000);
 function idLine(){
   var rr = S.role || (S.home && S.home.role) || '';
   var r = rr ? ({owner:'المالك',manager:'مدير',supervisor:'مشرف',child:'طفل'}[rr]||rr) : '';
-  var n = S.adminName || S.name || '';
+  var n = txt(S.adminName) || txt(S.name) || '';
   if (n && r) return 'مسجل: '+n+' \u00B7 '+r;
   if (n) return 'مسجل: '+n;
   return 'سجل صلوات الأطفال';
@@ -988,15 +995,15 @@ function viewHome(){
       '<div class="act">'+btn+'</div></div>';
   }).join('');
   return '<div class="wrap">'+brand()+
-    '<div class="greet"><div><h2>أهلاً '+esc(S.name)+'</h2>'+
-      '<div class="date">'+esc(t.dateLabel)+(S.group?' · '+esc(S.group):'')+'</div></div></div>'+
+    '<div class="greet"><div><h2>أهلاً '+esc(txt(S.name))+'</h2>'+
+      '<div class="date">'+esc(t.dateLabel)+(txt(S.group)?' · '+esc(txt(S.group)):'')+'</div></div></div>'+
     '<div class="summary">'+
       '<div class="sum"><b>'+done+'/5</b><span>صلوات النهارده</span></div>'+
       '<div class="sum"><b>'+ontime+'</b><span>في الوقت</span></div>'+
     '</div>'+
     '<div id="prayers">'+cards+'</div>'+
     '<button class="btn" id="openPMsgs" style="margin-top:6px">الرسايل \u2014 كل صلاة لوحدها</button>'+
-    '<button class="btn gold" id="openChat" style="margin-top:10px">غرفة '+esc(S.group||'المجموعة')+'</button>'+
+    '<button class="btn gold" id="openChat" style="margin-top:10px">غرفة '+esc(txt(S.group)||'المجموعة')+'</button>'+
     '<p class="foot">اضغط «صلّيت» بعد كل صلاة، وتقدر تسجل صوتك لو حبيت.</p>'+
   '</div>';
 }
@@ -1942,7 +1949,7 @@ function doLogin(){
   if (role==='student'){
     API.call('loginWithCode',{code:code}).then(function(r){
       if (!r || !r.ok){ box.innerHTML='<div class="err">'+esc((r&&r.error)||'حصلت مشكلة')+'</div>'; return }
-      S.token=r.token; S.name=r.name;
+      S.token=r.token; S.name=txt(r.name);
       localStorage.setItem('salah_token', r.token);
       localStorage.setItem('salah_name', r.name);
       loadHome();
@@ -1996,7 +2003,7 @@ function loadHome(){
       localStorage.removeItem('salah_token'); localStorage.removeItem('salah_name');
       S.token=null; S.view='login'; render(); return;
     }
-    S.name=r.name; S.group=r.group; S.session=r;
+    S.name=txt(r.name); S.group=txt(r.group); S.session=r;
     S.view='home'; render();
     try{ if (window.NOTIF) NOTIF.schedulePrayers(10) }catch(e){}
     try{ inboxSyncAll() }catch(e){}
@@ -2261,7 +2268,11 @@ function chCall(name, arg){
   arg.token = CH.token;
   if (CH.gid) arg.groupId = CH.gid;
   if (CH.kind==='dm' && CH.peer) arg.peer = CH.peer;
-  return API.call(name, arg);
+  var p;
+  try { p = API.call(name, arg) } catch(e){ return Promise.resolve({ok:false, error:(e && e.message) || 'مش قادر أوصل للسيرفر'}) }
+  return Promise.resolve(p).then(function(r){ return r }, function(e){
+    return {ok:false, error:(e && e.message) || 'مش قادر أوصل للسيرفر'};
+  });
 }
 
 function chStop(){ if (CH.timer){ clearInterval(CH.timer); CH.timer=null } }
@@ -2282,7 +2293,19 @@ function chOpen(kind, gid, token, me, peer){
 
 function chPull(first){
   if (!first && document.hidden) return;
+  var _done = false;
+  var _fail = function(msg){
+    if (_done) return;
+    _done = true;
+    var b = $('msgs');
+    if (!b) return;
+    b.innerHTML = '<div class="empty" style="padding:22px 12px;text-align:center">'+
+      '<div style="color:var(--miss);font-weight:800;margin-bottom:12px">'+esc(msg||'مش قادر أفتح المحادثة')+'</div>'+
+      '<button class="btn" id="chatRetry" style="width:auto;padding:10px 22px">حاول تاني</button></div>';
+  };
+  setTimeout(function(){ if (!_done && CH.last < 0) _fail('المحادثة بتاخد وقت — جرّب تاني') }, 12000);
   chCall(chListName()).then(function(r){
+    _done = true;
     if (!r || !r.ok){
       var b0=$('msgs');
       if (b0){
@@ -2504,7 +2527,7 @@ function chatMic(){
 function delMsg(id){
   chCall(chDelName(), {id:id}).then(function(r){
     if (r&&r.ok){ toast('اتمسحت'); chPull(true) } else { toast('مش اتمسحت') }
-  });
+  }).catch(function(e){ toast(e.message) });
 }
 
 function tplKey(){ return (S.gtab && S.gtab.length>3) ? S.gtab.slice(3) : '' }
@@ -3175,7 +3198,7 @@ function stopRoomTimers(){ chStop(); }
   if (m){
     API.call('loginWithCode',{code:m[1]}).then(function(r){
       if (r && r.ok){
-        S.token=r.token; S.name=r.name;
+        S.token=r.token; S.name=txt(r.name);
         localStorage.setItem('salah_token', r.token);
         localStorage.setItem('salah_name', r.name);
         history.replaceState({}, '', location.pathname);
