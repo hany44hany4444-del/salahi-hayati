@@ -153,7 +153,7 @@
       return db.collection('groups').doc(m.groupId).collection('chat').orderBy('ts').limitToLast(60).get()
         .then(function(q){
           var list=[];
-          q.forEach(function(d){ var r=d.data(); list.push({id:d.id, name:r.name, text:r.text, time:r.time}) });
+          q.forEach(function(d){ var r=d.data(); list.push({id:d.id, name:r.name, text:r.text, time:r.time, bot:!!r.bot, kind:r.kind||''}) });
           return {ok:true, messages:list};
         });
     });
@@ -186,7 +186,7 @@
       return db.collection('groups').doc(gid).collection('supchat').orderBy('ts').limitToLast(60).get()
         .then(function(q){
           var list=[];
-          q.forEach(function(d){ var r=d.data(); list.push({id:d.id, name:r.name, text:r.text, time:r.time}) });
+          q.forEach(function(d){ var r=d.data(); list.push({id:d.id, name:r.name, text:r.text, time:r.time, bot:!!r.bot, kind:r.kind||''}) });
           return {ok:true, messages:list};
         });
     });
@@ -417,6 +417,50 @@
     return Promise.resolve({ok:true});
   };
 
+  /* ---------- رسايل أوقات الصلاة ---------- */
+  var PRAYER_AR = {fajr:'الفجر', dhuhr:'الظهر', asr:'العصر', maghrib:'المغرب', isha:'العشاء'};
+  var PRAYER_KEYS = ['fajr','dhuhr','asr','maghrib','isha'];
+
+  Cloud.saveTemplates = function(arg){
+    var uid = arg && arg.token, gid = arg && arg.groupId, t = (arg && arg.templates) || {};
+    var clean = {};
+    PRAYER_KEYS.forEach(function(k){
+      var v = String(t[k]||'').trim().slice(0,120);
+      if (v) clean[k] = v;
+    });
+    return requireMember(uid).then(function(m){
+      var admin = isAdminRole(m.role);
+      var sup = m.role==='supervisor' && (m.groupIds||[]).indexOf(gid)>-1;
+      if (!admin && !sup) throw new Error('مش مسموح');
+      return db.collection('groups').doc(gid).update({templates:clean})
+        .then(function(){ return {ok:true} });
+    });
+  };
+
+  Cloud.postAdhan = function(arg){
+    var uid = arg && arg.token, gidArg = arg && arg.groupId;
+    return requireMember(uid).then(function(m){
+      var gid = (m.role==='child') ? m.groupId : (gidArg || (m.groupIds||[])[0]);
+      if (!gid) return {ok:true, posted:0};
+      return adhanTimes().then(function(t){
+        var now = nowHM(), day = todayKey();
+        var due = PRAYER_KEYS.filter(function(k){ return t[k] && t[k] <= now });
+        if (!due.length) return {ok:true, posted:0};
+        return db.collection('groups').doc(gid).get().then(function(d){
+          var tpl = (d.exists && d.data().templates) || {};
+          var col = db.collection('groups').doc(gid).collection('chat');
+          return Promise.all(due.map(function(k){
+            var txt = String(tpl[k]||'').trim() || ('حان وقت صلاة '+PRAYER_AR[k]+' — صلّي وسجّل');
+            return col.doc('adhan_'+k+'_'+day).set({
+              uid:'app', bot:true, kind:'adhan', prayer:k, day:day,
+              name:'صلاتي حياتي', text:txt, time:t[k], ts:Date.now()
+            }).then(function(){ return 1 }).catch(function(){ return 0 });
+          })).then(function(a){ return {ok:true, posted:a.reduce(function(x,y){return x+y},0)} });
+        });
+      });
+    });
+  };
+
   /* ---------- لوحة الإدارة ---------- */
   Cloud.adminHome = function(arg){
     var uid = arg && arg.token;
@@ -483,7 +527,7 @@
         var children=[], log=[], chat=[], supervisors=[];
         res[1].forEach(function(d){ var c=d.data(); children.push({id:d.id, name:c.name, code:c.code, used:!!c.used, last:c.last||''}) });
         res[2].forEach(function(d){ var r=d.data(); log.push({name:r.name, prayer:r.prayer, time:r.time, status:r.status, audio:r.audio||'', text:r.text||''}) });
-        res[3].forEach(function(d){ var r=d.data(); chat.push({id:d.id, name:r.name, text:r.text, time:r.time}) });
+        res[3].forEach(function(d){ var r=d.data(); chat.push({id:d.id, name:r.name, text:r.text, time:r.time, bot:!!r.bot, kind:r.kind||''}) });
         res[4].forEach(function(d){
           var s=d.data();
           if (s.role!=='supervisor') return;
@@ -491,7 +535,7 @@
         });
         if (sup && !supervisors.length) supervisors.push({id:'me', name:m.name, used:true});
         log.sort(function(a,b){ return a.time<b.time?1:-1 });
-        return {ok:true, group:{id:gid, name:g.name||''}, children:children, log:log, chat:chat,
+        return {ok:true, group:{id:gid, name:g.name||'', templates:(g.templates||{})}, children:children, log:log, chat:chat,
                 supervisors:supervisors, canManage:(m.role==='owner'||m.role==='manager')};
       });
     });
