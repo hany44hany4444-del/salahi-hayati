@@ -117,6 +117,12 @@
   .chatbar{display:flex;gap:8px;margin-top:8px}
   .chatbar input{flex:1}
   .chatbar .btn{width:auto;flex:0 0 auto;padding:14px 18px}
+  .glist{display:flex;flex-direction:column;gap:8px}
+  .grow{display:flex;flex-direction:column;align-items:flex-start;gap:2px;background:#f7faf8;border:1px solid rgba(13,79,60,.12);
+    border-radius:14px;padding:12px 14px;font:inherit;cursor:pointer;text-align:right;width:100%}
+  .grow b{color:var(--green);font-size:16px}
+  .grow span{font-size:12.5px;color:var(--muted);font-weight:700}
+  .chk{display:flex;align-items:center;gap:8px;padding:8px 0;font-weight:700;font-size:15px;border-bottom:1px solid rgba(13,79,60,.06)}
   .groups{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}
   .gtab{padding:9px 14px;border-radius:999px;border:2px solid rgba(13,79,60,.15);background:#fff;
     font:inherit;font-weight:800;font-size:14px;color:var(--green);cursor:pointer}
@@ -186,8 +192,9 @@ var Local = (function(){
   function db(){
     var d=null;
     try { d = JSON.parse(localStorage.getItem(K)) } catch(e){ d=null }
-    if (!d) d = {pin:'1234', groups:[], children:[], log:[], chat:[], supervisors:[]};
+    if (!d) d = {pin:'1234', groups:[], children:[], log:[], chat:[], supervisors:[], managers:[], supChat:[], staffChat:[]};
     d.groups = d.groups||[]; d.children=d.children||[]; d.log=d.log||[]; d.chat=d.chat||[]; d.supervisors=d.supervisors||[];
+    d.managers=d.managers||[]; d.supChat=d.supChat||[]; d.staffChat=d.staffChat||[];
     return d;
   }
   function save(d){ localStorage.setItem(K, JSON.stringify(d)) }
@@ -225,6 +232,14 @@ var Local = (function(){
       out.push({key:p.key,label:p.label,adhan:t[p.key],recordedAt:at,status:st});
     });
     return {dateKey:todayKey(), dateLabel:new Date().toLocaleDateString('ar-EG',{weekday:'long',day:'numeric',month:'long'}), prayers:out};
+  }
+  function roleOf(d, token){
+    if (!token) return null;
+    if (token.indexOf('owner-')===0) return {role:'owner', name:'مدير المشرفين', groupIds:d.groups.map(function(g){return g.id})};
+    var out=null;
+    d.managers.forEach(function(m){ if(m.token===token) out={role:'manager', name:m.name, groupIds:d.groups.map(function(g){return g.id})} });
+    d.supervisors.forEach(function(x){ if(x.token===token) out={role:'supervisor', name:x.name, groupIds:x.groupIds||[]} });
+    return out;
   }
   function newCode(d){
     var code='';
@@ -311,57 +326,106 @@ var Local = (function(){
       save(d); return {ok:true};
     },
 
+    supChatList: function(arg){
+      var d=db(), r=roleOf(d, arg&&arg.token);
+      if(!r) return {ok:false, error:'الجلسة انتهت'};
+      var gid=arg&&arg.groupId;
+      if(r.role==='supervisor' && (r.groupIds||[]).indexOf(gid)<0) return {ok:false, error:'المجموعة دي مش تحت إشرافك'};
+      var list=[];
+      d.supChat.forEach(function(m){ if(m.groupId===gid && !m.deleted) list.push({id:m.id,name:m.name,text:m.text,time:m.time}) });
+      return {ok:true, messages:list.slice(-60)};
+    },
+    supChatSend: function(arg){
+      var d=db(), r=roleOf(d, arg&&arg.token);
+      if(!r) return {ok:false, error:'الجلسة انتهت'};
+      var gid=arg&&arg.groupId;
+      if(r.role==='supervisor' && (r.groupIds||[]).indexOf(gid)<0) return {ok:false, error:'المجموعة دي مش تحت إشرافك'};
+      var txt=String((arg&&arg.text)||'').trim().slice(0,300);
+      if(!txt) return {ok:false, error:'الرسالة فاضية'};
+      if(hasLink(txt)) return {ok:false, error:'ممنوع تبعت روابط في الغرفة'};
+      d.supChat.push({id:'s-'+Math.random().toString(36).slice(2), groupId:gid, name:r.name, text:txt, time:nowHM(), deleted:false});
+      save(d); return {ok:true};
+    },
+    supChatDelete: function(arg){
+      var d=db(), r=roleOf(d, arg&&arg.token);
+      if(!r) return {ok:false, error:'الجلسة انتهت'};
+      d.supChat.forEach(function(m){ if(m.id===arg.id) m.deleted=true });
+      save(d); return {ok:true};
+    },
+    staffList: function(arg){
+      var d=db(), r=roleOf(d, arg&&arg.token);
+      if(!r) return {ok:false, error:'الجلسة انتهت'};
+      var list=[];
+      d.staffChat.forEach(function(m){ if(!m.deleted) list.push({id:m.id,name:m.name,role:m.role,text:m.text,time:m.time}) });
+      return {ok:true, messages:list.slice(-80), me:r.name, role:r.role};
+    },
+    staffSend: function(arg){
+      var d=db(), r=roleOf(d, arg&&arg.token);
+      if(!r) return {ok:false, error:'الجلسة انتهت'};
+      var txt=String((arg&&arg.text)||'').trim().slice(0,300);
+      if(!txt) return {ok:false, error:'الرسالة فاضية'};
+      if(hasLink(txt)) return {ok:false, error:'ممنوع تبعت روابط في الغرفة'};
+      d.staffChat.push({id:'a-'+Math.random().toString(36).slice(2), name:r.name, role:r.role, text:txt, time:nowHM(), deleted:false});
+      save(d); return {ok:true};
+    },
+    staffDelete: function(arg){
+      var d=db(), r=roleOf(d, arg&&arg.token);
+      if(!r) return {ok:false, error:'الجلسة انتهت'};
+      d.staffChat.forEach(function(m){ if(m.id===arg.id) m.deleted=true });
+      save(d); return {ok:true};
+    },
+
     adminLogin: function(arg){
       var d=db();
-      if(String((arg&&arg.pin))!==d.pin) return {ok:false, error:'الرقم السري للمشرف غلط.'};
-      return {ok:true, adminToken:'a-'+Math.random().toString(36).slice(2)};
+      if(String((arg&&arg.pin))!==d.pin) return {ok:false, error:'الرقم السري غلط.'};
+      return {ok:true, token:'owner-'+Math.random().toString(36).slice(2), role:'owner', name:'مدير المشرفين'};
     },
 
-    supLogin: function(arg){
-      var d=db(), code=String((arg&&arg.code)||'').trim(), sup=null;
-      d.supervisors.forEach(function(x){ if(x.code===code) sup=x });
-      if(!sup) return {ok:false, error:'كود الدعوة مش صح.'};
-      if(sup.used) return {ok:false, error:'كود الدعوة ده اتستخدم قبل كده.'};
-      sup.used=true; sup.token='s-'+Math.random().toString(36).slice(2); save(d);
-      return {ok:true, supToken:sup.token, groupId:sup.groupId, name:sup.name};
+    inviteLogin: function(arg){
+      var d=db(), code=String((arg&&arg.code)||'').trim(), hit=null, role=null;
+      d.managers.forEach(function(m){ if(m.code===code){ hit=m; role='manager' } });
+      if(!hit) d.supervisors.forEach(function(s){ if(s.code===code){ hit=s; role='supervisor' } });
+      if(!hit) return {ok:false, error:'كود الدعوة مش صح.'};
+      if(hit.used) return {ok:false, error:'كود الدعوة ده اتستخدم قبل كده.'};
+      hit.used=true; hit.token='t-'+Math.random().toString(36).slice(2); save(d);
+      return {ok:true, token:hit.token, role:role, name:hit.name, groupIds:hit.groupIds||[]};
     },
 
-    adminAddSupervisor: function(arg){
-      var d=db(), name=String((arg&&arg.name)||'').trim(), gid=arg&&arg.groupId;
-      if(name.length<2) return {ok:false, error:'اكتب اسم المشرف'};
-      if(!gid) return {ok:false, error:'اختار المجموعة'};
-      var code='';
-      for(var i=0;i<50;i++){
-        var c=String(Math.floor(100000+Math.random()*900000)), taken=false;
-        d.children.forEach(function(x){ if(x.code===c) taken=true });
-        d.supervisors.forEach(function(x){ if(x.code===c) taken=true });
-        if(!taken){ code=c; break }
-      }
-      var sup={id:'s-'+Math.random().toString(36).slice(2), groupId:gid, name:name, code:code, used:false, token:null};
-      d.supervisors.push(sup); save(d);
-      return {ok:true, id:sup.id, name:name, code:code};
-    },
-
-    adminData: function(arg){
-      var d=db(), gid=arg&&arg.groupId, scoped=null, scope='all';
-      if(arg&&arg.supToken){
-        var me=null;
-        d.supervisors.forEach(function(x){ if(x.token===arg.supToken) me=x });
-        if(!me) return {ok:false, error:'الجلسة انتهت'};
-        scoped=me.groupId; scope='group';
-      }
-      var groups=d.groups.filter(function(g){ return !scoped || g.id===scoped }).map(function(g){
-        var n=0; d.children.forEach(function(c){ if(c.groupId===g.id) n++ });
-        return {id:g.id, name:g.name, kids:n};
+    adminHome: function(arg){
+      var d=db(), me=roleOf(d, arg&&arg.token);
+      if(!me) return {ok:false, error:'الجلسة انتهت'};
+      var visible = d.groups.filter(function(g){
+        return me.role!=='supervisor' || me.groupIds.indexOf(g.id)>-1;
       });
-      if(!gid && groups.length) gid=groups[0].id;
-      if(scoped) gid=scoped;
+      var groups = visible.map(function(g){
+        var kids=0, sups=0;
+        d.children.forEach(function(c){ if(c.groupId===g.id) kids++ });
+        d.supervisors.forEach(function(s){ if((s.groupIds||[]).indexOf(g.id)>-1) sups++ });
+        return {id:g.id, name:g.name, kids:kids, sups:sups};
+      });
+      var supervisors = me.role==='supervisor' ? [] : d.supervisors.map(function(s){
+        return {id:s.id, name:s.name, code:s.code, used:s.used, groupIds:s.groupIds||[],
+                groupNames:(s.groupIds||[]).map(function(id){ return groupName(d,id) }).filter(Boolean)};
+      });
+      var managers = me.role==='supervisor' ? [] : d.managers.map(function(m){
+        return {id:m.id, name:m.name, code:m.code, used:m.used};
+      });
+      return {ok:true, role:me.role, name:me.name, groups:groups, supervisors:supervisors, managers:managers};
+    },
+
+    groupData: function(arg){
+      var d=db(), me=roleOf(d, arg&&arg.token);
+      if(!me) return {ok:false, error:'الجلسة انتهت'};
+      var gid=arg.groupId;
+      if(me.role==='supervisor' && me.groupIds.indexOf(gid)<0) return {ok:false, error:'مش مسموح'};
+      var g=null; d.groups.forEach(function(x){ if(x.id===gid) g=x });
+      if(!g) return {ok:false, error:'المجموعة مش موجودة'};
 
       var kids=[];
       d.children.forEach(function(c){
         if(c.groupId!==gid) return;
         var last=null;
-        d.log.forEach(function(r){ if(r.childId===c.id && (!last || (r.date+' '+r.time)>(last))) last=r.date+' '+r.time });
+        d.log.forEach(function(r){ if(r.childId===c.id && (!last || (r.date+' '+r.time)>last)) last=r.date+' '+r.time });
         kids.push({id:c.id, name:c.name, code:c.code, used:c.used, last:last});
       });
 
@@ -377,37 +441,106 @@ var Local = (function(){
         if(m.groupId===gid && !m.deleted) chat.push({id:m.id,name:m.name,text:m.text,time:m.time});
       });
 
-      var sups=[];
-      d.supervisors.forEach(function(x){
-        if(x.groupId===gid) sups.push({id:x.id, name:x.name, code:x.code, used:x.used});
+      var assigned=[];
+      d.supervisors.forEach(function(s){
+        if((s.groupIds||[]).indexOf(gid)>-1) assigned.push({id:s.id, name:s.name});
       });
-      return {ok:true, groups:groups, groupId:gid, scope:scope, children:kids, log:log, chat:chat,
-              supervisors:sups, sheetUrl:null, demo:true};
+
+      return {ok:true, group:{id:g.id, name:g.name}, children:kids, log:log, chat:chat,
+              supervisors:assigned, canManage: me.role!=='supervisor'};
     },
 
-    adminAddGroup: function(arg){
-      var d=db(), name=String((arg&&arg.name)||'').trim();
+    addGroup: function(arg){
+      var d=db(), me=roleOf(d, arg&&arg.token);
+      if(!me || me.role==='supervisor') return {ok:false, error:'مش مسموح'};
+      var name=String((arg&&arg.name)||'').trim();
       if(name.length<2) return {ok:false, error:'اكتب اسم المجموعة'};
       var g={id:'g-'+Math.random().toString(36).slice(2), name:name};
       d.groups.push(g); save(d);
       return {ok:true, id:g.id, name:g.name};
     },
 
-    adminAddChild: function(arg){
-      var d=db(), name=String((arg&&arg.name)||'').trim(), gid=arg&&arg.groupId;
-      if(name.length<2) return {ok:false, error:'اكتب اسم الطفل'};
-      if(!gid) return {ok:false, error:'اختار المجموعة الأول'};
-      var code=newCode(d);
-      var ch={id:'c-'+Math.random().toString(36).slice(2), groupId:gid, name:name, code:code, used:false, token:null};
-      d.children.push(ch); save(d);
-      return {ok:true, id:ch.id, name:ch.name, code:code};
+    addManager: function(arg){
+      var d=db(), me=roleOf(d, arg&&arg.token);
+      if(!me || me.role==='supervisor') return {ok:false, error:'مش مسموح'};
+      var name=String((arg&&arg.name)||'').trim();
+      if(name.length<2) return {ok:false, error:'اكتب اسم المدير'};
+      var m={id:'m-'+Math.random().toString(36).slice(2), name:name, code:newCode(d), used:false, token:null};
+      d.managers.push(m); save(d);
+      return {ok:true, id:m.id, name:m.name, code:m.code};
     },
 
-    adminNewCode: function(arg){
-      var d=db(), code=newCode(d);
-      d.children.forEach(function(c){ if(c.id===arg.childId){ c.code=code; c.used=false } });
+    addSupervisor: function(arg){
+      var d=db(), me=roleOf(d, arg&&arg.token);
+      if(!me || me.role==='supervisor') return {ok:false, error:'مش مسموح'};
+      var name=String((arg&&arg.name)||'').trim();
+      if(name.length<2) return {ok:false, error:'اكتب اسم المشرف'};
+      var s={id:'s-'+Math.random().toString(36).slice(2), name:name, code:newCode(d), used:false, token:null, groupIds:[]};
+      d.supervisors.push(s); save(d);
+      return {ok:true, id:s.id, name:s.name, code:s.code};
+    },
+
+    assignSupervisor: function(arg){
+      var d=db(), me=roleOf(d, arg&&arg.token);
+      if(!me || me.role==='supervisor') return {ok:false, error:'مش مسموح'};
+      var done=false;
+      d.supervisors.forEach(function(s){
+        if(s.id!==arg.supervisorId) return;
+        s.groupIds = s.groupIds||[];
+        var at=s.groupIds.indexOf(arg.groupId);
+        if(arg.on && at<0){ s.groupIds.push(arg.groupId); done=true }
+        if(!arg.on && at>-1){ s.groupIds.splice(at,1); done=true }
+      });
+      save(d);
+      return {ok:true, changed:done};
+    },
+
+    addChild: function(arg){
+      var d=db(), me=roleOf(d, arg&&arg.token);
+      if(!me) return {ok:false, error:'الجلسة انتهت'};
+      var gid=arg.groupId;
+      if(me.role==='supervisor' && me.groupIds.indexOf(gid)<0) return {ok:false, error:'مش مسموح'};
+      var name=String((arg&&arg.name)||'').trim();
+      if(name.length<2) return {ok:false, error:'اكتب اسم الطفل'};
+      var ch={id:'c-'+Math.random().toString(36).slice(2), groupId:gid, name:name, code:newCode(d), used:false, token:null};
+      d.children.push(ch); save(d);
+      return {ok:true, id:ch.id, name:ch.name, code:ch.code};
+    },
+
+    deleteChild: function(arg){
+      var d=db(), me=roleOf(d, arg&&arg.token);
+      if(!me) return {ok:false, error:'الجلسة انتهت'};
+      var target=null;
+      d.children.forEach(function(c){ if(c.id===arg.childId) target=c });
+      if(!target) return {ok:false, error:'الطفل مش موجود'};
+      if(me.role==='supervisor' && me.groupIds.indexOf(target.groupId)<0) return {ok:false, error:'مش مسموح'};
+      d.children = d.children.filter(function(c){ return c.id!==arg.childId });
+      save(d);
+      return {ok:true};
+    },
+
+    newChildCode: function(arg){
+      var d=db(), me=roleOf(d, arg&&arg.token);
+      if(!me) return {ok:false, error:'الجلسة انتهت'};
+      var target=null;
+      d.children.forEach(function(c){ if(c.id===arg.childId) target=c });
+      if(!target) return {ok:false, error:'الطفل مش موجود'};
+      if(me.role==='supervisor' && me.groupIds.indexOf(target.groupId)<0) return {ok:false, error:'مش مسموح'};
+      var code=newCode(d);
+      target.code=code; target.used=false;
       save(d);
       return {ok:true, code:code};
+    },
+
+    chatDelete: function(arg){
+      var d=db(), me=roleOf(d, arg&&arg.token);
+      if(!me) return {ok:false, error:'الجلسة انتهت'};
+      var msg=null;
+      d.chat.forEach(function(m){ if(m.id===arg.id) msg=m });
+      if(!msg) return {ok:false, error:'الرسالة مش موجودة'};
+      if(me.role==='supervisor' && me.groupIds.indexOf(msg.groupId)<0) return {ok:false, error:'مش مسموح'};
+      msg.deleted=true; save(d);
+      return {ok:true};
     },
 
     resetDemo: function(){ localStorage.removeItem(K); return {ok:true} }
@@ -421,7 +554,9 @@ function render(){
   else if (S.view==='home')       app.innerHTML = viewHome();
   else if (S.view==='chat')       app.innerHTML = viewChat();
   else if (S.view==='adminLogin') app.innerHTML = viewAdminLogin();
-  else if (S.view==='admin')      app.innerHTML = viewAdmin();
+  else if (S.view==='adminHome')  app.innerHTML = viewAdminHome();
+  else if (S.view==='group')      app.innerHTML = viewGroup();
+  else if (S.view==='staff')      app.innerHTML = viewStaff();
 }
 
 function brand(){
@@ -496,36 +631,139 @@ function viewChat(){
 function viewAdminLogin(){
   return '<div class="wrap">'+brand()+
     '<div class="card">'+
-      '<h2 style="font-size:20px;color:var(--green)">دخول المشرف</h2>'+
-      '<p class="lead">الرقم السري بتاع المشرف، أو كود دعوة مشرف (٦ أرقام).</p>'+
+      '<h2 style="font-size:20px;color:var(--green)">دخول الإدارة</h2>'+
+      '<p class="lead">رقم مدير المشرفين، أو كود دعوة (مدير أو مشرف) — ٦ أرقام.</p>'+
       '<div style="margin-top:14px"><input id="pin" type="password" inputmode="numeric" placeholder="الرقم السري أو كود الدعوة"></div>'+
       '<div id="adminMsg"></div>'+
       '<div style="margin-top:14px"><button class="btn" id="doAdminLogin">دخول</button></div>'+
-      '<p class="hint">الرقم الافتراضي 1234 — يتغير من تبويب الإعدادات في الشيت.</p>'+
+      '<p class="hint">رقم المدير الافتراضي 1234.</p>'+
     '</div>'+
   '</div>';
 }
 
+function viewAdminHome(){
+  var a = S.home || {groups:[], supervisors:[], managers:[]};
+  var isManager = (a.role==='owner' || a.role==='manager');
 
-function supCodeHtml(){
-  if (!S.lastSup) return '';
-  var link = location.origin + location.pathname + '?sup=' + S.lastSup.code;
-  return '<div class="ok">دعوة '+esc(S.lastSup.name)+': <span class="code">'+esc(S.lastSup.code)+'</span></div>'+
-    '<div class="link-box">'+esc(link)+'</div>'+
-    '<p class="hint">المشرف يفتح اللينك أو يكتب الكود في «دخول المشرف». الكود مرة واحدة.</p>';
+  var groups = (a.groups||[]).map(function(g){
+    return '<button class="grow" data-open-group="'+esc(g.id)+'">'+
+      '<b>'+esc(g.name)+'</b>'+
+      '<span>'+g.kids+' طفل · '+g.sups+' مشرف</span></button>';
+  }).join('') || '<div class="empty">مفيش مجموعات لسه.</div>';
+
+  var managerCard = isManager ? (
+    '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">مجموعة جديدة</h2>'+
+      '<div class="row"><input id="groupName" type="text" placeholder="اسم المجموعة"><button class="btn" id="addGroup" style="flex:0 0 auto;width:auto">إضافة</button></div>'+
+    '</div>'+
+    '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">المشرفون</h2>'+
+      '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>كود الدعوة</th><th>المجموعات</th><th>الحالة</th></tr></thead><tbody>'+
+        ((a.supervisors||[]).length ? a.supervisors.map(function(s){
+          return '<tr><td>'+esc(s.name)+'</td><td><span class="code">'+esc(s.code)+'</span></td>'+
+            '<td style="font-size:12px">'+esc((s.groupNames||[]).join('، ')||'—')+'</td>'+
+            '<td>'+(s.used?'<span class="chip ok">دخل</span>':'<span class="chip wait">لسه</span>')+'</td></tr>';
+        }).join('') : '<tr><td colspan="4" class="empty">مفيش مشرفين بعد.</td></tr>')+
+      '</tbody></table></div>'+
+      '<div class="row" style="margin-top:10px"><input id="supName" type="text" placeholder="اسم مشرف جديد"><button class="btn" id="addSupervisor" style="flex:0 0 auto;width:auto">دعوة</button></div>'+
+      '<div id="supCodeBox">'+inviteBoxHtml('sup')+'</div>'+
+      '<p class="hint">بعد ما تضيف المشرف، ادخل المجموعة وحدده عليها من كارت «مشرفو المجموعة».</p>'+
+    '</div>'+
+    '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">مديرو المشرفين</h2>'+
+      '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>كود الدعوة</th><th>الحالة</th></tr></thead><tbody>'+
+        ((a.managers||[]).length ? a.managers.map(function(m){
+          return '<tr><td>'+esc(m.name)+'</td><td><span class="code">'+esc(m.code)+'</span></td>'+
+            '<td>'+(m.used?'<span class="chip ok">دخل</span>':'<span class="chip wait">لسه</span>')+'</td></tr>';
+        }).join('') : '<tr><td colspan="3" class="empty">مفيش نواب.</td></tr>')+
+      '</tbody></table></div>'+
+      '<div class="row" style="margin-top:10px"><input id="mgrName" type="text" placeholder="اسم مدير جديد"><button class="btn" id="addManager" style="flex:0 0 auto;width:auto">دعوة</button></div>'+
+      '<div id="mgrCodeBox">'+inviteBoxHtml('mgr')+'</div>'+
+    '</div>'
+  ) : '';
+
+  return '<div class="wrap wide">'+brand()+
+    '<div class="card">'+
+      '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">'+
+        (a.role==='supervisor' ? 'مجموعاتي' : 'كل المجموعات')+'</h2>'+
+        '<button class="link-btn" id="logout">خروج</button></div>'+
+      '<div style="margin-bottom:12px"><button class="btn sm" id="openStaff">الغرفة الإدارية (مديرين ومشرفين)</button></div>'+
+      '<div class="glist">'+groups+'</div>'+
+    '</div>'+
+    managerCard+
+  '</div>';
 }
 
-function addSup(){
-  var el=$('supName'); if(!el) return;
-  var name=(el.value||'').trim();
-  if (name.length<2){ toast('اكتب اسم المشرف'); return }
-  if (!S.adminGroupId){ toast('اختار المجموعة'); return }
-  API.call('adminAddSupervisor',{adminToken:S.adminToken, supToken:S.supToken, groupId:S.adminGroupId, name:name}).then(function(r){
-    if (!r||!r.ok){ toast((r&&r.error)||'حصلت مشكلة'); return }
-    S.lastSup={name:r.name, code:r.code};
-    el.value=''; refreshAdmin();
-    toast('دعوة '+r.name+' جاهزة');
-  });
+function viewGroup(){
+  var g = S.group || {group:{}, children:[], log:[], chat:[], supervisors:[]};
+  var kids = (g.children||[]).length ? g.children.map(function(c){
+    return '<tr><td>'+esc(c.name)+'</td><td><span class="code">'+esc(c.code)+'</span></td>'+
+      '<td>'+(c.used?'<span class="chip ok">مستخدم</span>':'<span class="chip wait">لسه</span>')+'</td>'+
+      '<td style="font-size:12px;color:#6b7b74">'+esc(c.last||'—')+'</td>'+
+      '<td style="white-space:nowrap"><button class="btn sm ghost" data-newcode="'+esc(c.id)+'" data-name="'+esc(c.name)+'">كود جديد</button> '+
+        '<button class="btn sm danger" data-delchild="'+esc(c.id)+'" data-name="'+esc(c.name)+'">حذف</button></td></tr>';
+  }).join('') : '<tr><td colspan="5" class="empty">مفيش أطفال في المجموعة دي.</td></tr>';
+
+  var log = (g.log||[]).length ? g.log.map(function(r){
+    var st = STATUS[r.status] || STATUS.pending;
+    var audio = r.audio ? '<audio controls preload="none" src="'+esc(r.audio)+'" style="height:34px;max-width:190px"></audio>'
+                        : '<span style="color:#9aa5a1">—</span>';
+    return '<tr><td>'+esc(r.name)+'</td><td>'+esc(prayerLabel(r.prayer))+'</td><td class="code">'+esc(r.time)+'</td>'+
+      '<td><span class="chip '+st.cls+'">'+st.text+'</span></td><td>'+audio+'</td></tr>';
+  }).join('') : '<tr><td colspan="5" class="empty">مفيش تسجيلات النهارده.</td></tr>';
+
+  var supCard = '';
+  if (g.canManage){
+    var assignedIds = (g.supervisors||[]).map(function(s){ return s.id });
+    var all = (S.home && S.home.supervisors) || [];
+    supCard = '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">مشرفو المجموعة</h2>'+
+      (all.length ? all.map(function(s){
+        var on = assignedIds.indexOf(s.id)>-1;
+        return '<label class="chk"><input type="checkbox" data-assign="'+esc(s.id)+'" '+(on?'checked':'')+'> '+esc(s.name)+
+          (s.used?' <span class="chip ok">دخل</span>':' <span class="chip wait">لسه</span>')+'</label>';
+      }).join('') : '<div class="empty">مفيش مشرفين. ضيفهم من الصفحة الرئيسية.</div>')+
+    '</div>';
+  }
+
+  return '<div class="wrap wide">'+brand()+
+    '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">'+esc(g.group.name||'')+'</h2>'+
+      '<button class="link-btn" id="backHome">رجوع</button></div>'+
+    '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">إضافة طفل للمجموعة</h2>'+
+      '<div class="row"><input id="kidName" type="text" placeholder="اسم الطفل"><button class="btn" id="addChild" style="flex:0 0 auto;width:auto">توليد كود</button></div>'+
+      '<div id="newCodeBox">'+codeBoxHtml()+'</div>'+
+    '</div>'+
+    '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">الأطفال</h2>'+
+      '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>الكود</th><th>الحالة</th><th>آخر تسجيل</th><th></th></tr></thead><tbody>'+kids+'</tbody></table></div>'+
+    '</div>'+
+    supCard+
+    '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">سجل النهارده</h2>'+
+      '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>الصلاة</th><th>الوقت</th><th>الحالة</th><th>الصوت</th></tr></thead><tbody>'+log+'</tbody></table></div>'+
+    '</div>'+
+    '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">غرفة المشرفين (المشرفين بس)</h2>'+
+      '<div id="supRoomBox"><div class="empty">بيتحمّل…</div></div>'+
+      '<div class="row" style="margin-top:10px"><input id="supMsg" type="text" placeholder="رسالة لمشرفي المجموعة"><button class="btn" id="supSend" style="flex:0 0 auto;width:auto">إرسال</button></div>'+
+    '</div>'+
+    '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">غرفة الأطفال</h2>'+
+      '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>الرسالة</th><th>الوقت</th><th></th></tr></thead><tbody>'+chatRows(g.chat)+'</tbody></table></div>'+
+    '</div>'+
+  '</div>';
+}
+
+function viewStaff(){
+  return '<div class="wrap wide">'+brand()+
+    '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">الغرفة الإدارية</h2>'+
+      '<button class="link-btn" id="backHome">رجوع</button></div>'+
+    '<div class="card"><p class="hint" style="margin-top:0">غرفة المشرفين والمديرين بس، الأطفال مش بيدخلوها.</p>'+
+      '<div id="staffBox"><div class="empty">بيتحمّل…</div></div>'+
+      '<div class="row" style="margin-top:10px"><input id="staffMsg" type="text" placeholder="رسالة للإدارة"><button class="btn" id="staffSend" style="flex:0 0 auto;width:auto">إرسال</button></div>'+
+    '</div>'+
+  '</div>';
+}
+
+function inviteBoxHtml(kind){
+  var v = kind==='sup' ? S.lastSup : S.lastMgr;
+  if (!v) return '';
+  var link = location.origin + location.pathname + '?invite=' + v.code;
+  return '<div class="ok">دعوة '+esc(v.name)+': <span class="code">'+esc(v.code)+'</span></div>'+
+    '<div class="link-box">'+esc(link)+'</div>'+
+    '<p class="hint">الكود مرة واحدة. يفتح اللينك أو يكتب الكود في «دخول الإدارة».</p>';
 }
 
 function codeBoxHtml(){
@@ -545,101 +783,55 @@ function chatRows(list){
   }).join('');
 }
 
-function viewAdmin(){
-  var a = S.admin || {groups:[], children:[], log:[], chat:[]};
-  var scoped = (a.scope==='group');
-  var tabs = (a.groups||[]).map(function(g){
-    return '<button class="gtab '+(g.id===a.groupId?'on':'')+'" data-group="'+esc(g.id)+'">'+esc(g.name)+' ('+g.kids+')</button>';
-  }).join('') || '<span class="hint">مفيش مجموعات بعد — اعمل مجموعة الأول.</span>';
-  var groupName = ((a.groups||[]).filter(function(g){return g.id===a.groupId})[0]||{}).name || '';
-  var sups = (a.supervisors&&a.supervisors.length) ? a.supervisors.map(function(x){
-    return '<tr><td>'+esc(x.name)+'</td><td><span class="code">'+esc(x.code)+'</span></td>'+
-      '<td>'+(x.used?'<span class="chip ok">دخل</span>':'<span class="chip wait">لسه</span>')+'</td></tr>';
-  }).join('') : '<tr><td colspan="3" class="empty">مفيش مشرفين غيرك في المجموعة دي.</td></tr>';
-
-  var kids = (a.children&&a.children.length) ? a.children.map(function(c){
-    return '<tr><td>'+esc(c.name)+'</td><td><span class="code">'+esc(c.code)+'</span></td>'+
-      '<td>'+(c.used?'<span class="chip ok">مستخدم</span>':'<span class="chip wait">لسه</span>')+'</td>'+
-      '<td style="font-size:12px;color:#6b7b74">'+esc(c.last||'—')+'</td>'+
-      '<td><button class="btn sm ghost" data-newcode="'+esc(c.id)+'" data-name="'+esc(c.name)+'">كود جديد</button></td></tr>';
-  }).join('') : '<tr><td colspan="5" class="empty">مفيش أطفال في المجموعة دي.</td></tr>';
-
-  var log = (a.log&&a.log.length) ? a.log.map(function(r){
-    var st = STATUS[r.status] || STATUS.pending;
-    var audio = r.audio ? '<audio controls preload="none" src="'+esc(r.audio)+'" style="height:34px;max-width:190px"></audio>'
-                        : '<span style="color:#9aa5a1">—</span>';
-    return '<tr><td>'+esc(r.name)+'</td><td>'+esc(prayerLabel(r.prayer))+'</td><td class="code">'+esc(r.time)+'</td>'+
-      '<td><span class="chip '+st.cls+'">'+st.text+'</span></td><td>'+audio+'</td></tr>';
-  }).join('') : '<tr><td colspan="5" class="empty">مفيش تسجيلات النهارده في المجموعة دي.</td></tr>';
-
-  return '<div class="wrap wide">'+brand()+
-    '<div class="card">'+
-      '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">'+(scoped?('مجموعة: '+esc(groupName)):'المجموعات')+'</h2>'+
-        (a.demo?'<button class="btn sm danger" id="resetDemo">تصفير التجربة</button>'
-               :'<a class="btn sm ghost" href="'+esc(a.sheetUrl||'#')+'" target="_blank" rel="noopener">فتح الشيت</a>')+'</div>'+
-      (scoped?('<p class="hint" style="margin-top:0">انت مشرف على المجموعة دي بس.</p>')
-             :('<div class="groups">'+tabs+'</div>'+
-               '<div class="row"><input id="groupName" type="text" placeholder="اسم مجموعة جديدة"><button class="btn" id="addGroup" style="flex:0 0 auto;width:auto">إضافة</button></div>'))+
-    '</div>'+
-    '<div class="card">'+
-      '<h2 style="font-size:19px;color:var(--green);margin-bottom:10px">إضافة طفل للمجموعة</h2>'+
-      '<div class="row"><input id="kidName" type="text" placeholder="اسم الطفل"><button class="btn" id="addKid" style="flex:0 0 auto;width:auto">توليد كود</button></div>'+
-      '<div id="newCodeBox">'+codeBoxHtml()+'</div>'+
-    '</div>'+
-    '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">المشرفون</h2>'+
-      '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>كود الدعوة</th><th>الحالة</th></tr></thead><tbody>'+sups+'</tbody></table></div>'+
-      '<div class="row" style="margin-top:10px"><input id="supName" type="text" placeholder="اسم مشرف جديد"><button class="btn" id="addSup" style="flex:0 0 auto;width:auto">دعوة</button></div>'+
-      '<div id="supCodeBox">'+supCodeHtml()+'</div>'+
-    '</div>'+
-    '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">الأطفال والأكواد</h2>'+
-      '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>الكود</th><th>الحالة</th><th>آخر تسجيل</th><th></th></tr></thead><tbody>'+kids+'</tbody></table></div>'+
-    '</div>'+
-    '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">سجل النهارده</h2>'+
-      '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>الصلاة</th><th>الوقت</th><th>الحالة</th><th>الصوت</th></tr></thead><tbody>'+log+'</tbody></table></div>'+
-      (a.demo?'<p class="hint">ده عرض تجريبي على الجهاز. في النسخة النهائية ده يبقى Google Sheet حقيقي، ولكل مجموعة تبويب فيه.</p>':'')+
-    '</div>'+
-    '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">رسايل الغرفة</h2>'+
-      '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>الرسالة</th><th>الوقت</th><th></th></tr></thead><tbody>'+chatRows(a.chat)+'</tbody></table></div>'+
-    '</div>'+
-    '<p class="foot"><button class="link-btn" id="logout">تسجيل خروج</button></p>'+
-  '</div>';
-}
-
 /* ============ الأحداث ============ */
 document.addEventListener('click', function(e){
   var t = e.target;
   if (t.id==='toAdmin'){ S.view='adminLogin'; render(); return }
   if (t.id==='doLogin'){ doLogin(); return }
   if (t.id==='doAdminLogin'){ doAdminLogin(); return }
-  if (t.id==='addKid'){ addKid(); return }
-  if (t.id==='addGroup'){ addGroup(); return }
-  if (t.id==='addSup'){ addSup(); return }
   if (t.id==='logout'){ localStorage.removeItem('salah_token'); localStorage.removeItem('salah_name');
-    sessionStorage.removeItem('salah_admin'); sessionStorage.removeItem('salah_sup');
-    S.token=null; S.adminToken=null; S.supToken=null; S.supGroup=null; S.view='login'; render(); return }
-  if (t.id==='resetDemo'){ Local.resetDemo(); toast('اتصفّرت التجربة'); refreshAdmin(); return }
+    sessionStorage.removeItem('salah_admin');
+    S.token=null; S.adminToken=null; S.home=null; S.group=null; S.view='login'; stopRoomTimers(); render(); return }
+  if (t.id==='backHome'){ stopRoomTimers(); if (S.view==='group'||S.view==='staff'){ S.view='adminHome'; loadAdminHome(); } else { stopChatPoll(); S.view='home'; render(); } return }
+  if (t.id==='resetDemo'){ Local.resetDemo(); toast('اتصفّرت التجربة'); loadAdminHome(); return }
+  if (t.id==='addGroup'){ addGroup(); return }
+  if (t.id==='addSupervisor'){ addSupervisor(); return }
+  if (t.id==='addManager'){ addManager(); return }
+  if (t.id==='addChild'){ addChild(); return }
   if (t.id==='openChat'){ openChat(); return }
-  if (t.id==='backHome'){ stopChatPoll(); S.view='home'; render(); return }
+  if (t.id==='openStaff'){ openStaff(); return }
+  if (t.id==='staffSend'){ sendStaff(); return }
+  if (t.id==='supSend'){ sendSupMsg(); return }
   if (t.id==='sendMsg'){ sendMsg(); return }
   if (t.id==='micBtn'){ toggleRec(); return }
   if (t.id==='sendAudio'){ sendAudio(); return }
   if (t.id==='skipAudio'){ closeSheet(); return }
-  if (t.id==='copyLink'){ copyText(t.getAttribute('data-text')); return }
   if (t.getAttribute){
-    if (t.getAttribute('data-pray')){ markPrayer(t.getAttribute('data-pray')); return }
-    if (t.getAttribute('data-newcode')){ newCode(t.getAttribute('data-newcode'), t.getAttribute('data-name')); return }
-    if (t.getAttribute('data-delmsg')){ delMsg(t.getAttribute('data-delmsg')); return }
-    if (t.getAttribute('data-group')){ S.adminGroupId=t.getAttribute('data-group'); refreshAdmin(); return }
+    var a1=t.getAttribute('data-open-group'); if (a1){ openGroup(a1); return }
+    var a2=t.getAttribute('data-delchild'); if (a2){ delChild(a2, t.getAttribute('data-name')); return }
+    var a3=t.getAttribute('data-newcode'); if (a3){ newChildCode(a3, t.getAttribute('data-name')); return }
+    var a4=t.getAttribute('data-delmsg'); if (a4){ delMsg(a4); return }
+    var a5=t.getAttribute('data-pray'); if (a5){ markPrayer(a5); return }
+    var a6=t.getAttribute('data-delsup'); if (a6){ delSupMsg(a6); return }
+    var a7=t.getAttribute('data-delstaff'); if (a7){ delStaffMsg(a7); return }
   }
+});
+
+document.addEventListener('change', function(e){
+  var t=e.target;
+  if (t.getAttribute && t.getAttribute('data-assign')){ assignSupervisor(t.getAttribute('data-assign'), t.checked) }
 });
 
 document.addEventListener('keydown', function(e){
   if (e.key!=='Enter') return;
   if (e.target && e.target.id==='code'){ doLogin() }
   if (e.target && e.target.id==='pin'){ doAdminLogin() }
-  if (e.target && e.target.id==='kidName'){ addKid() }
+  if (e.target && e.target.id==='kidName'){ addChild() }
   if (e.target && e.target.id==='groupName'){ addGroup() }
-  if (e.target && e.target.id==='supName'){ addSup() }
+  if (e.target && e.target.id==='supName'){ addSupervisor() }
+  if (e.target && e.target.id==='mgrName'){ addManager() }
+  if (e.key==='Enter' && e.target && e.target.id==='supMsg'){ sendSupMsg() }
+  if (e.key==='Enter' && e.target && e.target.id==='staffMsg'){ sendStaff() }
   if (e.target && e.target.id==='msgInput'){ sendMsg() }
 });
 
@@ -662,72 +854,120 @@ function doLogin(){
 function doAdminLogin(){
   var val=($('pin').value||'').trim(), box=$('adminMsg');
   if (!val){ box.innerHTML='<div class="err">اكتب الرقم أو الكود.</div>'; return }
-  var tryPin = function(){
+  var fail=function(msg){ box.innerHTML='<div class="err">'+esc(msg||'الرقم غلط')+'</div>' };
+  var tryPin=function(){
     API.call('adminLogin',{pin:val}).then(function(r){
-      if (!r||!r.ok){ box.innerHTML='<div class="err">'+esc((r&&r.error)||'الرقم غلط')+'</div>'; return }
-      S.adminToken=r.adminToken; S.supToken=null; S.supGroup=null;
-      sessionStorage.setItem('salah_admin', r.adminToken);
-      sessionStorage.removeItem('salah_sup');
-      refreshAdmin();
-    }).catch(function(err){ box.innerHTML='<div class="err">'+esc(err.message)+'</div>' });
+      if (!r||!r.ok){ fail((r&&r.error)); return }
+      enterAdmin(r);
+    }).catch(function(e){ fail(e.message) });
   };
   if (/^[0-9]{6}$/.test(val)){
-    API.call('supLogin',{code:val}).then(function(r){
-      if (r && r.ok){
-        S.supToken=r.supToken; S.supGroup=r.groupId; S.supName=r.name; S.adminToken=null;
-        sessionStorage.setItem('salah_sup', JSON.stringify({token:r.supToken, gid:r.groupId, name:r.name}));
-        sessionStorage.removeItem('salah_admin');
-        refreshAdmin();
-      } else { tryPin() }
+    API.call('inviteLogin',{code:val}).then(function(r){
+      if (r && r.ok){ enterAdmin(r) } else { tryPin() }
     }).catch(tryPin);
   } else { tryPin() }
 }
 
-function loadHome(){
-  API.call('session',{token:S.token}).then(function(r){
-    if (!r||!r.ok){ S.view='login'; render(); return }
-    S.session=r; S.name=r.name; S.group=r.group||''; S.view='home'; render();
-    if (location.hash==='#chat'){ openChat() }
-  }).catch(function(){ S.view='login'; render() });
+function enterAdmin(r){
+  S.adminToken=r.token; S.role=r.role; S.adminName=r.name||'';
+  sessionStorage.setItem('salah_admin', JSON.stringify({token:r.token, role:r.role, name:r.name||''}));
+  S.view='adminHome';
+  loadAdminHome();
 }
 
-function refreshAdmin(){
-  API.call('adminData',{adminToken:S.adminToken, supToken:S.supToken, groupId:S.adminGroupId}).then(function(r){
+function loadAdminHome(){
+  API.call('adminHome',{token:S.adminToken}).then(function(r){
     if (!r||!r.ok){ S.view='adminLogin'; render(); return }
-    S.admin=r; S.adminGroupId=r.groupId; S.view='admin'; render();
+    S.home=r; S.view='adminHome'; render();
   }).catch(function(){ S.view='adminLogin'; render() });
+}
+
+function openGroup(gid){
+  S.groupId=gid;
+  API.call('groupData',{token:S.adminToken, groupId:gid}).then(function(r){
+    if (!r||!r.ok){ toast((r&&r.error)||'مش قادر أفتح المجموعة'); return }
+    S.group=r; S.view='group'; render(); startSupRoom();
+  });
+}
+
+function reloadGroup(){
+  API.call('groupData',{token:S.adminToken, groupId:S.groupId}).then(function(r){
+    if (r&&r.ok){ S.group=r; S.view='group'; render() }
+  });
 }
 
 function addGroup(){
   var el=$('groupName'); if(!el) return;
   var name=(el.value||'').trim();
   if (name.length<2){ toast('اكتب اسم المجموعة'); return }
-  API.call('adminAddGroup',{adminToken:S.adminToken, name:name}).then(function(r){
+  API.call('addGroup',{token:S.adminToken, name:name}).then(function(r){
     if (!r||!r.ok){ toast((r&&r.error)||'حصلت مشكلة'); return }
-    el.value=''; S.adminGroupId=r.id; toast('اتعملت مجموعة '+r.name); refreshAdmin();
+    el.value=''; toast('اتعملت مجموعة '+r.name); loadAdminHome();
   });
 }
 
-function addKid(){
+function addSupervisor(){
+  var el=$('supName'); if(!el) return;
+  var name=(el.value||'').trim();
+  if (name.length<2){ toast('اكتب اسم المشرف'); return }
+  API.call('addSupervisor',{token:S.adminToken, name:name}).then(function(r){
+    if (!r||!r.ok){ toast((r&&r.error)||'حصلت مشكلة'); return }
+    S.lastSup={name:r.name, code:r.code}; el.value='';
+    loadAdminHome(); toast('دعوة '+r.name+' جاهزة');
+  });
+}
+
+function addManager(){
+  var el=$('mgrName'); if(!el) return;
+  var name=(el.value||'').trim();
+  if (name.length<2){ toast('اكتب اسم المدير'); return }
+  API.call('addManager',{token:S.adminToken, name:name}).then(function(r){
+    if (!r||!r.ok){ toast((r&&r.error)||'حصلت مشكلة'); return }
+    S.lastMgr={name:r.name, code:r.code}; el.value='';
+    loadAdminHome(); toast('دعوة '+r.name+' جاهزة');
+  });
+}
+
+function addChild(){
   var el=$('kidName'); if(!el) return;
   var name=(el.value||'').trim();
   if (name.length<2){ toast('اكتب اسم الطفل'); return }
-  if (!S.adminGroupId){ toast('اعمل مجموعة الأول'); return }
-  API.call('adminAddChild',{adminToken:S.adminToken, groupId:S.adminGroupId, name:name}).then(function(r){
+  API.call('addChild',{token:S.adminToken, groupId:S.groupId, name:name}).then(function(r){
     if (!r||!r.ok){ toast((r&&r.error)||'حصلت مشكلة'); return }
-    S.lastCode = {name:r.name, code:r.code};
-    el.value='';
-    refreshAdmin();
+    S.lastCode={name:r.name, code:r.code};
+    el.value=''; reloadGroup();
+    toast('كود '+r.name+': '+r.code);
   });
 }
 
-function newCode(childId, name){
-  API.call('adminNewCode',{adminToken:S.adminToken, childId:childId}).then(function(r){
+function delChild(id, name){
+  if (!confirmDelete(name)) return;
+  API.call('deleteChild',{token:S.adminToken, childId:id}).then(function(r){
+    if (r&&r.ok){ toast('اتحذف '+name); S.lastCode=null; reloadGroup() } else { toast((r&&r.error)||'مش اتحذف') }
+  });
+}
+
+function confirmDelete(name){
+  if (window.__delOk === name){ window.__delOk=null; return true }
+  window.__delOk = name;
+  toast('دوس «حذف» تاني لتأكيد حذف '+name);
+  return false;
+}
+
+function newChildCode(id, name){
+  API.call('newChildCode',{token:S.adminToken, childId:id}).then(function(r){
     if (!r||!r.ok){ toast('حصلت مشكلة'); return }
-    var link = location.origin + location.pathname + '?code=' + r.code;
+    S.lastCode={name:name, code:r.code};
+    reloadGroup();
     toast('كود جديد لـ '+name+': '+r.code);
-    S.lastCode = {name:name, code:r.code};
-    refreshAdmin();
+  });
+}
+
+function assignSupervisor(supId, on){
+  API.call('assignSupervisor',{token:S.adminToken, supervisorId:supId, groupId:S.groupId, on:on}).then(function(r){
+    if (!r||!r.ok){ toast((r&&r.error)||'حصلت مشكلة'); return }
+    reloadGroup();
+    toast(on?'اتضاف للمجموعة':'اتشال من المجموعة');
   });
 }
 
@@ -777,8 +1017,8 @@ function sendMsg(){
 }
 
 function delMsg(id){
-  API.call('chatDelete',{adminToken:S.adminToken, id:id}).then(function(r){
-    if (r&&r.ok){ toast('اتمسحت'); refreshAdmin() } else { toast('مش اتمسحت') }
+  API.call('chatDelete',{token:S.adminToken, id:id}).then(function(r){
+    if (r&&r.ok){ toast('اتمسحت'); reloadGroup() } else { toast('مش اتمسحت') }
   });
 }
 
@@ -859,6 +1099,53 @@ function sendAudio(){
   reader.readAsDataURL(REC.blob);
 }
 
+/* ============ غرف المشرفين والإدارة ============ */
+var SUP={timer:null}, STAFF={timer:null};
+function stopRoomTimers(){ if(SUP.timer){clearInterval(SUP.timer);SUP.timer=null} if(STAFF.timer){clearInterval(STAFF.timer);STAFF.timer=null} }
+function roomRows(list, attr){
+  if(!list||!list.length) return '<tr><td colspan="4" class="empty">مفيش رسايل.</td></tr>';
+  return list.map(function(m){
+    return '<tr><td>'+esc(m.name)+'</td><td style="max-width:320px">'+esc(m.text)+'</td><td class="code">'+esc(m.time)+'</td>'+
+      '<td><button class="btn sm danger" '+attr+'="'+esc(m.id)+'">مسح</button></td></tr>';
+  }).join('');
+}
+function supRoomTable(list){
+  return '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>الرسالة</th><th>الوقت</th><th></th></tr></thead><tbody>'+roomRows(list,'data-delsup')+'</tbody></table></div>';
+}
+function loadSupRoom(){
+  if(!S.group || !S.group.group) return;
+  API.call('supChatList',{token:S.adminToken, groupId:S.group.group.id}).then(function(r){
+    var b=$('supRoomBox'); if(!b) return;
+    if(!r||!r.ok){ b.innerHTML='<div class="empty">'+esc((r&&r.error)||'مش مسموح')+'</div>'; return }
+    b.innerHTML=supRoomTable(r.messages);
+  });
+}
+function startSupRoom(){ stopRoomTimers(); loadSupRoom(); SUP.timer=setInterval(loadSupRoom, 8000) }
+function sendSupMsg(){
+  var i=$('supMsg'); if(!i) return; var txt=i.value.trim(); if(!txt) return;
+  i.value='';
+  API.call('supChatSend',{token:S.adminToken, groupId:S.group.group.id, text:txt}).then(function(r){
+    if(r&&r.ok) loadSupRoom(); else toast((r&&r.error)||'مش اتبعتت');
+  });
+}
+function delSupMsg(id){ API.call('supChatDelete',{token:S.adminToken, id:id}).then(function(){ loadSupRoom() }) }
+function openStaff(){ stopRoomTimers(); S.view='staff'; render(); loadStaff(); STAFF.timer=setInterval(loadStaff, 8000) }
+function loadStaff(){
+  API.call('staffList',{token:S.adminToken}).then(function(r){
+    var b=$('staffBox'); if(!b) return;
+    if(!r||!r.ok){ b.innerHTML='<div class="empty">'+esc((r&&r.error)||'مش مسموح')+'</div>'; return }
+    b.innerHTML='<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>الرسالة</th><th>الوقت</th><th></th></tr></thead><tbody>'+roomRows(r.messages,'data-delstaff')+'</tbody></table></div>';
+  });
+}
+function sendStaff(){
+  var i=$('staffMsg'); if(!i) return; var txt=i.value.trim(); if(!txt) return;
+  i.value='';
+  API.call('staffSend',{token:S.adminToken, text:txt}).then(function(r){
+    if(r&&r.ok) loadStaff(); else toast((r&&r.error)||'مش اتبعتت');
+  });
+}
+function delStaffMsg(id){ API.call('staffDelete',{token:S.adminToken, id:id}).then(function(){ loadStaff() }) }
+
 /* ============ إقلاع ============ */
 (function boot(){
   var m = /[?&]code=(\d{6})/.exec(location.search);
@@ -877,28 +1164,21 @@ function sendAudio(){
     });
     return;
   }
-  var sm = /[?&]sup=(\d{6})/.exec(location.search);
-  if (sm){
-    API.call('supLogin',{code:sm[1]}).then(function(r){
-      if (r && r.ok){
-        S.supToken=r.supToken; S.supGroup=r.groupId; S.supName=r.name; S.adminToken=null;
-        sessionStorage.setItem('salah_sup', JSON.stringify({token:r.supToken, gid:r.groupId, name:r.name}));
-        history.replaceState({}, '', location.pathname);
-        refreshAdmin();
-      } else {
+  var inv = /[?&]invite=(\d{6})/.exec(location.search);
+  if (inv){
+    API.call('inviteLogin',{code:inv[1]}).then(function(r){
+      if (r && r.ok){ history.replaceState({}, '', location.pathname); enterAdmin(r) }
+      else {
         S.view='adminLogin'; render();
         var b=$('adminMsg'); if(b) b.innerHTML='<div class="err">'+esc((r&&r.error)||'الدعوة مش صالحة')+'</div>';
       }
     });
     return;
   }
-  var supRaw = sessionStorage.getItem('salah_sup');
-  if (supRaw){
-    try { var sup=JSON.parse(supRaw); S.supToken=sup.token; S.supGroup=sup.gid; S.supName=sup.name; refreshAdmin(); return } catch(e){}
+  var admRaw = sessionStorage.getItem('salah_admin');
+  if (admRaw){
+    try { var adm=JSON.parse(admRaw); S.adminToken=adm.token; S.role=adm.role; S.adminName=adm.name||''; loadAdminHome(); return } catch(e){}
   }
-  var adm = sessionStorage.getItem('salah_admin');
-  if (adm && location.hash!=='#adminlogin'){ S.adminToken=adm; refreshAdmin(); return }
-  if (location.hash==='#admin'){ S.view='adminLogin'; render(); return }
   var tok = localStorage.getItem('salah_token');
   if (tok){ S.token=tok; S.name=localStorage.getItem('salah_name')||''; loadHome(); return }
   S.view='login'; render();
