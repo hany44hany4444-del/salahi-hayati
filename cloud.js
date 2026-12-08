@@ -146,6 +146,12 @@
     });
   };
 
+  Cloud.prayerTimes = function(){
+    return adhanTimes().then(function(t){
+      return {ok:true, times:{fajr:t.fajr, dhuhr:t.dhuhr, asr:t.asr, maghrib:t.maghrib, isha:t.isha}, now:nowHM()};
+    });
+  };
+
   /* ---------- الغرف ---------- */
   function gidFor(m, arg){
     var gid = (arg && arg.groupId) || m.groupId;
