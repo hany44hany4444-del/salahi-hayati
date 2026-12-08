@@ -547,6 +547,10 @@ var Local = (function(){
       return {ok:true};
     },
 
+    inboxPull: function(arg){
+      return {ok:true, items:[]};
+    },
+
     dmList: function(arg){
       var d=db(), ch=childByToken(d, arg&&arg.token), rr=roleOf(d, arg&&arg.token);
       var me = ch ? ('c:'+ch.id) : (rr ? ('a:'+String(rr.name||'admin')) : '');
@@ -2301,7 +2305,6 @@ function chatDenied(box, w, gid){
 function paintMsgs(list){
   var box=$('msgs'); if (!box) return;
   var arr = (list||[]);
-  if (CH.kind!=='dm') arr = arr.filter(function(m){ return !m.dm });
   if (CH.filter) arr = arr.filter(CH.filter);
   var tapDm = (CH.kind==='kids' || CH.kind==='dm');
   box.innerHTML = arr.map(function(m){
@@ -2920,6 +2923,15 @@ function inboxSyncPrayers(){
 }
 function inboxSyncMessages(){
   if (!S.token) return;
+  API.call('inboxPull', {token: S.token}).then(function(r){
+    if (!r || !r.ok) return;
+    (r.items||[]).forEach(function(it){
+      if (!it || !it.id) return;
+      if (it.from === S.token) return;
+      inboxAdd({id:'dmi-'+it.id, ts: it.ts || Date.now(), kind:'msg', read:false,
+        title: it.fromName || 'رسالة', body: it.text || ''});
+    });
+  }).catch(function(){});
   API.call('chatList', {token: S.token}).then(function(r){
     if (!r || !r.ok) return;
     (r.messages||[]).forEach(function(m){

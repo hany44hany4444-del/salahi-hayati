@@ -237,7 +237,7 @@
         .then(function(snap){
           var list=[];
           snap.forEach(function(d){ var r=d.data();
-            list.push({id:d.id, name:r.name, text:r.text, time:r.time, ts:r.ts||0, bot:!!r.bot, kind:r.kind||'text', media:r.media||'', dur:r.dur||'', fname:r.fname||'', uid:r.uid||'', seen:r.seen||[], reply:r.reply||null, to:r.to||'', dm:r.dm||''}) });
+            list.push({id:d.id, name:r.name, text:r.text, time:r.time, ts:r.ts||0, bot:!!r.bot, kind:r.kind||'text', media:r.media||'', dur:r.dur||'', fname:r.fname||'', uid:r.uid||'', seen:r.seen||[], reply:r.reply||null, to:r.to||''}) });
           return {ok:true, messages:list, more:list.length===CHAT_PAGE};
         });
     });
@@ -283,39 +283,32 @@
     });
   };
 
-  /* ---------- المحادثات المباشرة (شخص لشخص) ---------- */
+  /* ---------- المحادثات المباشرة (شخص لشخص) — مجموعة منفصلة ومقفولة ---------- */
   function dmPair(a,b){
     a=String(a||''); b=String(b||'');
     if (!a || !b || a===b) return '';
     return (a<b) ? (a+'__'+b) : (b+'__'+a);
   }
-  function dmPeerOk(m, gid, peer){
-    if (!peer) return Promise.resolve(false);
-    // الطفل والمشرف مش مسموح لهم يقراوا سجل عضو تاني (قواعد فايرستور)، فمش بنحاول
-    if (!isAdminRole(m.role)) return Promise.resolve(true);
-    return memberOf(peer).then(function(p){
-      if (!p) return false;
-      if (isAdminRole(p.role)) return true;
-      if (p.groupId===gid) return true;
-      if ((p.groupIds||[]).indexOf(gid)>=0) return true;
-      return false;
+  function dmEnsure(uid, peer, pair){
+    var ref = db.collection('dms').doc(pair);
+    return ref.get().then(function(d){
+      if (d.exists) return true;
+      return ref.set({members:[uid,peer].sort(), createdAt:Date.now()}, {merge:true})
+        .then(function(){ return true }).catch(function(){ return true });
     }).catch(function(){ return true });
   }
   Cloud.dmList = function(arg){
     var uid = arg && arg.token, peer = String((arg&&arg.peer)||'');
     return requireMember(uid).then(function(m){
-      var gid = gidFor(m,arg);
       var pair = dmPair(uid, peer);
       if (!pair) throw new Error('مفيش شخص');
-      return dmPeerOk(m, gid, peer).then(function(ok){
-        if (!ok) throw new Error('مش مسموح');
-        return db.collection('groups').doc(gid).collection('chat').where('dm','==',pair).limit(100).get()
+      return dmEnsure(uid, peer, pair).then(function(){
+        return db.collection('dms').doc(pair).collection('msgs').orderBy('ts').limitToLast(60).get()
           .then(function(snap){
             var list=[];
             snap.forEach(function(d){ var r=d.data();
               list.push({id:d.id, name:r.name||'', text:r.text||'', time:r.time||'', ts:r.ts||0, uid:r.uid||'',
                          kind:r.kind||'text', media:r.media||'', dur:r.dur||'', fname:r.fname||'', reply:r.reply||null}) });
-            list.sort(function(a,b){ return (a.ts||0)-(b.ts||0) });
             return {ok:true, messages:list, peer:peer};
           });
       });
@@ -331,19 +324,34 @@
     if (media && media.length>800000) return Promise.resolve({ok:false, error:'الملف كبير — جرّب حاجة أصغر'});
     if (txt && hasLink(txt)) return Promise.resolve({ok:false, error:'ممنوع تبعت روابط'});
     return requireMember(uid).then(function(m){
-      var gid = gidFor(m,arg);
       var pair = dmPair(uid, peer);
       if (!pair) throw new Error('مفيش شخص');
-      return dmPeerOk(m, gid, peer).then(function(ok){
-        if (!ok) throw new Error('مش مسموح');
-        var d = {name:m.name, text:txt, time:nowHM(), ts:Date.now(), uid:uid, role:m.role, kind:kind, seen:[], dm:pair, to:peer};
+      return dmEnsure(uid, peer, pair).then(function(){
+        var d = {name:m.name, text:txt, time:nowHM(), ts:Date.now(), uid:uid, role:m.role, kind:kind, seen:[]};
         var rp = cleanReply(arg && arg.reply); if (rp) d.reply = rp;
         if (media) d.media = media;
         if (arg && arg.dur) d.dur = String(arg.dur).slice(0,6);
         if (arg && arg.fname) d.fname = String(arg.fname).slice(0,60);
-        return db.collection('groups').doc(gid).collection('chat').add(d).then(function(){ return {ok:true} });
+        return db.collection('dms').doc(pair).collection('msgs').add(d).then(function(){
+          return db.collection('inbox').doc(peer).collection('items').add({
+            from:uid, fromName:m.name||'', text:(txt||'رسالة').slice(0,80), ts:Date.now(), kind:'dm', pair:pair
+          }).catch(function(){ return true });
+        }).then(function(){ return {ok:true} });
       });
     });
+  };
+  // وارد المحادثات المباشرة: كل واحد بيقرا الوارد بتاعه هو بس
+  Cloud.inboxPull = function(arg){
+    var uid = arg && arg.token;
+    return requireMember(uid).then(function(){
+      return db.collection('inbox').doc(uid).collection('items').orderBy('ts','desc').limit(30).get()
+        .then(function(q){
+          var a=[];
+          q.forEach(function(d){ var r=d.data();
+            a.push({id:d.id, from:r.from||'', fromName:r.fromName||'', text:r.text||'', ts:r.ts||0, kind:r.kind||'dm'}) });
+          return {ok:true, items:a};
+        });
+    }).catch(function(){ return {ok:true, items:[]} });
   };
 
   /* ---------- غرفة المشرفين لكل مجموعة ---------- */
@@ -1135,7 +1143,7 @@
     Cloud.groupData = function(a){ return memoCall('group:'+((a&&a.groupId)||''), 300000, function(){ return _group(a) }) };
     Cloud.groupLog = function(a){ return memoCall('log:'+((a&&a.groupId)||'')+':'+((a&&a.range)||'day'), 60000, function(){ return _log(a) }) };
     Cloud.rank = function(a){ return memoCall('rank:'+((a&&a.token)||'')+':'+((a&&a.range)||'month'), 60000, function(){ return _rank(a) }) };
-    var WRITES = ['addGroup','addChild','delChild','newChildCode','addSupervisor','assignSupervisor','addManager','markPrayer','saveTemplates','chatSend','dmSend','supChatSend','staffSend','adminChatSend','chatDelete','supChatDelete','staffDelete','adminChatDelete','postAdhan','exportSheet'];
+    var WRITES = ['addGroup','addChild','delChild','newChildCode','addSupervisor','assignSupervisor','addManager','markPrayer','saveTemplates','chatSend','dmSend','inboxPull','supChatSend','staffSend','adminChatSend','chatDelete','supChatDelete','staffDelete','adminChatDelete','postAdhan','exportSheet'];
     WRITES.forEach(function(n){
       var f = Cloud[n]; if (typeof f !== 'function') return;
       Cloud[n] = function(a){ Cloud.clearCache(); return f(a) };

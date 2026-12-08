@@ -325,13 +325,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="79">
-<script>window.APP_VERSION="79";</script>
-<script src="fb-sdk-10.12.2.min.js?v=79"></script>
+<meta name="app-version" content="80">
+<script>window.APP_VERSION="80";</script>
+<script src="fb-sdk-10.12.2.min.js?v=80"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=79"></script>
-<script src="cloud.js?v=79"></script>
-<script src="notify.js?v=79"></script>
+<script src="localdb.js?v=80"></script>
+<script src="cloud.js?v=80"></script>
+<script src="notify.js?v=80"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -555,6 +555,10 @@ var Local = (function(){
                    name:ch.name, text:txt, time:nowHM(), deleted:false, reply:(arg&&arg.reply)||null});
       save(d);
       return {ok:true};
+    },
+
+    inboxPull: function(arg){
+      return {ok:true, items:[]};
     },
 
     dmList: function(arg){
@@ -2311,7 +2315,6 @@ function chatDenied(box, w, gid){
 function paintMsgs(list){
   var box=$('msgs'); if (!box) return;
   var arr = (list||[]);
-  if (CH.kind!=='dm') arr = arr.filter(function(m){ return !m.dm });
   if (CH.filter) arr = arr.filter(CH.filter);
   var tapDm = (CH.kind==='kids' || CH.kind==='dm');
   box.innerHTML = arr.map(function(m){
@@ -2930,6 +2933,15 @@ function inboxSyncPrayers(){
 }
 function inboxSyncMessages(){
   if (!S.token) return;
+  API.call('inboxPull', {token: S.token}).then(function(r){
+    if (!r || !r.ok) return;
+    (r.items||[]).forEach(function(it){
+      if (!it || !it.id) return;
+      if (it.from === S.token) return;
+      inboxAdd({id:'dmi-'+it.id, ts: it.ts || Date.now(), kind:'msg', read:false,
+        title: it.fromName || 'رسالة', body: it.text || ''});
+    });
+  }).catch(function(){});
   API.call('chatList', {token: S.token}).then(function(r){
     if (!r || !r.ok) return;
     (r.messages||[]).forEach(function(m){
