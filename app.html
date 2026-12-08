@@ -741,7 +741,9 @@ function viewLogin(){
 }
 
 function viewHome(){
-  var t = S.session.today;
+  var raw = S.session && S.session.today;
+  var list = Array.isArray(raw) ? raw : ((raw && raw.prayers) || []);
+  var t = {prayers: list, dateLabel: (raw && raw.dateLabel) || ''};
   var done = t.prayers.filter(function(p){return p.recordedAt}).length;
   var ontime = t.prayers.filter(function(p){return p.status==='ontime'}).length;
   var cards = t.prayers.map(function(p){
