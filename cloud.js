@@ -272,36 +272,149 @@
   };
   Cloud.adminLogin = function(){ return Promise.resolve({ok:false, error:'ادخل بكود المدير.'}) };
 
-  /* ---------- أول مرة: مالك التطبيق ---------- */
-  Cloud.ownerExists = function(){
-    return signedIn()
-      .then(function(){ return db.collection('meta').doc('owner').get() })
-      .then(function(d){ return {ok:true, exists:d.exists} })
-      .catch(function(){ return {ok:true, exists:true} });
+  /* ---------- حساب المالك: اسم مستخدم + كلمة سر، مربوط بالجيميل ---------- */
+  var OWNER_EMAIL = 'hany44hany4444@gmail.com';
+  Cloud.OWNER_EMAIL = OWNER_EMAIL;
+
+  function pendGet(){ try { return JSON.parse(localStorage.getItem('salah_pending_owner')||'null') } catch(e){ return null } }
+  function pendSet(o){ try { localStorage.setItem('salah_pending_owner', JSON.stringify(o)) } catch(e){} }
+  function pendClear(){ try { localStorage.removeItem('salah_pending_owner') } catch(e){} }
+
+  function hashName(v){
+    var str = 'slh:' + String(v||'').trim().toLowerCase();
+    var enc = new TextEncoder().encode(str);
+    return crypto.subtle.digest('SHA-256', enc).then(function(buf){
+      var a = Array.prototype.slice.call(new Uint8Array(buf));
+      return a.map(function(x){ return ('0'+x.toString(16)).slice(-2) }).join('');
+    });
+  }
+  function authErrMsg(e){
+    var c = (e && e.code) || '';
+    if (c==='auth/wrong-password' || c==='auth/invalid-credential' || c==='auth/invalid-login-credentials' || c==='auth/user-not-found' || c==='auth/invalid-password') return 'اسم المستخدم أو كلمة السر غلط.';
+    if (c==='auth/email-already-in-use') return 'الجيميل ده عليه حساب بالفعل — اضغط «نسيت كلمة السر» واسترجعها.';
+    if (c==='auth/weak-password') return 'كلمة السر لازم ٦ حروف أو أرقام على الأقل.';
+    if (c==='auth/invalid-email') return 'الجيميل مش مظبوط.';
+    if (c==='auth/too-many-requests') return 'محاولات كتير — استنى دقيقة وجرب تاني.';
+    if (c==='auth/network-request-failed') return 'النت واقع — جرب تاني.';
+    if (c==='auth/operation-not-allowed') return 'دخول اسم المستخدم وكلمة السر مش مفعّل.';
+    return (e && e.message) || 'حصلت مشكلة';
+  }
+  function emailOf(login){
+    var v = String(login||'').trim();
+    if (v.indexOf('@') > -1) return Promise.resolve(v.toLowerCase());
+    return hashName(v).then(function(h){
+      return db.collection('loginmap').doc(h).get().then(function(d){
+        return d.exists ? String(d.data().email||'').toLowerCase() : '';
+      });
+    }).catch(function(){ return '' });
+  }
+
+  Cloud.ownerState = function(){
+    return signedIn().then(function(){
+      var cur = auth.currentUser;
+      var isMail = !!(cur && cur.email && cur.email.toLowerCase()===OWNER_EMAIL);
+      return db.collection('meta').doc('owner').get().then(function(d){
+        return {ok:true, hasOwner:d.exists, pending:(isMail && !d.exists), email:(isMail?cur.email:null)};
+      });
+    }).catch(function(){ return {ok:true, hasOwner:true, pending:false} });
   };
 
-  Cloud.setupOwner = function(arg){
-    var name = String((arg&&arg.name)||'').trim();
-    if (name.length < 2) return Promise.resolve({ok:false, error:'اكتب اسمك'});
-    return signedIn().then(function(u){
+  function writeOwnerDocs(u, name, username, email){
+    return hashName(username).then(function(h){
       var batch = db.batch();
-      batch.set(db.collection('members').doc(u.uid), {role:'owner', name:name, groupIds:[], code:'', createdAt:Date.now()});
-      batch.set(db.collection('meta').doc('owner'), {uid:u.uid, name:name, at:Date.now()});
+      batch.set(db.collection('members').doc(u.uid), {role:'owner', name:name, username:username, email:email, groupIds:[], code:'', createdAt:Date.now()});
+      batch.set(db.collection('meta').doc('owner'), {uid:u.uid, name:name, email:email, username:username, at:Date.now()});
+      batch.set(db.collection('loginmap').doc(h), {email:email, at:Date.now()});
       return batch.commit().then(function(){
+        pendClear();
         return {ok:true, token:u.uid, role:'owner', name:name};
+      }).catch(function(e){
+        return {ok:false, error:'الحساب اتعمل، بس تسجيله كمالك اترفض: '+((e&&e.message)||'')};
       });
     });
+  }
+
+  function finishOwner(u, name, username, email, fresh){
+    return u.reload().then(function(){
+      if (!u.emailVerified){
+        return {ok:false, pendingVerify:true, email:email,
+          error:(fresh?'بعتنا لينك تأكيد على ':'لسه محتاج تأكيد. ')+email+' — افتح جيميلك واضغط اللينك، وبعدها ارجع واضغط «تأكيد وتفعيل».'};
+      }
+      return u.getIdToken(true).then(function(){ return writeOwnerDocs(u, name, username, email) });
+    });
+  }
+
+  Cloud.ownerRegister = function(arg){
+    arg = arg || {};
+    var name = String(arg.name||'').trim();
+    var username = String(arg.username||'').trim();
+    var email = String(arg.email||'').trim().toLowerCase();
+    var password = String(arg.password||'');
+    var cur = auth.currentUser;
+    var continuing = !!(cur && cur.email && cur.email.toLowerCase()===OWNER_EMAIL);
+    if (continuing){
+      var p = pendGet() || {};
+      if (!name) name = String(p.name||'').trim();
+      if (!username) username = String(p.username||'').trim();
+      if (!name) name = 'المالك';
+      if (!username) return Promise.resolve({ok:false, error:'اكتب اسم المستخدم تاني.'});
+      return finishOwner(cur, name, username, OWNER_EMAIL, false);
+    }
+    if (name.length < 2) return Promise.resolve({ok:false, error:'اكتب اسمك.'});
+    if (!/^[A-Za-z0-9_\.]{3,20}$/.test(username)) return Promise.resolve({ok:false, error:'اسم المستخدم ٣ حروف على الأقل، حروف إنجليزي وأرقام و_ بس.'});
+    if (email !== OWNER_EMAIL) return Promise.resolve({ok:false, error:'حساب المالك مربوط بجيميل '+OWNER_EMAIL+' بس.'});
+    if (password.length < 6) return Promise.resolve({ok:false, error:'كلمة السر لازم ٦ حروف أو أرقام على الأقل.'});
+    return auth.createUserWithEmailAndPassword(email, password).then(function(cred){
+      var u = cred.user;
+      pendSet({name:name, username:username, email:email});
+      return u.updateProfile({displayName:name}).catch(function(){})
+        .then(function(){ return u.sendEmailVerification().catch(function(){}) })
+        .then(function(){ return finishOwner(u, name, username, email, true) });
+    }).catch(function(e){ return {ok:false, error:authErrMsg(e)} });
   };
 
-  Cloud.addOwnerCode = function(arg){
-    var uid = arg && arg.token, name = String((arg&&arg.name)||'المالك');
-    return requireMember(uid).then(function(m){
-      if (m.role !== 'owner') throw new Error('مش مسموح');
-      return newCode().then(function(code){
-        return db.collection('codes').doc(code).set({role:'owner', name:name, groupIds:[], used:false, createdAt:Date.now(), by:uid})
-          .then(function(){ return {ok:true, code:code} });
+  Cloud.ownerResend = function(){
+    var u = auth.currentUser;
+    if (!u || !u.email) return Promise.resolve({ok:false, error:'مفيش حساب مفتوح — اكتب بياناتك تاني.'});
+    return u.sendEmailVerification().then(function(){ return {ok:true, email:u.email} })
+      .catch(function(e){ return {ok:false, error:authErrMsg(e)} });
+  };
+
+  Cloud.ownerSignIn = function(arg){
+    var login = String((arg&&arg.login)||'').trim();
+    var password = String((arg&&arg.password)||'');
+    if (!login || !password) return Promise.resolve({ok:false, error:'اكتب اسم المستخدم وكلمة السر.'});
+    return emailOf(login).then(function(email){
+      if (!email) return {ok:false, error:'اسم المستخدم أو كلمة السر غلط.'};
+      return auth.signInWithEmailAndPassword(email, password).then(function(cred){
+        var u = cred.user;
+        return memberOf(u.uid).then(function(m){
+          if (!m || m.role !== 'owner'){
+            return auth.signOut().catch(function(){}).then(function(){
+              return {ok:false, error:'الحساب ده مش حساب مالك.'};
+            });
+          }
+          return {ok:true, token:u.uid, role:'owner', name:m.name||''};
+        });
       });
-    });
+    }).catch(function(e){ return {ok:false, error:authErrMsg(e)} });
+  };
+
+  Cloud.ownerReset = function(arg){
+    var login = String((arg&&arg.login)||'').trim();
+    if (!login) return Promise.resolve({ok:false, error:'اكتب اسم المستخدم أو الجيميل الأول.'});
+    return emailOf(login).then(function(email){
+      if (!email) return {ok:false, error:'مفيش حساب بالاسم ده — جرب الجيميل.'};
+      return auth.sendPasswordResetEmail(email).then(function(){
+        return {ok:true, email:email};
+      });
+    }).catch(function(e){ return {ok:false, error:authErrMsg(e)} });
+  };
+
+  Cloud.signOutOwner = function(){
+    var u = auth.currentUser;
+    if (u && u.email) return auth.signOut().then(function(){ return {ok:true} }).catch(function(){ return {ok:true} });
+    return Promise.resolve({ok:true});
   };
 
   /* ---------- لوحة الإدارة ---------- */
@@ -396,10 +509,9 @@
   };
 
   Cloud.addManager = function(arg){
-    var uid = arg && arg.token, name=String((arg&&arg.name)||'').trim();
-    if (name.length<2) return Promise.resolve({ok:false, error:'اكتب الاسم'});
+    var uid = arg && arg.token, name = String((arg&&arg.name)||'').trim();
     return requireMember(uid).then(function(m){
-      if (!isAdminRole(m.role)) throw new Error('مش مسموح');
+      if (m.role !== 'owner') throw new Error('تعيين النواب للمالك بس');
       return newCode().then(function(code){
         return db.collection('codes').doc(code).set({role:'manager', name:name, groupIds:[], used:false, createdAt:Date.now(), by:uid})
           .then(function(){
