@@ -812,8 +812,8 @@ function viewAdminHome(){
       '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">'+(isManager?'المجموعات':'مجموعاتي')+'</h2>'+
         '<button class="link-btn" id="logout">خروج</button></div>'+
       '<div class="groups">'+
-        (isManager?'<button class="gtab" id="openManagers">المديرين</button><button class="gtab" id="openTeam">الفريق</button>':'')+
-        '<button class="gtab" id="openRoomStaff">الغرفة الإدارية</button>'+
+        (isManager?'<button class="gtab" id="openManagers">المديرين</button>':'')+
+        '<button class="gtab" id="openTeam">المشرفين</button>'+
       '</div>'+
       '<div class="glist">'+groups+'</div>'+
       '<p class="hint">دوس على المجموعة تشوف الأطفال والسجل والغرف.</p>'+
@@ -823,23 +823,40 @@ function viewAdminHome(){
 }
 
 function viewTeam(){
-  var a = S.home || {supervisors:[], managers:[]};
-  var sups = (a.supervisors||[]).length ? a.supervisors.map(function(s){
-    return '<tr><td>'+esc(s.name)+'</td><td><span class="code">'+esc(s.code)+'</span></td>'+
-      '<td style="font-size:12px">'+esc((s.groupNames||[]).join('\u060C ')||'\u2014')+'</td>'+
+  var a = S.home || {supervisors:[]};
+  var isManager = (a.role==='owner' || a.role==='manager');
+  var rows = (a.supervisors||[]).length ? a.supervisors.map(function(s){
+    return '<tr><td><b style="color:var(--green)">'+esc(s.name)+'</b></td>'+
+      '<td style="font-size:12.5px">'+esc((s.groupNames||[]).join('\u060C ')||'\u2014')+'</td>'+
+      '<td><span class="code">'+esc(s.code)+'</span></td>'+
       '<td>'+(s.used?'<span class="chip ok">دخل</span>':'<span class="chip wait">لسه</span>')+'</td></tr>';
   }).join('') : '<tr><td colspan="4" class="empty">مفيش مشرفين بعد.</td></tr>';
-  var mgrBtn = '';
-  var mgr = '';
+  var listCard = isManager ? '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">المشرفون</h2>'+
+      '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>المجموعات</th><th>كود الدعوة</th><th>الحالة</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+      '<p class="hint">التعيين في المجموعات من جوه المجموعة، من تاب «المشرفون».</p>'+
+    '</div>' : '';
+  var add = isManager ? '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">مشرف جديد</h2>'+
+      '<div class="row"><input id="supName" type="text" placeholder="اسم المشرف"><button class="btn" id="addSupervisor" style="flex:0 0 auto;width:auto">توليد كود</button></div>'+
+      '<div id="supCodeBox">'+inviteBoxHtml('sup')+'</div>'+
+    '</div>' : '';
   return '<div class="wrap wide">'+brand()+
-    '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">الفريق</h2>'+
+    '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">المشرفين</h2>'+
       '<button class="link-btn" id="backBtn">رجوع</button></div>'+
-    '<div class="card"><div class="admin-head" style="margin-bottom:10px">'+
-        '<h2 style="font-size:19px;color:var(--green)">المشرفون</h2>'+mgrBtn+'</div>'+
-      '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>كود الدعوة</th><th>المجموعات</th><th>الحالة</th></tr></thead><tbody>'+sups+'</tbody></table></div>'+
-      '<p class="hint">أكواد المشرفين بتتولد من جوه المجموعة، من تاب «المشرفون».</p>'+
+    listCard+
+    add+
+    '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">شات المشرفين</h2>'+
+      '<div class="msgs" id="msgs"><div class="empty">بيتحمّل…</div></div>'+
+      '<div id="emojiPanel" class="emoji-panel" style="display:none"></div>'+
+      '<div class="composer">'+
+        '<button class="cbtn" id="emojiBtn" type="button">\u{1F60A}</button>'+
+        '<button class="cbtn" id="attachBtn" type="button">\u{1F4CE}</button>'+
+        '<input id="msgInput" type="text" placeholder="اكتب رسالتك" maxlength="300">'+
+        '<button class="cbtn" id="micChat" type="button">\u{1F3A4}</button>'+
+        '<button class="sendbtn" id="sendMsg" type="button">\u27A4</button>'+
+      '</div>'+
+      '<input type="file" id="imgFile" accept="image/*" style="display:none">'+
+      '<p class="hint">شات المشرفين والمديرين. الأطفال مش بيدخلوه.</p>'+
     '</div>'+
-    mgr+
   '</div>';
 }
 
@@ -1092,9 +1109,8 @@ document.addEventListener('click', function(e){
   if (t.id==='saveTpl'){ saveTemplates(); return }
   if (t.id==='addChild'){ addChild(); return }
   if (t.id==='openChat'){ openChat(); return }
-  if (t.id==='openTeam'){ S.view='team'; S.showMgr=false; render(); return }
+  if (t.id==='openTeam'){ S.view='team'; render(); chOpen('staff', null, S.adminToken, S.adminName); return }
   if (t.id==='openManagers'){ openManagers(); return }
-  if (t.id==='openRoomStaff'){ openRoom('staff','adminHome'); return }
   if (t.id==='sendMsg'){ sendMsg(); return }
   if (t.id==='emojiBtn'){ toggleEmoji(); return }
   if (t.id==='attachBtn'){ pickImage(); return }
@@ -1341,7 +1357,7 @@ function addSupervisor(){
   API.call('addSupervisor',{token:S.adminToken, name:name, groupId:gid}).then(function(r){
     if (!r||!r.ok){ toast((r&&r.error)||'حصلت مشكلة'); return }
     S.lastSup={name:r.name, code:r.code}; el.value='';
-    if (gid) reloadGroup(); else loadAdminHome();
+    if (gid) reloadGroup(); else render();
     toast('دعوة '+r.name+' جاهزة');
   });
 }
