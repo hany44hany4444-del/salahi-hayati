@@ -1301,6 +1301,18 @@ function personSheet(o){
     '<button class="sheet-b ghost" type="button" data-sheet-close="1">إلغاء</button>'+
     '</div></div>';
   document.body.insertAdjacentHTML('beforeend', html);
+  /* مستقل عن أي هاندلر عام: الشيت نفسه بيقفل وبيشتغل */
+  try{
+    var bg = $('pSheet');
+    if (bg) bg.addEventListener('click', function(ev){
+      ev.stopPropagation();
+      var b = (ev.target && ev.target.closest) ? ev.target.closest('button') : null;
+      var cur = S.sheet || {};
+      if (b && b.getAttribute('data-sheet-dm')!==null){ closeSheet(); openDM(cur.uid, cur.name); return }
+      if (b && b.getAttribute('data-sheet-del')!==null){ closeSheet(); deletePerson(cur); return }
+      closeSheet();
+    }, true);
+  }catch(err){}
 }
 function personFromEl(el){
   if (!el) return null;
