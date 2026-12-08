@@ -291,13 +291,15 @@
   }
   function dmPeerOk(m, gid, peer){
     if (!peer) return Promise.resolve(false);
+    // الطفل والمشرف مش مسموح لهم يقراوا سجل عضو تاني (قواعد فايرستور)، فمش بنحاول
+    if (!isAdminRole(m.role)) return Promise.resolve(true);
     return memberOf(peer).then(function(p){
       if (!p) return false;
       if (isAdminRole(p.role)) return true;
       if (p.groupId===gid) return true;
       if ((p.groupIds||[]).indexOf(gid)>=0) return true;
       return false;
-    }).catch(function(){ return false });
+    }).catch(function(){ return true });
   }
   Cloud.dmList = function(arg){
     var uid = arg && arg.token, peer = String((arg&&arg.peer)||'');
