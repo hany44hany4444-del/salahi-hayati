@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d4f3c">
+<title>صلاتي حياتي</title>
+<style>
+  :root{
+    --green:#0d4f3c; --green-2:#116b51; --gold:#c9a227; --gold-2:#e8c766;
+    --cream:#fbf7ec; --card:#ffffff; --ink:#1d2a24; --muted:#6b7b74;
+    --ok:#1f7a4d; --ok-bg:#e4f4ea; --late:#9a6b00; --late-bg:#fdf1d6;
+    --miss:#a32b2b; --miss-bg:#fbe6e6; --wait:#5d6b66; --wait-bg:#eef1f0;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--cream); color:var(--ink);
+    font-family:"Tajawal","Cairo","Segoe UI",system-ui,-apple-system,"Noto Naskh Arabic",sans-serif;
+    font-size:17px; line-height:1.55; min-height:100vh;
+    background-image:radial-gradient(circle at 10% -10%, rgba(201,162,39,.14), transparent 45%),
+                     radial-gradient(circle at 90% 0%, rgba(13,79,60,.10), transparent 40%);
+    background-attachment:fixed;
+  }
+  .wrap{max-width:520px;margin:0 auto;padding:18px 16px 40px}
+  .wrap.wide{max-width:920px}
+  h1,h2,h3{margin:0;font-weight:800;letter-spacing:0}
+  .topbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px}
+  .brand{display:flex;align-items:center;gap:10px}
+  .mark{width:38px;height:38px;flex:0 0 38px;border-radius:12px;background:var(--green);
+        display:grid;place-items:center;box-shadow:0 4px 14px rgba(13,79,60,.25)}
+  .mark svg{width:22px;height:22px;display:block}
+  .brand b{font-size:18px;color:var(--green)}
+  .brand span{display:block;font-size:12px;color:var(--muted);font-weight:600}
+  .card{background:var(--card);border-radius:20px;padding:18px;box-shadow:0 8px 26px rgba(29,42,36,.07);border:1px solid rgba(13,79,60,.06)}
+  .card + .card{margin-top:14px}
+  .lead{color:var(--muted);font-size:15px;margin:6px 0 0}
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:14px;
+    padding:14px 20px;font:inherit;font-weight:800;font-size:17px;background:var(--green);color:#fff;
+    cursor:pointer;width:100%;box-shadow:0 6px 18px rgba(13,79,60,.22);transition:transform .12s ease
+  }
+  .btn:active{transform:scale(.985)}
+  .btn:disabled{opacity:.45;box-shadow:none;cursor:default}
+  .btn.gold{background:linear-gradient(180deg,var(--gold-2),var(--gold));color:#3a2c00;box-shadow:0 6px 18px rgba(201,162,39,.3)}
+  .btn.ghost{background:transparent;color:var(--green);border:2px solid rgba(13,79,60,.18);box-shadow:none}
+  .btn.sm{padding:10px 14px;font-size:14px;border-radius:11px;width:auto}
+  .btn.danger{background:#fff;color:var(--miss);border:2px solid rgba(163,43,43,.25);box-shadow:none}
+  .row{display:flex;gap:10px}
+  .row > *{flex:1}
+  input[type=text],input[type=password],input[type=tel]{
+    width:100%;padding:15px 16px;border-radius:14px;border:2px solid rgba(13,79,60,.15);
+    font:inherit;font-weight:700;background:#fff;color:var(--ink);outline:none
+  }
+  input:focus{border-color:var(--green-2)}
+  .code-input{text-align:center;letter-spacing:.5em;font-size:26px;font-weight:800;direction:ltr;padding-inline-start:.5em}
+  .hint{font-size:13px;color:var(--muted);margin-top:8px}
+  .err{background:var(--miss-bg);color:var(--miss);border-radius:12px;padding:10px 12px;font-size:14px;font-weight:700;margin-top:10px}
+  .ok{background:var(--ok-bg);color:var(--ok);border-radius:12px;padding:10px 12px;font-size:14px;font-weight:700;margin-top:10px}
+  .greet{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+  .greet h2{font-size:22px;color:var(--green)}
+  .greet .date{font-size:13px;color:var(--muted);font-weight:600}
+  .prayer{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px;padding:14px;border-radius:16px;
+    background:#fff;border:1px solid rgba(13,79,60,.08);box-shadow:0 4px 14px rgba(29,42,36,.05);margin-bottom:10px}
+  .prayer.done{background:linear-gradient(180deg,#f4fbf6,#fff);border-color:rgba(31,122,77,.25)}
+  .prayer h3{font-size:19px;color:var(--green)}
+  .prayer .t{font-size:13px;color:var(--muted);font-weight:700;margin-top:2px}
+  .chip{display:inline-block;padding:5px 11px;border-radius:999px;font-size:12.5px;font-weight:800;white-space:nowrap}
+  .chip.ok{background:var(--ok-bg);color:var(--ok)}
+  .chip.late{background:var(--late-bg);color:var(--late)}
+  .chip.miss{background:var(--miss-bg);color:var(--miss)}
+  .chip.wait{background:var(--wait-bg);color:var(--wait)}
+  .prayer .act{display:flex;align-items:center;gap:8px}
+  .pray-btn{border:0;border-radius:13px;padding:11px 16px;font:inherit;font-weight:800;font-size:15px;
+    background:var(--green);color:#fff;cursor:pointer;box-shadow:0 4px 12px rgba(13,79,60,.2)}
+  .pray-btn[disabled]{background:#dfe5e2;color:#8b9793;box-shadow:none}
+  .summary{display:flex;gap:8px;margin:2px 0 14px}
+  .sum{flex:1;background:#fff;border-radius:14px;padding:10px 8px;text-align:center;border:1px solid rgba(13,79,60,.08)}
+  .sum b{display:block;font-size:20px;color:var(--green)}
+  .sum span{font-size:11.5px;color:var(--muted);font-weight:700}
+  .sheet{position:fixed;inset:0;background:rgba(15,30,24,.45);display:none;align-items:flex-end;z-index:50;padding:0}
+  .sheet.open{display:flex}
+  .sheet-in{background:var(--cream);width:100%;max-width:520px;margin:0 auto;border-radius:24px 24px 0 0;
+            padding:20px 18px 26px;animation:up .22s ease}
+  @keyframes up{from{transform:translateY(30px);opacity:.6}to{transform:none;opacity:1}}
+  .sheet h3{font-size:20px;color:var(--green);text-align:center}
+  .mic-wrap{display:grid;place-items:center;margin:16px 0 6px}
+  .mic{width:96px;height:96px;border-radius:50%;border:0;background:linear-gradient(180deg,var(--green-2),var(--green));
+    color:#fff;display:grid;place-items:center;cursor:pointer;box-shadow:0 10px 28px rgba(13,79,60,.3)}
+  .mic.rec{background:linear-gradient(180deg,#e06060,#c0392b);animation:pulse 1.4s infinite}
+  @keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(192,57,43,.35)}50%{box-shadow:0 0 0 16px rgba(192,57,43,0)}}
+  .mic svg{width:40px;height:40px}
+  .timer{text-align:center;font-weight:800;color:var(--miss);font-size:15px;min-height:22px;margin-top:8px}
+  .rec-note{text-align:center;font-size:13.5px;color:var(--muted);margin-top:2px}
+  audio{width:100%;margin-top:12px}
+  .admin-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;gap:10px}
+  .table{width:100%;border-collapse:collapse;font-size:14px}
+  .table th,.table td{padding:9px 8px;text-align:right;border-bottom:1px solid rgba(13,79,60,.08);vertical-align:middle}
+  .table th{font-size:12px;color:var(--muted);font-weight:800;background:rgba(13,79,60,.03)}
+  .table tr:last-child td{border-bottom:0}
+  .code{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:800;letter-spacing:.18em;direction:ltr;display:inline-block}
+  .link-box{background:#f4f1e6;border:1px dashed rgba(201,162,39,.7);border-radius:12px;padding:10px;font-size:12.5px;
+    word-break:break-all;direction:ltr;text-align:left;margin-top:8px;color:#4a4433}
+  .empty{color:var(--muted);font-size:14px;text-align:center;padding:14px 0}
+  .foot{text-align:center;font-size:12px;color:var(--muted);margin-top:18px}
+  .link-btn{background:none;border:0;color:var(--green-2);font:inherit;font-weight:800;font-size:14px;cursor:pointer;text-decoration:underline;padding:4px}
+  .toast{position:fixed;bottom:22px;right:50%;transform:translateX(50%);background:var(--green);color:#fff;
+    padding:12px 18px;border-radius:14px;font-weight:800;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.2);
+    opacity:0;pointer-events:none;transition:opacity .2s;z-index:80;max-width:90vw;text-align:center}
+  .toast.show{opacity:1}
+  .msgs{max-height:52vh;overflow:auto;padding:6px 2px 10px;display:flex;flex-direction:column;gap:8px}
+  .msg{background:#f3f6f4;border-radius:14px;padding:9px 12px;max-width:88%;align-self:flex-start;border:1px solid rgba(13,79,60,.07)}
+  .msg.me{align-self:flex-end;background:#eaf5ee;border-color:rgba(31,122,77,.18)}
+  .msg .who{font-size:12px;font-weight:800;color:var(--gold);margin-bottom:2px}
+  .msg .txt{font-size:15.5px;white-space:pre-wrap;word-break:break-word}
+  .msg .at{font-size:11px;color:var(--muted);margin-top:3px;direction:ltr;text-align:left}
+  .chatbar{display:flex;gap:8px;margin-top:8px}
+  .chatbar input{flex:1}
+  .chatbar .btn{width:auto;flex:0 0 auto;padding:14px 18px}
+  .groups{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}
+  .gtab{padding:9px 14px;border-radius:999px;border:2px solid rgba(13,79,60,.15);background:#fff;
+    font:inherit;font-weight:800;font-size:14px;color:var(--green);cursor:pointer}
+  .gtab.on{background:var(--green);color:#fff;border-color:var(--green)}
+  @media(min-width:640px){ .prayer{padding:16px 18px} }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="sheet" id="sheet"><div class="sheet-in" id="sheetIn"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
+  d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
+  d.textContent='خطأ: '+((ev.reason&&(ev.reason.message||ev.reason))||'unknown');document.body.appendChild(d)}catch(e){}});
+
+/* ============ ثوابت ============ */
+var PRAYERS = [
+  {key:'fajr',    label:'الفجر'},
+  {key:'dhuhr',   label:'الظهر'},
+  {key:'asr',     label:'العصر'},
+  {key:'maghrib', label:'المغرب'},
+  {key:'isha',    label:'العشاء'}
+];
+var STATUS = {
+  ontime:{cls:'ok',   text:'في الوقت'},
+  late:  {cls:'late', text:'متأخر'},
+  missing:{cls:'miss',text:'ناقص'},
+  pending:{cls:'wait',text:'لسه'},
+  notyet:{cls:'wait', text:'لم يحن'}
+};
+var S = {token:null, name:null, group:null, session:null, view:'login',
+         adminToken:null, admin:null, adminGroupId:null, chat:[]};
+
+function $(id){return document.getElementById(id)}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function toast(msg){var t=$('toast');t.textContent=msg;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(function(){t.classList.remove('show')},2600)}
+function hasLink(txt){
+  return /(https?:\/\/|www\.|\b[a-z0-9-]+\.(com|net|org|io|me|ly|co|app|info|xyz)\b|t\.me|wa\.me|@[a-z0-9_]{3,})/i.test(txt);
+}
+function prayerLabel(k){
+  var p = PRAYERS.filter(function(x){return x.key===k})[0];
+  return p ? p.label : k;
+}
+
+/* ============ طبقة الاتصال ============ */
+var DEMO = (location.search.indexOf('demo') > -1) || (!window.google || !window.google.script);
+var API = {
+  call: function(fn, arg){
+    if (!DEMO && window.google && google.script.run){
+      return new Promise(function(res, rej){
+        google.script.run.withSuccessHandler(res)
+          .withFailureHandler(function(e){rej(new Error((e && e.message) || 'خطأ في الاتصال'))})[fn](arg);
+      });
+    }
+    try { return Promise.resolve(Local[fn](arg)); }
+    catch (e) { return Promise.reject(e); }
+  }
+};
+
+/* ============ باك إند تجريبي (جهاز واحد) ============ */
+var Local = (function(){
+  var K = 'salah_demo_v2';
+  var DEMO_TIMES = {fajr:'05:06', sunrise:'06:39', dhuhr:'11:47', asr:'14:37', maghrib:'16:55', isha:'18:18'};
+  function db(){
+    var d=null;
+    try { d = JSON.parse(localStorage.getItem(K)) } catch(e){ d=null }
+    if (!d) d = {pin:'1234', groups:[], children:[], log:[], chat:[]};
+    d.groups = d.groups||[]; d.children=d.children||[]; d.log=d.log||[]; d.chat=d.chat||[];
+    return d;
+  }
+  function save(d){ localStorage.setItem(K, JSON.stringify(d)) }
+  function todayKey(){ var x=new Date(); return x.getFullYear()+'-'+('0'+(x.getMonth()+1)).slice(-2)+'-'+('0'+x.getDate()).slice(-2) }
+  function nowHM(){ var x=new Date(); return ('0'+x.getHours()).slice(-2)+':'+('0'+x.getMinutes()).slice(-2) }
+  function windowEnd(key){
+    var t=DEMO_TIMES;
+    if(key==='fajr') return t.sunrise;
+    if(key==='dhuhr') return t.asr;
+    if(key==='asr') return t.maghrib;
+    if(key==='maghrib') return t.isha;
+    return '23:59';
+  }
+  function childByToken(d, token){
+    var out=null;
+    d.children.forEach(function(c){ if(c.token===token) out=c });
+    return out;
+  }
+  function groupName(d, id){
+    var g=null; d.groups.forEach(function(x){ if(x.id===id) g=x });
+    return g ? g.name : '';
+  }
+  function buildToday(d, child){
+    var t=DEMO_TIMES, now=nowHM(), out=[];
+    PRAYERS.forEach(function(p){
+      var rec=null;
+      d.log.forEach(function(r){
+        if(r.childId===child.id && r.date===todayKey() && r.prayer===p.key) rec=r;
+      });
+      var st, at=null;
+      if(rec){ at=rec.time; st=(rec.time<=windowEnd(p.key))?'ontime':'late' }
+      else if(now>windowEnd(p.key)) st='missing';
+      else if(now<t[p.key]) st='notyet';
+      else st='pending';
+      out.push({key:p.key,label:p.label,adhan:t[p.key],recordedAt:at,status:st});
+    });
+    return {dateKey:todayKey(), dateLabel:new Date().toLocaleDateString('ar-EG',{weekday:'long',day:'numeric',month:'long'}), prayers:out};
+  }
+  function newCode(d){
+    var code='';
+    for(var i=0;i<50;i++){
+      var c=String(Math.floor(100000+Math.random()*900000));
+      var taken=false;
+      d.children.forEach(function(x){ if(x.code===c) taken=true });
+      if(!taken){ code=c; break }
+    }
+    return code;
+  }
+  return {
+    bootstrap: function(){ return {ok:true, demo:true} },
+
+    loginWithCode: function(arg){
+      var d=db(), code=String((arg&&arg.code)||'').trim(), ch=null;
+      d.children.forEach(function(c){ if(c.code===code) ch=c });
+      if(!ch) return {ok:false, error:'الكود غلط. راجع الرقم مع المشرف.'};
+      if(ch.used) return {ok:false, error:'الكود ده اتستخدم قبل كده. اطلب كود جديد من المشرف.'};
+      ch.used=true; ch.token='t-'+Math.random().toString(36).slice(2); save(d);
+      return {ok:true, name:ch.name, token:ch.token};
+    },
+
+    session: function(arg){
+      var d=db(), ch=childByToken(d, arg&&arg.token);
+      if(!ch) return {ok:false, error:'الجلسة انتهت'};
+      return {ok:true, name:ch.name, group:groupName(d,ch.groupId), today:buildToday(d,ch)};
+    },
+
+    submitPrayer: function(arg){
+      var d=db(), ch=childByToken(d, arg&&arg.token);
+      if(!ch) return {ok:false, error:'الجلسة انتهت'};
+      var key=arg.prayer, time=nowHM(), t=DEMO_TIMES;
+      var existing=null;
+      d.log.forEach(function(r){
+        if(r.childId===ch.id && r.date===todayKey() && r.prayer===key) existing=r;
+      });
+      if(existing) return {ok:true, already:true, status:(existing.time<=windowEnd(key)?'ontime':'late'), time:existing.time};
+      var st=(time<=windowEnd(key))?'ontime':'late';
+      var rec={id:'r-'+Math.random().toString(36).slice(2), groupId:ch.groupId, childId:ch.id, name:ch.name,
+               date:todayKey(), prayer:key, time:time, status:st, audio:(arg.audio?('data:'+(arg.mime||'audio/webm')+';base64,'+arg.audio):null)};
+      d.log.push(rec); save(d);
+      return {ok:true, status:st, time:time};
+    },
+
+    chatList: function(arg){
+      var d=db(), ch=childByToken(d, arg&&arg.token);
+      if(!ch) return {ok:false, error:'الجلسة انتهت'};
+      var list=[];
+      d.chat.forEach(function(m){
+        if(m.groupId===ch.groupId && !m.deleted) list.push({id:m.id,name:m.name,text:m.text,time:m.time});
+      });
+      return {ok:true, messages:list.slice(-60)};
+    },
+
+    chatSend: function(arg){
+      var d=db(), ch=childByToken(d, arg&&arg.token);
+      if(!ch) return {ok:false, error:'الجلسة انتهت'};
+      var txt=String((arg&&arg.text)||'').trim().slice(0,300);
+      if(!txt) return {ok:false, error:'الرسالة فاضية'};
+      if(hasLink(txt)) return {ok:false, error:'ممنوع تبعت روابط في الغرفة'};
+      d.chat.push({id:'m-'+Math.random().toString(36).slice(2), groupId:ch.groupId, childId:ch.id,
+                   name:ch.name, text:txt, time:nowHM(), deleted:false});
+      save(d);
+      return {ok:true};
+    },
+
+    chatDelete: function(arg){
+      var d=db();
+      d.chat.forEach(function(m){ if(m.id===arg.id) m.deleted=true });
+      save(d); return {ok:true};
+    },
+
+    adminLogin: function(arg){
+      var d=db();
+      if(String((arg&&arg.pin))!==d.pin) return {ok:false, error:'الرقم السري للمشرف غلط.'};
+      return {ok:true, adminToken:'a-'+Math.random().toString(36).slice(2)};
+    },
+
+    adminData: function(arg){
+      var d=db(), gid=arg&&arg.groupId;
+      var groups=d.groups.map(function(g){
+        var n=0; d.children.forEach(function(c){ if(c.groupId===g.id) n++ });
+        return {id:g.id, name:g.name, kids:n};
+      });
+      if(!gid && groups.length) gid=groups[0].id;
+
+      var kids=[];
+      d.children.forEach(function(c){
+        if(c.groupId!==gid) return;
+        var last=null;
+        d.log.forEach(function(r){ if(r.childId===c.id && (!last || (r.date+' '+r.time)>(last))) last=r.date+' '+r.time });
+        kids.push({id:c.id, name:c.name, code:c.code, used:c.used, last:last});
+      });
+
+      var log=[];
+      d.log.forEach(function(r){
+        if(r.groupId!==gid || r.date!==todayKey()) return;
+        log.push({name:r.name, prayer:r.prayer, time:r.time, status:r.status, audio:r.audio});
+      });
+      log.sort(function(a,b){ return a.time<b.time?-1:1 });
+
+      var chat=[];
+      d.chat.forEach(function(m){
+        if(m.groupId===gid && !m.deleted) chat.push({id:m.id,name:m.name,text:m.text,time:m.time});
+      });
+
+      return {ok:true, groups:groups, groupId:gid, children:kids, log:log, chat:chat, sheetUrl:null, demo:true};
+    },
+
+    adminAddGroup: function(arg){
+      var d=db(), name=String((arg&&arg.name)||'').trim();
+      if(name.length<2) return {ok:false, error:'اكتب اسم المجموعة'};
+      var g={id:'g-'+Math.random().toString(36).slice(2), name:name};
+      d.groups.push(g); save(d);
+      return {ok:true, id:g.id, name:g.name};
+    },
+
+    adminAddChild: function(arg){
+      var d=db(), name=String((arg&&arg.name)||'').trim(), gid=arg&&arg.groupId;
+      if(name.length<2) return {ok:false, error:'اكتب اسم الطفل'};
+      if(!gid) return {ok:false, error:'اختار المجموعة الأول'};
+      var code=newCode(d);
+      var ch={id:'c-'+Math.random().toString(36).slice(2), groupId:gid, name:name, code:code, used:false, token:null};
+      d.children.push(ch); save(d);
+      return {ok:true, id:ch.id, name:ch.name, code:code};
+    },
+
+    adminNewCode: function(arg){
+      var d=db(), code=newCode(d);
+      d.children.forEach(function(c){ if(c.id===arg.childId){ c.code=code; c.used=false } });
+      save(d);
+      return {ok:true, code:code};
+    },
+
+    resetDemo: function(){ localStorage.removeItem(K); return {ok:true} }
+  };
+})();
+
+/* ============ العرض ============ */
+function render(){
+  var app=$('app');
+  if (S.view==='login')           app.innerHTML = viewLogin();
+  else if (S.view==='home')       app.innerHTML = viewHome();
+  else if (S.view==='chat')       app.innerHTML = viewChat();
+  else if (S.view==='adminLogin') app.innerHTML = viewAdminLogin();
+  else if (S.view==='admin')      app.innerHTML = viewAdmin();
+}
+
+function brand(){
+  return '<div class="topbar"><div class="brand">'+
+    '<div class="mark"><svg viewBox="0 0 24 24" fill="none"><path d="M16.5 3.5a8.5 8.5 0 1 0 0 17 9.5 9.5 0 0 1 0-17z" fill="#e8c766"/>'+
+    '<path d="M19.5 8.5l.7 1.6 1.6.7-1.6.7-.7 1.6-.7-1.6-1.6-.7 1.6-.7z" fill="#e8c766"/></svg></div>'+
+    '<div><b>صلاتي حياتي</b><span>سجل صلوات الأطفال</span></div></div>'+
+    '<button class="link-btn" id="toAdmin">أنا المشرف</button></div>';
+}
+
+function viewLogin(){
+  return '<div class="wrap">'+brand()+
+    '<div class="card">'+
+      '<h2 style="font-size:20px;color:var(--green)">اكتب الكود السري</h2>'+
+      '<p class="lead">الكود بيجي من المشرف، وبيتستخدم مرة واحدة بس.</p>'+
+      '<div style="margin-top:14px"><input id="code" class="code-input" type="tel" inputmode="numeric" maxlength="6" placeholder="——————" autocomplete="one-time-code"></div>'+
+      '<div id="loginMsg"></div>'+
+      '<div style="margin-top:14px"><button class="btn" id="doLogin">دخول</button></div>'+
+      '<p class="hint">لو الكود ضاع، المشرف يقدر يطلعلك كود جديد.</p>'+
+    '</div>'+
+    '<p class="foot">كل صلاة تسجلها بتوصل للمشرف بالوقت.</p>'+
+  '</div>';
+}
+
+function viewHome(){
+  var t = S.session.today;
+  var done = t.prayers.filter(function(p){return p.recordedAt}).length;
+  var ontime = t.prayers.filter(function(p){return p.status==='ontime'}).length;
+  var cards = t.prayers.map(function(p){
+    var st = STATUS[p.status] || STATUS.pending;
+    var btn = p.recordedAt
+      ? '<span class="chip '+st.cls+'">'+st.text+'</span>'
+      : (p.status==='notyet' ? '<button class="pray-btn" disabled>لم يحن</button>'
+                             : '<button class="pray-btn" data-pray="'+p.key+'">صلّيت</button>');
+    return '<div class="prayer '+(p.recordedAt?'done':'')+'">'+
+      '<div><h3>'+esc(p.label)+'</h3><div class="t">الأذان '+esc(p.adhan)+(p.recordedAt?' · سجلت '+esc(p.recordedAt):'')+'</div></div>'+
+      '<div class="act">'+btn+'</div></div>';
+  }).join('');
+  return '<div class="wrap">'+brand()+
+    '<div class="greet"><div><h2>أهلاً '+esc(S.name)+'</h2>'+
+      '<div class="date">'+esc(t.dateLabel)+(S.group?' · '+esc(S.group):'')+'</div></div></div>'+
+    '<div class="summary">'+
+      '<div class="sum"><b>'+done+'/5</b><span>صلوات النهارده</span></div>'+
+      '<div class="sum"><b>'+ontime+'</b><span>في الوقت</span></div>'+
+    '</div>'+
+    '<div id="prayers">'+cards+'</div>'+
+    '<button class="btn gold" id="openChat" style="margin-top:6px">غرفة '+esc(S.group||'المجموعة')+'</button>'+
+    '<p class="foot">اضغط «صلّيت» بعد كل صلاة، وتقدر تسجل صوتك لو حبيت.</p>'+
+  '</div>';
+}
+
+function msgHtml(m, me){
+  return '<div class="msg '+(me?'me':'')+'"><div class="who">'+esc(m.name)+'</div>'+
+    '<div class="txt">'+esc(m.text)+'</div><div class="at">'+esc(m.time)+'</div></div>';
+}
+
+function viewChat(){
+  var msgs = (S.chat||[]).map(function(m){ return msgHtml(m, m.name===S.name) }).join('')
+             || '<div class="empty">مفيش رسايل لسه. ابدأ انت.</div>';
+  return '<div class="wrap">'+brand()+
+    '<div class="card">'+
+      '<div class="admin-head"><h2 style="font-size:20px;color:var(--green)">غرفة '+esc(S.group||'المجموعة')+'</h2>'+
+        '<button class="link-btn" id="backHome">رجوع لصلواتي</button></div>'+
+      '<div class="msgs" id="msgs">'+msgs+'</div>'+
+      '<div class="chatbar"><input id="msgInput" type="text" placeholder="اكتب رسالتك" maxlength="300">'+
+        '<button class="btn" id="sendMsg">إرسال</button></div>'+
+      '<p class="hint">الرسايل باسمك. ممنوع اللينكات، والمشرف يقدر يمسح أي رسالة.</p>'+
+    '</div>'+
+  '</div>';
+}
+
+function viewAdminLogin(){
+  return '<div class="wrap">'+brand()+
+    '<div class="card">'+
+      '<h2 style="font-size:20px;color:var(--green)">دخول المشرف</h2>'+
+      '<p class="lead">اكتب الرقم السري للمشرف.</p>'+
+      '<div style="margin-top:14px"><input id="pin" type="password" inputmode="numeric" placeholder="الرقم السري"></div>'+
+      '<div id="adminMsg"></div>'+
+      '<div style="margin-top:14px"><button class="btn" id="doAdminLogin">دخول</button></div>'+
+      '<p class="hint">الرقم الافتراضي 1234 — يتغير من تبويب الإعدادات في الشيت.</p>'+
+    '</div>'+
+  '</div>';
+}
+
+function chatRows(list){
+  if (!list || !list.length) return '<tr><td colspan="4" class="empty">مفيش رسايل.</td></tr>';
+  return list.map(function(m){
+    return '<tr><td>'+esc(m.name)+'</td><td style="max-width:320px">'+esc(m.text)+'</td><td class="code">'+esc(m.time)+'</td>'+
+      '<td><button class="btn sm danger" data-delmsg="'+esc(m.id)+'">مسح</button></td></tr>';
+  }).join('');
+}
+
+function viewAdmin(){
+  var a = S.admin || {groups:[], children:[], log:[], chat:[]};
+  var tabs = (a.groups||[]).map(function(g){
+    return '<button class="gtab '+(g.id===a.groupId?'on':'')+'" data-group="'+esc(g.id)+'">'+esc(g.name)+' ('+g.kids+')</button>';
+  }).join('') || '<span class="hint">مفيش مجموعات بعد — اعمل مجموعة الأول.</span>';
+
+  var kids = (a.children&&a.children.length) ? a.children.map(function(c){
+    return '<tr><td>'+esc(c.name)+'</td><td><span class="code">'+esc(c.code)+'</span></td>'+
+      '<td>'+(c.used?'<span class="chip ok">مستخدم</span>':'<span class="chip wait">لسه</span>')+'</td>'+
+      '<td style="font-size:12px;color:#6b7b74">'+esc(c.last||'—')+'</td>'+
+      '<td><button class="btn sm ghost" data-newcode="'+esc(c.id)+'" data-name="'+esc(c.name)+'">كود جديد</button></td></tr>';
+  }).join('') : '<tr><td colspan="5" class="empty">مفيش أطفال في المجموعة دي.</td></tr>';
+
+  var log = (a.log&&a.log.length) ? a.log.map(function(r){
+    var st = STATUS[r.status] || STATUS.pending;
+    var audio = r.audio ? '<audio controls preload="none" src="'+esc(r.audio)+'" style="height:34px;max-width:190px"></audio>'
+                        : '<span style="color:#9aa5a1">—</span>';
+    return '<tr><td>'+esc(r.name)+'</td><td>'+esc(prayerLabel(r.prayer))+'</td><td class="code">'+esc(r.time)+'</td>'+
+      '<td><span class="chip '+st.cls+'">'+st.text+'</span></td><td>'+audio+'</td></tr>';
+  }).join('') : '<tr><td colspan="5" class="empty">مفيش تسجيلات النهارده في المجموعة دي.</td></tr>';
+
+  return '<div class="wrap wide">'+brand()+
+    '<div class="card">'+
+      '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">المجموعات</h2>'+
+        (a.demo?'<button class="btn sm danger" id="resetDemo">تصفير التجربة</button>'
+               :'<a class="btn sm ghost" href="'+esc(a.sheetUrl||'#')+'" target="_blank" rel="noopener">فتح الشيت</a>')+'</div>'+
+      '<div class="groups">'+tabs+'</div>'+
+      '<div class="row"><input id="groupName" type="text" placeholder="اسم مجموعة جديدة"><button class="btn" id="addGroup" style="flex:0 0 auto;width:auto">إضافة</button></div>'+
+    '</div>'+
+    '<div class="card">'+
+      '<h2 style="font-size:19px;color:var(--green);margin-bottom:10px">إضافة طفل للمجموعة</h2>'+
+      '<div class="row"><input id="kidName" type="text" placeholder="اسم الطفل"><button class="btn" id="addKid" style="flex:0 0 auto;width:auto">توليد كود</button></div>'+
+      '<div id="newCodeBox"></div>'+
+    '</div>'+
+    '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">الأطفال والأكواد</h2>'+
+      '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>الكود</th><th>الحالة</th><th>آخر تسجيل</th><th></th></tr></thead><tbody>'+kids+'</tbody></table></div>'+
+    '</div>'+
+    '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">سجل النهارده</h2>'+
+      '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>الصلاة</th><th>الوقت</th><th>الحالة</th><th>الصوت</th></tr></thead><tbody>'+log+'</tbody></table></div>'+
+      (a.demo?'<p class="hint">ده عرض تجريبي على الجهاز. في النسخة النهائية ده يبقى Google Sheet حقيقي، ولكل مجموعة تبويب فيه.</p>':'')+
+    '</div>'+
+    '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">رسايل الغرفة</h2>'+
+      '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>الرسالة</th><th>الوقت</th><th></th></tr></thead><tbody>'+chatRows(a.chat)+'</tbody></table></div>'+
+    '</div>'+
+    '<p class="foot"><button class="link-btn" id="logout">تسجيل خروج</button></p>'+
+  '</div>';
+}
+
+/* ============ الأحداث ============ */
+document.addEventListener('click', function(e){
+  var t = e.target;
+  if (t.id==='toAdmin'){ S.view='adminLogin'; render(); return }
+  if (t.id==='doLogin'){ doLogin(); return }
+  if (t.id==='doAdminLogin'){ doAdminLogin(); return }
+  if (t.id==='addKid'){ addKid(); return }
+  if (t.id==='addGroup'){ addGroup(); return }
+  if (t.id==='logout'){ localStorage.removeItem('salah_token'); localStorage.removeItem('salah_name');
+    sessionStorage.removeItem('salah_admin'); S.token=null; S.adminToken=null; S.view='login'; render(); return }
+  if (t.id==='resetDemo'){ Local.resetDemo(); toast('اتصفّرت التجربة'); refreshAdmin(); return }
+  if (t.id==='openChat'){ openChat(); return }
+  if (t.id==='backHome'){ stopChatPoll(); S.view='home'; render(); return }
+  if (t.id==='sendMsg'){ sendMsg(); return }
+  if (t.id==='micBtn'){ toggleRec(); return }
+  if (t.id==='sendAudio'){ sendAudio(); return }
+  if (t.id==='skipAudio'){ closeSheet(); return }
+  if (t.id==='copyLink'){ copyText(t.getAttribute('data-text')); return }
+  if (t.getAttribute){
+    if (t.getAttribute('data-pray')){ openRecord(t.getAttribute('data-pray')); return }
+    if (t.getAttribute('data-newcode')){ newCode(t.getAttribute('data-newcode'), t.getAttribute('data-name')); return }
+    if (t.getAttribute('data-delmsg')){ delMsg(t.getAttribute('data-delmsg')); return }
+    if (t.getAttribute('data-group')){ S.adminGroupId=t.getAttribute('data-group'); refreshAdmin(); return }
+  }
+});
+
+document.addEventListener('keydown', function(e){
+  if (e.key!=='Enter') return;
+  if (e.target && e.target.id==='code'){ doLogin() }
+  if (e.target && e.target.id==='pin'){ doAdminLogin() }
+  if (e.target && e.target.id==='kidName'){ addKid() }
+  if (e.target && e.target.id==='groupName'){ addGroup() }
+  if (e.target && e.target.id==='msgInput'){ sendMsg() }
+});
+
+/* ============ منطق ============ */
+function doLogin(){
+  var el=$('code'); if(!el) return;
+  var code = el.value.replace(/[^0-9]/g,'');
+  var box=$('loginMsg');
+  if (code.length!==6){ box.innerHTML='<div class="err">الكود ٦ أرقام.</div>'; return }
+  box.innerHTML='';
+  API.call('loginWithCode',{code:code}).then(function(r){
+    if (!r || !r.ok){ box.innerHTML='<div class="err">'+esc((r&&r.error)||'حصلت مشكلة')+'</div>'; return }
+    S.token=r.token; S.name=r.name;
+    localStorage.setItem('salah_token', r.token);
+    localStorage.setItem('salah_name', r.name);
+    loadHome();
+  }).catch(function(err){ box.innerHTML='<div class="err">'+esc(err.message)+'</div>' });
+}
+
+function doAdminLogin(){
+  var pin=$('pin').value, box=$('adminMsg');
+  API.call('adminLogin',{pin:pin}).then(function(r){
+    if (!r||!r.ok){ box.innerHTML='<div class="err">'+esc((r&&r.error)||'غلط')+'</div>'; return }
+    S.adminToken=r.adminToken; sessionStorage.setItem('salah_admin', r.adminToken);
+    refreshAdmin();
+  }).catch(function(err){ box.innerHTML='<div class="err">'+esc(err.message)+'</div>' });
+}
+
+function loadHome(){
+  API.call('session',{token:S.token}).then(function(r){
+    if (!r||!r.ok){ S.view='login'; render(); return }
+    S.session=r; S.name=r.name; S.group=r.group||''; S.view='home'; render();
+    if (location.hash==='#chat'){ openChat() }
+  }).catch(function(){ S.view='login'; render() });
+}
+
+function refreshAdmin(){
+  API.call('adminData',{adminToken:S.adminToken, groupId:S.adminGroupId}).then(function(r){
+    if (!r||!r.ok){ S.view='adminLogin'; render(); return }
+    S.admin=r; S.adminGroupId=r.groupId; S.view='admin'; render();
+  }).catch(function(){ S.view='adminLogin'; render() });
+}
+
+function addGroup(){
+  var el=$('groupName'); if(!el) return;
+  var name=(el.value||'').trim();
+  if (name.length<2){ toast('اكتب اسم المجموعة'); return }
+  API.call('adminAddGroup',{adminToken:S.adminToken, name:name}).then(function(r){
+    if (!r||!r.ok){ toast((r&&r.error)||'حصلت مشكلة'); return }
+    el.value=''; S.adminGroupId=r.id; toast('اتعملت مجموعة '+r.name); refreshAdmin();
+  });
+}
+
+function addKid(){
+  var el=$('kidName'); if(!el) return;
+  var name=(el.value||'').trim();
+  if (name.length<2){ toast('اكتب اسم الطفل'); return }
+  if (!S.adminGroupId){ toast('اعمل مجموعة الأول'); return }
+  API.call('adminAddChild',{adminToken:S.adminToken, groupId:S.adminGroupId, name:name}).then(function(r){
+    if (!r||!r.ok){ toast((r&&r.error)||'حصلت مشكلة'); return }
+    var link = location.origin + location.pathname + '?code=' + r.code;
+    $('newCodeBox').innerHTML =
+      '<div class="ok">اتولد كود لـ '+esc(r.name)+': <span class="code">'+esc(r.code)+'</span></div>'+
+      '<div class="link-box">'+esc(link)+'</div>'+
+      '<div style="margin-top:8px"><button class="btn sm ghost" id="copyLink" data-text="'+esc(link)+'">انسخ اللينك</button></div>'+
+      '<p class="hint">الكود بيتستخدم مرة واحدة. سلّمه للطفل أو ابعتله اللينك.</p>';
+    el.value='';
+    refreshAdmin();
+  });
+}
+
+function newCode(childId, name){
+  API.call('adminNewCode',{adminToken:S.adminToken, childId:childId}).then(function(r){
+    if (!r||!r.ok){ toast('حصلت مشكلة'); return }
+    var link = location.origin + location.pathname + '?code=' + r.code;
+    toast('كود جديد لـ '+name+': '+r.code);
+    $('newCodeBox').innerHTML =
+      '<div class="ok">كود جديد لـ '+esc(name)+': <span class="code">'+esc(r.code)+'</span></div>'+
+      '<div class="link-box">'+esc(link)+'</div>'+
+      '<div style="margin-top:8px"><button class="btn sm ghost" id="copyLink" data-text="'+esc(link)+'">انسخ اللينك</button></div>';
+    refreshAdmin();
+  });
+}
+
+function copyText(txt){
+  if (navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(txt).then(function(){toast('اتنسخ')},function(){toast('انسخه يدوي')});
+  } else { toast('انسخه يدوي') }
+}
+
+/* ============ الغرفة ============ */
+var CHAT = {timer:null, lastCount:-1};
+
+function openChat(){
+  S.view='chat'; S.chat=S.chat||[]; render();
+  pullChat(true);
+  if (!CHAT.timer) CHAT.timer = setInterval(function(){ pullChat(false) }, 8000);
+}
+function stopChatPoll(){ if (CHAT.timer){ clearInterval(CHAT.timer); CHAT.timer=null } }
+
+function paintMsgs(list){
+  var box=$('msgs'); if (!box) return;
+  box.innerHTML = list.map(function(m){ return msgHtml(m, m.name===S.name) }).join('')
+                  || '<div class="empty">مفيش رسايل لسه. ابدأ انت.</div>';
+  box.scrollTop = box.scrollHeight;
+}
+
+function pullChat(first){
+  API.call('chatList',{token:S.token}).then(function(r){
+    if (!r||!r.ok) return;
+    if (r.messages.length!==CHAT.lastCount || first){
+      CHAT.lastCount=r.messages.length;
+      S.chat=r.messages;
+      if (S.view==='chat') paintMsgs(r.messages);
+    }
+  }).catch(function(){});
+}
+
+function sendMsg(){
+  var el=$('msgInput'); if(!el) return;
+  var txt=(el.value||'').trim();
+  if (!txt) return;
+  el.value='';
+  API.call('chatSend',{token:S.token, text:txt}).then(function(r){
+    if (!r||!r.ok){ toast((r&&r.error)||'الرسالة مبعتتش'); if(el) el.value=txt; return }
+    pullChat(true);
+  }).catch(function(e){ toast(e.message); if(el) el.value=txt });
+}
+
+function delMsg(id){
+  API.call('chatDelete',{adminToken:S.adminToken, id:id}).then(function(r){
+    if (r&&r.ok){ toast('اتمسحت'); refreshAdmin() } else { toast('مش اتمسحت') }
+  });
+}
+
+/* ============ تسجيل الصوت ============ */
+var REC = {prayer:null, recorder:null, chunks:[], blob:null, timer:null, sec:0, stream:null};
+
+function openRecord(prayer){
+  REC.prayer = prayer; REC.blob=null;
+  $('sheetIn').innerHTML =
+    '<h3>'+esc(prayerLabel(prayer))+' — اتسجلت ✓</h3>'+
+    '<p class="rec-note" style="margin-top:6px">تحب تبعت تسجيل صوتك؟ (اختياري)</p>'+
+    '<div class="mic-wrap"><button class="mic" id="micBtn"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round">'+
+      '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg></button></div>'+
+    '<div class="timer" id="recTimer"></div>'+
+    '<div id="recPreview"></div>'+
+    '<div class="row" style="margin-top:14px"><button class="btn ghost" id="skipAudio">خلصت</button>'+
+    '<button class="btn" id="sendAudio" disabled>ابعت الصوت</button></div>';
+  $('sheet').classList.add('open');
+}
+
+function closeSheet(){ stopRec(); $('sheet').classList.remove('open'); $('sheetIn').innerHTML='' }
+
+function stopRec(){
+  if (REC.timer){ clearInterval(REC.timer); REC.timer=null }
+  if (REC.recorder && REC.recorder.state!=='inactive'){ try{ REC.recorder.stop() }catch(e){} }
+  if (REC.stream){ REC.stream.getTracks().forEach(function(t){t.stop()}); REC.stream=null }
+}
+
+function toggleRec(){
+  if (REC.recorder && REC.recorder.state==='recording'){ REC.recorder.stop(); return }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ toast('المتصفح ده مش بيسجل صوت'); return }
+  navigator.mediaDevices.getUserMedia({audio:true}).then(function(stream){
+    REC.stream=stream; REC.chunks=[]; REC.sec=0;
+    var mime='';
+    ['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg'].forEach(function(m){
+      if (!mime && window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) mime=m;
+    });
+    REC.recorder = new MediaRecorder(stream, mime?{mimeType:mime}:{});
+    REC.recorder.ondataavailable = function(ev){ if (ev.data && ev.data.size) REC.chunks.push(ev.data) };
+    REC.recorder.onstop = function(){
+      var type=(REC.chunks[0]&&REC.chunks[0].type)||mime||'audio/webm';
+      REC.blob = new Blob(REC.chunks,{type:type});
+      $('recPreview').innerHTML = '<audio controls src="'+URL.createObjectURL(REC.blob)+'"></audio>'+
+        '<p class="hint">المدة: '+REC.sec+' ثانية. تقدر تعيد التسجيل.</p>';
+      $('sendAudio').disabled=false;
+      $('micBtn').classList.remove('rec');
+      stopRec();
+    };
+    REC.recorder.start();
+    $('micBtn').classList.add('rec');
+    REC.timer = setInterval(function(){
+      REC.sec++;
+      $('recTimer').textContent='بيسجل… '+REC.sec+' ثانية';
+      if (REC.sec>=30){ try{ REC.recorder.stop() }catch(e){} }
+    },1000);
+  }).catch(function(){ toast('محتاج إذن المايك من المتصفح') });
+}
+
+function sendAudio(){
+  if (!REC.blob) return;
+  $('sendAudio').disabled=true; $('sendAudio').textContent='بيبعت…';
+  var reader=new FileReader();
+  reader.onloadend=function(){
+    var base64=String(reader.result).split(',')[1]||'';
+    API.call('submitPrayer',{token:S.token, prayer:REC.prayer, audio:base64, mime:REC.blob.type}).then(function(r){
+      if (r && r.ok){ closeSheet(); toast('وصلت للمشرف، ربنا يتقبل'); loadHome() }
+      else { $('sendAudio').disabled=false; $('sendAudio').textContent='ابعت الصوت'; toast((r&&r.error)||'حصلت مشكلة') }
+    }).catch(function(e){ $('sendAudio').disabled=false; $('sendAudio').textContent='ابعت الصوت'; toast(e.message) });
+  };
+  reader.readAsDataURL(REC.blob);
+}
+
+/* ============ إقلاع ============ */
+(function boot(){
+  var m = /[?&]code=(\d{6})/.exec(location.search);
+  if (m){
+    API.call('loginWithCode',{code:m[1]}).then(function(r){
+      if (r && r.ok){
+        S.token=r.token; S.name=r.name;
+        localStorage.setItem('salah_token', r.token);
+        localStorage.setItem('salah_name', r.name);
+        history.replaceState({}, '', location.pathname);
+        loadHome();
+      } else {
+        S.view='login'; render();
+        var b=$('loginMsg'); if(b) b.innerHTML='<div class="err">'+esc((r&&r.error)||'الكود مش صالح')+'</div>';
+      }
+    });
+    return;
+  }
+  var adm = sessionStorage.getItem('salah_admin');
+  if (adm && location.hash!=='#adminlogin'){ S.adminToken=adm; refreshAdmin(); return }
+  if (location.hash==='#admin'){ S.view='adminLogin'; render(); return }
+  var tok = localStorage.getItem('salah_token');
+  if (tok){ S.token=tok; S.name=localStorage.getItem('salah_name')||''; loadHome(); return }
+  S.view='login'; render();
+})();
+</script>
+</body>
+</html>
