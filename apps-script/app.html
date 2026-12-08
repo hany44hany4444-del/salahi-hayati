@@ -269,6 +269,19 @@ var Local = (function(){
       return {ok:true, status:st, time:time};
     },
 
+    attachAudio: function(arg){
+      var d=db(), ch=childByToken(d, arg&&arg.token);
+      if(!ch) return {ok:false, error:'الجلسة انتهت'};
+      var hit=null;
+      d.log.forEach(function(r){
+        if(r.childId===ch.id && r.date===todayKey() && r.prayer===arg.prayer) hit=r;
+      });
+      if(!hit) return {ok:false, error:'التسجيل مش موجود'};
+      hit.audio='data:'+(arg.mime||'audio/webm')+';base64,'+arg.audio;
+      save(d);
+      return {ok:true};
+    },
+
     chatList: function(arg){
       var d=db(), ch=childByToken(d, arg&&arg.token);
       if(!ch) return {ok:false, error:'الجلسة انتهت'};
@@ -540,7 +553,7 @@ document.addEventListener('click', function(e){
   if (t.id==='skipAudio'){ closeSheet(); return }
   if (t.id==='copyLink'){ copyText(t.getAttribute('data-text')); return }
   if (t.getAttribute){
-    if (t.getAttribute('data-pray')){ openRecord(t.getAttribute('data-pray')); return }
+    if (t.getAttribute('data-pray')){ markPrayer(t.getAttribute('data-pray')); return }
     if (t.getAttribute('data-newcode')){ newCode(t.getAttribute('data-newcode'), t.getAttribute('data-name')); return }
     if (t.getAttribute('data-delmsg')){ delMsg(t.getAttribute('data-delmsg')); return }
     if (t.getAttribute('data-group')){ S.adminGroupId=t.getAttribute('data-group'); refreshAdmin(); return }
@@ -683,6 +696,14 @@ function delMsg(id){
 /* ============ تسجيل الصوت ============ */
 var REC = {prayer:null, recorder:null, chunks:[], blob:null, timer:null, sec:0, stream:null};
 
+function markPrayer(prayer){
+  API.call('submitPrayer',{token:S.token, prayer:prayer}).then(function(r){
+    if (!r || !r.ok){ toast((r&&r.error)||'مش اتسجلت، جرب تاني'); return }
+    openRecord(prayer);
+    loadHome();
+  }).catch(function(e){ toast(e.message) });
+}
+
 function openRecord(prayer){
   REC.prayer = prayer; REC.blob=null;
   $('sheetIn').innerHTML =
@@ -741,7 +762,7 @@ function sendAudio(){
   var reader=new FileReader();
   reader.onloadend=function(){
     var base64=String(reader.result).split(',')[1]||'';
-    API.call('submitPrayer',{token:S.token, prayer:REC.prayer, audio:base64, mime:REC.blob.type}).then(function(r){
+    API.call('attachAudio',{token:S.token, prayer:REC.prayer, audio:base64, mime:REC.blob.type}).then(function(r){
       if (r && r.ok){ closeSheet(); toast('وصلت للمشرف، ربنا يتقبل'); loadHome() }
       else { $('sendAudio').disabled=false; $('sendAudio').textContent='ابعت الصوت'; toast((r&&r.error)||'حصلت مشكلة') }
     }).catch(function(e){ $('sendAudio').disabled=false; $('sendAudio').textContent='ابعت الصوت'; toast(e.message) });
