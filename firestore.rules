@@ -1,0 +1,90 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function me() { return get(/databases/$(db)/documents/members/$(request.auth.uid)).data; }
+    function role() { return signedIn() ? me().role : ''; }
+    function isAdmin() { return signedIn() && (role() == 'owner' || role() == 'manager'); }
+    function isStaff() { return signedIn() && (role() == 'owner' || role() == 'manager' || role() == 'supervisor'); }
+    function isSupOf(gid) { return signedIn() && role() == 'supervisor' && gid in me().groupIds; }
+    function isChildOf(gid) { return signedIn() && role() == 'child' && me().groupId == gid; }
+
+    // أكواد الدخول: القراءة بالكود نفسه بس (مفيش list)، والتحديد إنه استُخدم مرة واحدة
+    match /codes/{code} {
+      allow get: if signedIn();
+      allow list: if isAdmin();
+      // المشرف ينشئ أكواد أطفال بس، وجوّه مجموعة بيشرف عليها
+      allow create: if isAdmin()
+        || (isSupOf(request.resource.data.groupId) && request.resource.data.role == 'child');
+      allow update: if signedIn()
+        && resource.data.used == false
+        && request.resource.data.used == true
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used','usedBy','usedAt','groupIds']);
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // الأعضاء: كل واحد بيقرا نفسه، والمدير بيقرا الكل. الإنشاء بس بكود صالح
+    match /members/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && !exists(/databases/$(db)/documents/members/$(uid))
+        && exists(/databases/$(db)/documents/codes/$(request.resource.data.code))
+        && get(/databases/$(db)/documents/codes/$(request.resource.data.code)).data.used == false
+        && get(/databases/$(db)/documents/codes/$(request.resource.data.code)).data.role == request.resource.data.role;
+      allow update, delete: if isAdmin();
+    }
+
+    match /groups/{gid} {
+      allow get: if isAdmin() || isSupOf(gid) || isChildOf(gid);
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin();
+
+      match /children/{cid} {
+        allow read: if isAdmin() || isSupOf(gid) || isChildOf(gid);
+        allow create, delete: if isAdmin() || isSupOf(gid);
+        // الطفل يعلّم سطره هو بس إنه اتفتح
+        allow update: if isAdmin() || isSupOf(gid)
+          || (isChildOf(gid)
+              && (!('uid' in resource.data) || resource.data.uid == request.auth.uid)
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used','uid']));
+      }
+
+      match /log/{logId} {
+        allow read: if isAdmin() || isSupOf(gid)
+          || (isChildOf(gid) && resource.data.uid == request.auth.uid);
+        allow create: if isChildOf(gid) && request.resource.data.uid == request.auth.uid;
+        allow update: if isAdmin() || isSupOf(gid)
+          || (isChildOf(gid) && resource.data.uid == request.auth.uid);
+        allow delete: if isAdmin() || isSupOf(gid);
+      }
+
+      match /chat/{msgId} {
+        allow read: if isAdmin() || isSupOf(gid) || isChildOf(gid);
+        allow create: if (isChildOf(gid) || isSupOf(gid) || isAdmin()) && request.resource.data.uid == request.auth.uid;
+        allow update: if isAdmin() || isSupOf(gid);
+        allow delete: if isAdmin() || isSupOf(gid);
+      }
+
+      match /supchat/{msgId} {
+        allow read, create, update, delete: if isAdmin() || isSupOf(gid);
+      }
+    }
+
+    // الغرفة الإدارية: مديرين ومشرفين بس، والأطفال ممنوعين
+    match /staffchat/{msgId} {
+      allow read, create, update: if isStaff() && request.resource.data.uid == request.auth.uid;
+      allow read: if isStaff();
+      allow delete: if isStaff();
+    }
+
+    // بيانات المشرفين والمديرين
+    match /staff/{sid} {
+      allow read: if isAdmin();
+      allow create, update, delete: if isAdmin();
+      allow update: if isAdmin();
+    }
+  }
+}
