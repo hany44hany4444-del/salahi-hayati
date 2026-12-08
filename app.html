@@ -1440,7 +1440,7 @@ function openGroup(gid){
   S.groupId=gid;
   API.call('groupData',{token:S.adminToken, groupId:gid}).then(function(r){
     if (!r||!r.ok){ toast((r&&r.error)||'مش قادر أفتح المجموعة'); return }
-    S.group=r; S.gtab = S.gtab||'kids'; S.view='group'; render();
+    S.group=r; S.gtab = null; S.view='group'; render();
   });
 }
 
