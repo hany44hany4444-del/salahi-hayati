@@ -77,7 +77,8 @@ service cloud.firestore {
     // فبنعتمد عليه مباشرة بدل ما نقرا المستند الأب — عشان القراءة متبقاش معتمدة
     // على وجود مستند الأب، ولا على نجاح get() جواه.
     function dmUidInPair(pairId) {
-      return signedIn() && pairId.matches('(^|__)' + request.auth.uid + '(__|$)');
+      // matches() لازم يطابق النص كله، فبنقسّم على __ وندور على الـuid جوه الأجزاء
+      return signedIn() && request.auth.uid in pairId.split('__');
     }
     match /dms/{pairId} {
       allow get: if dmUidInPair(pairId);
