@@ -179,8 +179,8 @@
       return adhanTimes().then(function(t){
         var time = nowHM();
         var ref = db.collection('groups').doc(m.groupId).collection('log').doc(uid+'_'+todayKey()+'_'+prayer);
-        return ref.get().then(function(d){
-          var row = d.exists ? d.data() : {uid:uid, childId:m.childId, name:m.name, groupId:m.groupId,
+        return ref.get().catch(function(){ return null }).then(function(d){
+          var row = (d && d.exists) ? d.data() : {uid:uid, childId:m.childId, name:m.name, groupId:m.groupId,
             prayer:prayer, time:time, date:todayKey(), status:statusOf(time,t,prayer), createdAt:Date.now()};
           row.audio = arg.audio || row.audio || '';
           row.mime = arg.mime || row.mime || '';
