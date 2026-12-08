@@ -119,6 +119,21 @@
   .msg.bot .who{color:#8a6a12;text-align:center}
   .msg .tag{display:inline-block;font-size:9.5px;font-weight:800;background:#0b6b4f;color:#fff;border-radius:6px;padding:1px 5px;margin-inline-start:4px;vertical-align:middle}
   .msg.bot .tag{background:#c79a24}
+  .msg.stkmsg{background:transparent;box-shadow:none;padding:0}
+  .msg.stkmsg .who{display:none}
+  .msg.stkmsg .at{justify-content:flex-end}
+  .msg .stk{font-size:52px;line-height:1.15}
+  .msg .chatimg{max-width:210px;border-radius:10px;display:block}
+  .msg .tick{font-size:11px;color:#8aa39a}
+  .msg .tick.read{color:#34b7f1}
+  .composer{display:flex;gap:6px;align-items:center;margin-top:10px;position:sticky;bottom:0;background:#efe7d6;padding:6px;border-radius:16px}
+  .composer input[type=text]{flex:1;min-width:0}
+  .cbtn{flex:0 0 auto;width:38px;height:38px;border-radius:50%;border:none;background:#fff;font-size:18px;cursor:pointer;line-height:1}
+  .cbtn.on{background:#e8453c;color:#fff}
+  .sendbtn{flex:0 0 auto;width:42px;height:42px;border-radius:50%;border:none;background:#0b6b4f;color:#fff;font-size:17px;cursor:pointer}
+  .emoji-panel{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;background:#fff;border-radius:12px;padding:8px;margin-top:8px;max-height:190px;overflow:auto}
+  .emoji-panel span{font-size:22px;text-align:center;cursor:pointer;padding:2px;border-radius:8px}
+  .emoji-panel span.stk{font-size:30px}
   .msg .txt{font-size:15px;white-space:pre-wrap;word-break:break-word;color:#12261d}
   .msg .at{font-size:10.5px;color:#6b7a72;margin-top:4px;direction:ltr;text-align:left;display:flex;gap:8px;align-items:center}
   .delmsg{background:none;border:0;color:#c0392b;font-size:11px;font-weight:800;cursor:pointer;padding:0}
@@ -685,11 +700,21 @@ function viewHome(){
 }
 
 function msgHtml(m, me, delAttr){
-  var bot = !!m.bot;
-  return '<div class="msg '+(me?'me':'')+(bot?' bot':'')+'"><div class="who">'+esc(m.name)+
-    (bot?' <span class="tag">تطبيق</span>':'')+'</div>'+
-    '<div class="txt">'+esc(m.text)+'</div>'+
-    '<div class="at"><span>'+esc(m.time)+'</span>'+
+  var bot = !!m.bot, kind = m.kind || 'text';
+  var body;
+  if (kind==='sticker') body = '<div class="stk">'+esc(m.text)+'</div>';
+  else if (kind==='image') body = '<img class="chatimg" src="'+esc(m.media||'')+'" alt="صورة">';
+  else if (kind==='voice') body = '<div style="display:flex;align-items:center;gap:6px">🎤 <audio controls preload="none" src="'+esc(m.media||'')+'" style="height:34px;max-width:190px"></audio>'+(m.dur?'<span style="font-size:11px;color:#6b7a72">'+esc(m.dur)+'</span>':'')+'</div>';
+  else body = '<div class="txt">'+esc(m.text)+'</div>';
+  var ticks = '';
+  if (me && !bot){
+    var others = (m.seen||[]).filter(function(x){ return x && x!==m.uid });
+    ticks = '<span class="tick'+(others.length?' read':'')+'">'+(others.length?'✓✓':'✓')+'</span>';
+  }
+  return '<div class="msg '+(me?'me':'')+(bot?' bot':'')+(kind==='sticker'?' stkmsg':'')+'">'+
+    '<div class="who">'+esc(m.name)+(bot?' <span class="tag">تطبيق</span>':'')+'</div>'+
+    body+
+    '<div class="at">'+ticks+'<span>'+esc(m.time)+'</span>'+
       (delAttr ? '<button class="delmsg" '+delAttr+'="'+esc(m.id)+'">مسح</button>' : '')+
     '</div></div>';
 }
@@ -715,8 +740,15 @@ function viewChat(){
       '<div class="admin-head"><h2 style="font-size:20px;color:var(--green)">غرفة '+esc(S.group||'المجموعة')+'</h2>'+
         '<button class="link-btn" id="backHome">رجوع لصلواتي</button></div>'+
       '<div class="msgs" id="msgs">'+msgs+'</div>'+
-      '<div class="chatbar"><input id="msgInput" type="text" placeholder="اكتب رسالتك" maxlength="300">'+
-        '<button class="btn" id="sendMsg">إرسال</button></div>'+
+      '<div id="emojiPanel" class="emoji-panel" style="display:none"></div>'+
+      '<div class="composer">'+
+        '<button class="cbtn" id="emojiBtn" type="button">😊</button>'+
+        '<button class="cbtn" id="attachBtn" type="button">📎</button>'+
+        '<input id="msgInput" type="text" placeholder="اكتب رسالتك" maxlength="300">'+
+        '<button class="cbtn" id="micChat" type="button">🎤</button>'+
+        '<button class="sendbtn" id="sendMsg" type="button">➤</button>'+
+      '</div>'+
+      '<input type="file" id="imgFile" accept="image/*" style="display:none">'+
       '<p class="hint">الرسايل باسمك. ممنوع اللينكات، والمشرف يقدر يمسح أي رسالة.</p>'+
     '</div>'+
   '</div>';
@@ -929,6 +961,9 @@ document.addEventListener('click', function(e){
   if (t.id==='staffSend'){ sendStaff(); return }
   if (t.id==='supSend'){ sendSupMsg(); return }
   if (t.id==='sendMsg'){ sendMsg(); return }
+  if (t.id==='emojiBtn'){ toggleEmoji(); return }
+  if (t.id==='attachBtn'){ pickImage(); return }
+  if (t.id==='micChat'){ chatMic(); return }
   if (t.id==='micBtn'){ toggleRec(); return }
   if (t.id==='sendAudio'){ sendAudio(); return }
   if (t.id==='skipAudio'){ closeSheet(); return }
@@ -940,12 +975,15 @@ document.addEventListener('click', function(e){
     var a5=t.getAttribute('data-pray'); if (a5){ markPrayer(a5); return }
     var a6=t.getAttribute('data-delsup'); if (a6){ delSupMsg(a6); return }
     var a7=t.getAttribute('data-delstaff'); if (a7){ delStaffMsg(a7); return }
+    var a8=t.getAttribute('data-emo'); if (a8){ insertEmoji(a8); return }
+    var a9=t.getAttribute('data-stk'); if (a9){ sendSticker(a9); return }
   }
 });
 
 document.addEventListener('change', function(e){
   var t=e.target;
   if (t.getAttribute && t.getAttribute('data-assign')){ assignSupervisor(t.getAttribute('data-assign'), t.checked) }
+  if (t.id==='imgFile'){ onImagePicked(e); return }
 });
 
 document.addEventListener('keydown', function(e){
@@ -1210,6 +1248,14 @@ function paintMsgs(list){
   box.innerHTML = list.map(function(m){ return msgHtml(m, m.name===S.name) }).join('')
                   || '<div class="empty">مفيش رسايل لسه. ابدأ انت.</div>';
   box.scrollTop = box.scrollHeight;
+  markSeen(list);
+}
+
+function markSeen(list){
+  if (!S.token || !list) return;
+  var un = list.filter(function(m){ return !m.bot && m.uid && m.uid!==S.token && (m.seen||[]).indexOf(S.token)<0 });
+  if (!un.length) return;
+  API.call('chatSeen',{token:S.token, ids:un.map(function(m){ return m.id })}).catch(function(){});
 }
 
 function pullChat(first){
@@ -1232,6 +1278,87 @@ function sendMsg(){
     if (!r||!r.ok){ toast((r&&r.error)||'الرسالة مبعتتش'); if(el) el.value=txt; return }
     pullChat(true);
   }).catch(function(e){ toast(e.message); if(el) el.value=txt });
+}
+
+var EMOJIS=['😀','😄','😁','😅','😂','🙂','😊','😍','😘','😎','🤗','🤲','🕌','📖','🌙','⭐️','✨','❤️','💚','👍','👏','🙏','🔥','🎉','🌹','☀️','🌤','🌧','🥰','😴','😇','🤍','💛','🧡','💙','💜','🤎','🖤','😢','😭','😡','🤔','😳','🤭','😉','😌','🥳','🤩','😋','🍬'];
+var STICKERS=['🕌','🤲','📖','🌙','⭐️','❤️','👍','🎉'];
+
+function buildEmojiPanel(){
+  var p=$('emojiPanel'); if(!p) return;
+  var h='';
+  EMOJIS.forEach(function(e){ h+='<span data-emo="'+e+'">'+e+'</span>' });
+  STICKERS.forEach(function(e){ h+='<span class="stk" data-stk="'+e+'">'+e+'</span>' });
+  p.innerHTML=h;
+}
+function toggleEmoji(){
+  var p=$('emojiPanel'); if(!p) return;
+  if (p.style.display==='none'){ buildEmojiPanel(); p.style.display='grid' } else { p.style.display='none' }
+}
+function insertEmoji(e){
+  var i=$('msgInput'); if(!i) return;
+  i.value=(i.value||'')+e; i.focus();
+}
+function sendSticker(e){
+  var p=$('emojiPanel'); if(p) p.style.display='none';
+  API.call('chatSend',{token:S.token, kind:'sticker', text:e}).then(function(r){
+    if(!r||!r.ok){ toast((r&&r.error)||'مبعتتش'); return } pullChat(true);
+  }).catch(function(er){ toast(er.message) });
+}
+function pickImage(){ var f=$('imgFile'); if(f){ f.value=''; f.click() } }
+function onImagePicked(ev){
+  var file = ev.target.files && ev.target.files[0];
+  if (!file) return;
+  if (!/^image\//.test(file.type)){ toast('اختار صورة'); return }
+  var img=new Image(), fr=new FileReader();
+  fr.onload=function(){
+    img.onload=function(){
+      var max=760, w=img.width, h=img.height;
+      if (w>max || h>max){ var r=Math.min(max/w, max/h); w=Math.round(w*r); h=Math.round(h*r) }
+      var c=document.createElement('canvas'); c.width=w; c.height=h;
+      c.getContext('2d').drawImage(img,0,0,w,h);
+      var data=c.toDataURL('image/jpeg',0.6);
+      if (data.length>700000) data=c.toDataURL('image/jpeg',0.4);
+      if (data.length>800000){ toast('الصورة كبيرة — جرّب صورة تانية'); return }
+      toast('بيبعت الصورة...');
+      API.call('chatSend',{token:S.token, kind:'image', media:data}).then(function(r){
+        if(!r||!r.ok){ toast((r&&r.error)||'الصورة مبعتتش'); return } pullChat(true);
+      }).catch(function(er){ toast(er.message) });
+    };
+    img.src=fr.result;
+  };
+  fr.readAsDataURL(file);
+}
+
+var CREC={rec:null, chunks:[], t0:0};
+function setMicUI(on){
+  var b=$('micChat'); if(!b) return;
+  b.className='cbtn'+(on?' on':'');
+  b.textContent = on ? '■' : '🎤';
+}
+function chatMic(){
+  if (CREC.rec && CREC.rec.state==='recording'){ CREC.rec.stop(); return }
+  if (!navigator.mediaDevices || !window.MediaRecorder){ toast('التسجيل مش متاح على الجهاز ده'); return }
+  navigator.mediaDevices.getUserMedia({audio:true}).then(function(stream){
+    var rec=new MediaRecorder(stream);
+    CREC.rec=rec; CREC.chunks=[]; CREC.t0=Date.now();
+    rec.ondataavailable=function(e){ if (e.data && e.data.size) CREC.chunks.push(e.data) };
+    rec.onstop=function(){
+      stream.getTracks().forEach(function(t){ t.stop() });
+      var sec=Math.max(1, Math.round((Date.now()-CREC.t0)/1000));
+      var blob=new Blob(CREC.chunks,{type:'audio/webm'});
+      var fr=new FileReader();
+      fr.onload=function(){
+        var data=String(fr.result);
+        if (data.length>750000){ toast('التسجيل طويل — خليه أقصر'); setMicUI(false); return }
+        API.call('chatSend',{token:S.token, kind:'voice', media:data, dur:sec+'ث'}).then(function(r){
+          if(!r||!r.ok){ toast((r&&r.error)||'الصوت مبعتش'); return } pullChat(true);
+        }).catch(function(er){ toast(er.message) });
+      };
+      fr.readAsDataURL(blob);
+      setMicUI(false);
+    };
+    rec.start(); setMicUI(true);
+  }).catch(function(){ toast('محتاج إذن المايك') });
 }
 
 function saveTemplates(){
