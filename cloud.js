@@ -81,9 +81,11 @@
           role:'child', name:c.name, groupId:c.groupId, childId:c.childId, code:code, createdAt:Date.now()
         });
         batch.update(snap.ref, {used:true, usedBy:u.uid, usedAt:Date.now()});
-        batch.update(childRef, {used:true, uid:u.uid});
         return batch.commit().then(function(){
-          return {ok:true, token:u.uid, name:c.name};
+          // بعد ما العضوية اتسجلت، نعلّم سطر الطفل (القواعد بتسمح للطفل يعدّل سطره هو بس)
+          return childRef.update({used:true, uid:u.uid}).catch(function(){}).then(function(){
+            return {ok:true, token:u.uid, name:c.name};
+          });
         });
       });
     });
