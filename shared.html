@@ -855,9 +855,9 @@ function viewAdminHome(){
     '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">لوحة التحكم</h2>'+
       '<button class="link-btn" id="logout">خروج</button></div>'+
     '<div class="card"><div class="glist">'+
-      row('openGroups', 'جروبات', ng ? (ng+' مجموعة \u00B7 اختار مجموعة تشوف المشرفين والأطفال والسجلات والمحادثة') : 'مفيش مجموعات لسه')+
-      row('openTeam', 'المشرفين', ns ? (ns+' مشرف \u00B7 توزيعهم على المجموعات') : 'مفيش مشرفين لسه')+
       (isManager ? row('openManagers', 'المديرين', nm ? (nm+' مدير \u00B7 المالك والمديرين') : 'مفيش مديرين لسه') : '')+
+      row('openTeam', 'المشرفين', ns ? (ns+' مشرف \u00B7 توزيعهم على المجموعات') : 'مفيش مشرفين لسه')+
+      row('openGroups', 'جروبات', ng ? (ng+' مجموعة \u00B7 اختار مجموعة تشوف المشرفين والأطفال والسجلات والمحادثة') : 'مفيش مجموعات لسه')+
     '</div></div>'+
   '</div>';
 }
@@ -989,10 +989,10 @@ function viewGroup(){
       return '<button class="grow" '+attr+'="'+val+'"><b>'+title+'</b><span>'+sub+'</span></button>';
     };
     var rows = '';
-    rows += row('data-gtab','sups','المشرفون', nSups ? (nSups+' مشرف على الجروب') : 'مفيش مشرفين لسه');
-    rows += row('data-gtab','kids','الأطفال', nKids ? (nKids+' طفل') : 'مفيش أطفال لسه');
+    rows += row('data-gtab','kids','الأطفال', nKids ? (nKids+' طفل \u00B7 كود دخول لكل طفل') : 'مفيش أطفال لسه');
     rows += row('data-gtab','log','سجلات الصلوات', nLog ? (nLog+' تسجيل النهارده') : 'مفيش تسجيلات النهارده');
-    rows += row('data-room','kids','المحادثة','غرفة الأطفال \u2014 تفتح صفحة شات كاملة');
+    rows += row('data-room','kids','المحادثة','غرفة الأطفال \u2014 صفحة شات كاملة لوحدها');
+    rows += row('data-gtab','sups','المشرفون', nSups ? (nSups+' مشرف على الجروب') : 'مفيش مشرفين لسه');
     rows += row('data-room','sup','غرفة المشرفين','مشرفين الجروب بس');
     rows += row('data-gtab','tpl','رسايل أوقات الصلاة','النص اللي بينزل مع الأذان');
     return '<div class="wrap wide">'+brand()+
