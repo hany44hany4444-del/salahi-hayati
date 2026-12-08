@@ -108,13 +108,17 @@
     padding:12px 18px;border-radius:14px;font-weight:800;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.2);
     opacity:0;pointer-events:none;transition:opacity .2s;z-index:80;max-width:90vw;text-align:center}
   .toast.show{opacity:1}
-  .msgs{max-height:52vh;overflow:auto;padding:6px 2px 10px;display:flex;flex-direction:column;gap:8px}
-  .msg{background:#f3f6f4;border-radius:14px;padding:9px 12px;max-width:88%;align-self:flex-start;border:1px solid rgba(13,79,60,.07)}
-  .msg.me{align-self:flex-end;background:#eaf5ee;border-color:rgba(31,122,77,.18)}
-  .msg .who{font-size:12px;font-weight:800;color:var(--gold);margin-bottom:2px}
-  .msg .txt{font-size:15.5px;white-space:pre-wrap;word-break:break-word}
-  .msg .at{font-size:11px;color:var(--muted);margin-top:3px;direction:ltr;text-align:left}
-  .chatbar{display:flex;gap:8px;margin-top:8px}
+  .msgs{max-height:56vh;min-height:160px;overflow:auto;padding:12px 10px;display:flex;flex-direction:column;gap:8px;
+        background:#efe7d6;border-radius:16px}
+  .msg{background:#fff;border-radius:16px 16px 16px 5px;padding:7px 12px 5px;max-width:82%;align-self:flex-start;
+       box-shadow:0 1px 2px rgba(13,79,60,.10)}
+  .msg.me{align-self:flex-end;background:#d9fdd3;border-radius:16px 16px 5px 16px}
+  .msg .who{font-size:11.5px;font-weight:800;color:#0b6b4f;margin-bottom:2px}
+  .msg.me .who{color:#0a5b43}
+  .msg .txt{font-size:15px;white-space:pre-wrap;word-break:break-word;color:#12261d}
+  .msg .at{font-size:10.5px;color:#6b7a72;margin-top:4px;direction:ltr;text-align:left;display:flex;gap:8px;align-items:center}
+  .delmsg{background:none;border:0;color:#c0392b;font-size:11px;font-weight:800;cursor:pointer;padding:0}
+  .chatbar{display:flex;gap:8px;margin-top:10px;position:sticky;bottom:0;background:var(--cream);padding:8px 0 2px}
   .chatbar input{flex:1}
   .chatbar .btn{width:auto;flex:0 0 auto;padding:14px 18px}
   .glist{display:flex;flex-direction:column;gap:8px}
@@ -639,9 +643,25 @@ function viewHome(){
   '</div>';
 }
 
-function msgHtml(m, me){
+function msgHtml(m, me, delAttr){
   return '<div class="msg '+(me?'me':'')+'"><div class="who">'+esc(m.name)+'</div>'+
-    '<div class="txt">'+esc(m.text)+'</div><div class="at">'+esc(m.time)+'</div></div>';
+    '<div class="txt">'+esc(m.text)+'</div>'+
+    '<div class="at"><span>'+esc(m.time)+'</span>'+
+      (delAttr ? '<button class="delmsg" '+delAttr+'="'+esc(m.id)+'">مسح</button>' : '')+
+    '</div></div>';
+}
+
+function roomBubbles(list, delAttr, myName){
+  if (!list || !list.length) return '<div class="msgs"><div class="empty">مفيش رسايل لسه. ابدأ انت.</div></div>';
+  return '<div class="msgs">'+list.map(function(m){
+    return msgHtml(m, m.name===myName, delAttr);
+  }).join('')+'</div>';
+}
+
+function scrollMsgs(el){
+  if (!el) return;
+  var box = el.querySelector ? el.querySelector('.msgs') : null;
+  if (box) box.scrollTop = box.scrollHeight;
 }
 
 function viewChat(){
@@ -784,7 +804,7 @@ function viewStaff(){
     '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">الغرفة الإدارية</h2>'+
       '<button class="link-btn" id="backHome">رجوع</button></div>'+
     '<div class="card"><p class="hint" style="margin-top:0">غرفة المشرفين والمديرين بس، الأطفال مش بيدخلوها.</p>'+
-      '<div id="staffBox"><div class="empty">بيتحمّل…</div></div>'+
+      '<div id="staffBox"><div class="msgs"><div class="empty">بيتحمّل…</div></div></div>'+
       '<div class="row" style="margin-top:10px"><input id="staffMsg" type="text" placeholder="رسالة للإدارة"><button class="btn" id="staffSend" style="flex:0 0 auto;width:auto">إرسال</button></div>'+
     '</div>'+
   '</div>';
@@ -1201,7 +1221,7 @@ function roomRows(list, attr){
   }).join('');
 }
 function supRoomTable(list){
-  return '<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>الرسالة</th><th>الوقت</th><th></th></tr></thead><tbody>'+roomRows(list,'data-delsup')+'</tbody></table></div>';
+  return roomBubbles(list, 'data-delsup', S.adminName);
 }
 function loadSupRoom(){
   if(!S.group || !S.group.group) return;
@@ -1209,6 +1229,7 @@ function loadSupRoom(){
     var b=$('supRoomBox'); if(!b) return;
     if(!r||!r.ok){ b.innerHTML='<div class="empty">'+esc((r&&r.error)||'مش مسموح')+'</div>'; return }
     b.innerHTML=supRoomTable(r.messages);
+    scrollMsgs(b);
   });
 }
 function startSupRoom(){ stopRoomTimers(); loadSupRoom(); SUP.timer=setInterval(loadSupRoom, 8000) }
@@ -1225,7 +1246,8 @@ function loadStaff(){
   API.call('staffList',{token:S.adminToken}).then(function(r){
     var b=$('staffBox'); if(!b) return;
     if(!r||!r.ok){ b.innerHTML='<div class="empty">'+esc((r&&r.error)||'مش مسموح')+'</div>'; return }
-    b.innerHTML='<div style="overflow:auto"><table class="table"><thead><tr><th>الاسم</th><th>الرسالة</th><th>الوقت</th><th></th></tr></thead><tbody>'+roomRows(r.messages,'data-delstaff')+'</tbody></table></div>';
+    b.innerHTML=roomBubbles(r.messages,'data-delstaff',S.adminName);
+    scrollMsgs(b);
   });
 }
 function sendStaff(){
