@@ -256,11 +256,12 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="61">
-<script>window.APP_VERSION="61";</script>
-<script src="fb-sdk-10.12.2.min.js?v=61"></script>
+<meta name="app-version" content="63">
+<script>window.APP_VERSION="63";</script>
+<script src="fb-sdk-10.12.2.min.js?v=63"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="cloud.js?v=61"></script>
+<script src="localdb.js?v=63"></script>
+<script src="cloud.js?v=63"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -297,6 +298,11 @@ function sanitizeUser(v){
   if (s.indexOf('@')>-1) s=s.split('@')[0];
   return s.replace(/[^A-Za-z0-9_]/g,'').toLowerCase().slice(0,20);
 }
+var PERF = {t0: (window.performance && performance.now) ? performance.now() : Date.now(), marks:{}};
+function perfMark(k){
+  try{ PERF.marks[k] = Math.round(((window.performance && performance.now) ? performance.now() : Date.now()) - PERF.t0) }catch(e){}
+}
+window.__perf = function(){ return PERF.marks };
 function $(id){return document.getElementById(id)}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function toast(msg){var t=$('toast');t.textContent=msg;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(function(){t.classList.remove('show')},2600)}
@@ -974,7 +980,7 @@ function viewAdminHome(){
       (isManager ? row('openManagers', 'المديرين', nm ? (nm+' مدير \u00B7 المالك والمديرين') : 'مفيش مديرين لسه') : '')+
       row('openTeam', 'المشرفين', ns ? (ns+' مشرف \u00B7 توزيعهم على المجموعات') : 'مفيش مشرفين لسه')+
       row('openGroups', 'جروبات', ng ? (ng+' مجموعة \u00B7 اختار مجموعة تشوف المشرفين والأطفال والسجلات والمحادثة') : 'مفيش مجموعات لسه')+
-    '</div></div>'+
+    '</div>'+(S.homeStale ? '<p class="hint" style="margin-top:8px">دي آخر نسخة محفوظة على الجهاز \u2014 بنحدّثها لما النت يرجع.</p>' : '')+'</div>'+
     (a.role && a.role!=='owner' ? '<div style="text-align:center;margin:20px 0 6px"><button class="link-btn" id="delMyAccount" style="color:var(--miss)">حذف حسابي</button></div>' : '')+
   '</div>';
 }
@@ -1156,19 +1162,35 @@ function rangeChips(cur, attr){
 }
 
 function openLogTab(range){
-  S.gtab='log'; S.logRange=range||'day'; S.logData=null; S.logErr=null; S.view='group'; render();
-  API.call('groupLog',{token:S.adminToken, groupId:S.groupId, range:S.logRange}).then(function(r){
-    if (!r||!r.ok){ S.logErr=(r&&r.error)||'مش قادر أجيب السجلات'; render(); return }
-    S.logData=r; render();
-  }).catch(function(e){ S.logErr=(e&&e.message)||'حصلت مشكلة'; render() });
+  S.gtab='log'; S.logRange=range||'day'; S.logData=null; S.logErr=null; S.view='group';
+  var rg=S.logRange, gid=S.groupId, ck='log:'+gid+':'+rg, fromCache=false;
+  cacheRead(ck, function(v){
+    if (S.gtab!=='log' || S.logRange!==rg || S.groupId!==gid || S.logData) return;
+    S.logData=v; fromCache=true; render(); perfMark('log:paint(cache)');
+  });
+  render();
+  API.call('groupLog',{token:S.adminToken, groupId:gid, range:rg}).then(function(r){
+    if (!r||!r.ok){ if (!fromCache){ S.logErr=(r&&r.error)||'مش قادر أجيب السجلات'; render() } return }
+    cacheWrite(ck, r);
+    if (S.gtab!=='log' || S.logRange!==rg) return;
+    S.logData=r; render(); perfMark('log:paint(server)');
+  }).catch(function(e){ if (!fromCache){ S.logErr=(e&&e.message)||'حصلت مشكلة'; render() } });
 }
 
 function openRank(range){
-  S.gtab='rank'; S.rankRange=range||'month'; S.rankData=null; S.rankErr=null; S.view='group'; render();
-  API.call('rank',{token:S.adminToken, range:S.rankRange}).then(function(r){
-    if (!r||!r.ok){ S.rankErr=(r&&r.error)||'مش قادر أجيب الترتيب'; render(); return }
-    S.rankData=r; render();
-  }).catch(function(e){ S.rankErr=(e&&e.message)||'حصلت مشكلة'; render() });
+  S.gtab='rank'; S.rankRange=range||'month'; S.rankData=null; S.rankErr=null; S.view='group';
+  var rg=S.rankRange, ck='rank:'+rg, fromCache=false;
+  cacheRead(ck, function(v){
+    if (S.gtab!=='rank' || S.rankRange!==rg || S.rankData) return;
+    S.rankData=v; fromCache=true; render(); perfMark('rank:paint(cache)');
+  });
+  render();
+  API.call('rank',{token:S.adminToken, range:rg}).then(function(r){
+    if (!r||!r.ok){ if (!fromCache){ S.rankErr=(r&&r.error)||'مش قادر أجيب الترتيب'; render() } return }
+    cacheWrite(ck, r);
+    if (S.gtab!=='rank' || S.rankRange!==rg) return;
+    S.rankData=r; render(); perfMark('rank:paint(server)');
+  }).catch(function(e){ if (!fromCache){ S.rankErr=(e&&e.message)||'حصلت مشكلة'; render() } });
 }
 
 function playLog(id){
@@ -1643,19 +1665,64 @@ function loadHome(){
   }).catch(function(){ S.view='login'; render(); });
 }
 
+var HOME_CACHE = 'salah_home_';
+function cacheRead(key, cb){
+  try{ if (!window.LDB) return; LDB.get(key).then(function(rec){ if (rec && rec.v) cb(rec.v, rec.at) }).catch(function(){}) }catch(e){}
+}
+function cacheWrite(key, v){
+  try{ if (window.LDB) LDB.put(key, {at: Date.now(), v: v}) }catch(e){}
+}
+function homeCacheKey(){ return HOME_CACHE + String(S.adminToken||'').slice(0,12) }
+function readHomeCache(){
+  try{
+    var raw = localStorage.getItem(homeCacheKey());
+    if (!raw) return null;
+    var o = JSON.parse(raw);
+    if (!o || !o.data || !o.data.ok) return null;
+    return o;
+  }catch(e){ return null }
+}
+function writeHomeCache(data){
+  try{ localStorage.setItem(homeCacheKey(), JSON.stringify({at: Date.now(), data: data})) }catch(e){}
+}
 function loadAdminHome(){ /* menu */
+  // 1) ارسم فورًا من آخر نسخة محفوظة على الجهاز (stale-while-revalidate)
+  var cache = readHomeCache();
+  if (cache){
+    S.home = cache.data;
+    if (S.view!=='groups' && S.view!=='team' && S.view!=='group') S.view = 'adminHome';
+    render();
+    perfMark('home:first-paint(cache)');
+  }
+  // 2) حدّث من السيرفر في الخلف
+  perfMark('home:fetch-start');
   API.call('adminHome',{token:S.adminToken}).then(function(r){
-    if (r && r.ok===false){ localStorage.removeItem('salah_admin'); S.adminToken=null; S.view='login'; render(); return }
-    if (!r||!r.ok){ localStorage.removeItem('salah_admin'); S.adminToken=null; S.view='login'; render(); return }
-    S.home=r; if (S.view!=='groups') S.view='adminHome'; render();
-  }).catch(function(){ S.view='login'; render() });
+    perfMark('home:fetch-done');
+    var expired = !!(r && r.ok===false && String(r.error||'').indexOf('\u0627\u0644\u062c\u0644\u0633\u0629')===0);
+    if (!r || !r.ok){
+      if (cache && !expired){ S.homeStale = true; if (S.view==='adminHome'||S.view==='groups'||S.view==='team') render(); return }
+      localStorage.removeItem('salah_admin'); S.adminToken=null; S.view='login'; render(); return
+    }
+    S.homeStale = false;
+    S.home=r; writeHomeCache(r);
+    if (S.view!=='groups') S.view='adminHome';
+    render();
+    perfMark('home:paint(server)');
+  }).catch(function(){ if (!cache){ S.view='login'; render() } });
 }
 
 function openGroup(gid){
-  S.groupId=gid;
+  S.groupId=gid; S.gtab=null;
+  var painted=false, ck='g:'+gid;
+  cacheRead(ck, function(v){
+    if (S.groupId!==gid || S.view==='group') return;
+    S.group=v; S.view='group'; painted=true; render(); perfMark('group:paint(cache)');
+  });
   API.call('groupData',{token:S.adminToken, groupId:gid}).then(function(r){
-    if (!r||!r.ok){ toast((r&&r.error)||'مش قادر أفتح المجموعة'); return }
-    S.group=r; S.gtab = null; S.view='group'; render();
+    if (!r||!r.ok){ if (!painted) toast((r&&r.error)||'مش قادر أفتح المجموعة'); return }
+    cacheWrite(ck, r);
+    if (S.groupId!==gid) return;
+    S.group=r; S.view='group'; render(); perfMark('group:paint(server)');
   });
 }
 
@@ -1721,8 +1788,9 @@ function delChild(id, name){
 function doLogout(){
   localStorage.removeItem('salah_token'); localStorage.removeItem('salah_name');
   localStorage.removeItem('salah_admin');
+  try { for (var i=localStorage.length-1;i>=0;i--){ var k=localStorage.key(i); if (k && k.indexOf(HOME_CACHE)===0) localStorage.removeItem(k) } } catch(e){}
   try { API.call('signOutOwner',{}).catch(function(){}) } catch(e){}
-  S.token=null; S.adminToken=null; S.home=null; S.group=null; S.role=null; S.adminName=null;
+  S.token=null; S.adminToken=null; S.home=null; S.group=null; S.role=null; S.adminName=null; S.homeStale=false;
   S.loginRole='student'; S.view='login'; stopRoomTimers(); render();
 }
 
@@ -2477,7 +2545,7 @@ function stopRoomTimers(){ chStop(); }
   }
   var admRaw = localStorage.getItem('salah_admin') || sessionStorage.getItem('salah_admin');
   if (admRaw){
-    try { var adm=JSON.parse(admRaw); S.adminToken=adm.token; S.role=adm.role; S.adminName=adm.name||''; loadAdminHome(); return } catch(e){}
+    try { var adm=JSON.parse(admRaw); S.adminToken=adm.token; S.role=adm.role; S.adminName=adm.name||''; perfMark('boot:admin-session'); loadAdminHome(); return } catch(e){}
   }
   var tok = localStorage.getItem('salah_token');
   if (tok){ S.token=tok; S.name=localStorage.getItem('salah_name')||''; loadHome(); return }
