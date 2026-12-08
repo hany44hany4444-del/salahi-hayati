@@ -1073,5 +1073,18 @@
       var f = Cloud[n]; if (typeof f !== 'function') return;
       Cloud[n] = function(a){ Cloud.clearCache(); return f(a) };
     });
+    // لو التوكن المحفوظ على الجهاز بقى مش هو جلسة Firebase الحالية (بعد تبديل حساب مثلًا)
+    // نستخدم uid الجلسة الحالية، وإلا كل قراءة لسجل العضو بترفض وكل الغرف تبوظ.
+    var curUid = function(){ try { return (auth.currentUser && auth.currentUser.uid) || '' } catch(e){ return '' } };
+    Object.keys(Cloud).forEach(function(n){
+      var f = Cloud[n]; if (typeof f !== 'function') return;
+      Cloud[n] = function(a){
+        try {
+          var u = curUid();
+          if (u && a && typeof a === 'object' && a.token && a.token !== u) a.token = u;
+        } catch(e){}
+        return f(a);
+      };
+    });
   })();
 })();
