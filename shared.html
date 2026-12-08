@@ -624,6 +624,7 @@ function render(){
   else if (S.view==='home')  app.innerHTML = viewHome();
   else if (S.view==='chat')  app.innerHTML = viewChat();
   else if (S.view==='adminHome') app.innerHTML = viewAdminHome();
+  else if (S.view==='groups') app.innerHTML = viewGroups();
   else if (S.view==='team')  app.innerHTML = viewTeam();
   else if (S.view==='group') app.innerHTML = viewGroup();
   else if (S.view==='child') app.innerHTML = viewChild();
@@ -846,6 +847,24 @@ function childById(id){
 function viewAdminHome(){
   var a = S.home || {groups:[], supervisors:[], managers:[]};
   var isManager = (a.role==='owner' || a.role==='manager');
+  var ng=(a.groups||[]).length, ns=(a.supervisors||[]).length, nm=(a.managers||[]).length;
+  var row = function(id, title, sub){
+    return '<button class="grow" id="'+id+'"><b>'+title+'</b><span>'+sub+'</span></button>';
+  };
+  return '<div class="wrap wide">'+brand()+ownerSetupCard()+
+    '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">لوحة التحكم</h2>'+
+      '<button class="link-btn" id="logout">خروج</button></div>'+
+    '<div class="card"><div class="glist">'+
+      row('openGroups', 'جروبات', ng ? (ng+' مجموعة \u00B7 اختار مجموعة تشوف المشرفين والأطفال والسجلات والمحادثة') : 'مفيش مجموعات لسه')+
+      row('openTeam', 'المشرفين', ns ? (ns+' مشرف \u00B7 توزيعهم على المجموعات') : 'مفيش مشرفين لسه')+
+      (isManager ? row('openManagers', 'المديرين', nm ? (nm+' مدير \u00B7 المالك والمديرين') : 'مفيش مديرين لسه') : '')+
+    '</div></div>'+
+  '</div>';
+}
+
+function viewGroups(){
+  var a = S.home || {groups:[]};
+  var isManager = (a.role==='owner' || a.role==='manager');
   var groups = (a.groups||[]).map(function(g){
     return '<button class="grow" data-open-group="'+esc(g.id)+'">'+
       '<b>'+esc(g.name)+'</b>'+
@@ -854,17 +873,11 @@ function viewAdminHome(){
   var newGroup = isManager ? '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">جروب جديد</h2>'+
       '<div class="row"><input id="groupName" type="text" placeholder="اسم الجروب"><button class="btn" id="addGroup" style="flex:0 0 auto;width:auto">إضافة</button></div>'+
     '</div>' : '';
-  return '<div class="wrap wide">'+brand()+ownerSetupCard()+
-    '<div class="card">'+
-      '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">'+(isManager?'جروبات':'جروباتي')+'</h2>'+
-        '<button class="link-btn" id="logout">خروج</button></div>'+
-      '<div class="groups">'+
-        (isManager?'<button class="gtab" id="openManagers">المديرين</button>':'')+
-        '<button class="gtab" id="openTeam">المشرفين</button>'+
-      '</div>'+
-      '<div class="glist">'+groups+'</div>'+
-      '<p class="hint">دوس على اسم الجروب تشوف المشرفين والأطفال والسجلات والمحادثة.</p>'+
-    '</div>'+
+  return '<div class="wrap wide">'+brand()+
+    '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">'+(isManager?'جروبات':'جروباتي')+'</h2>'+
+      '<button class="link-btn" id="backBtn">رجوع</button></div>'+
+    '<div class="card"><div class="glist">'+groups+'</div>'+
+      '<p class="hint">دوس على اسم الجروب تشوف المشرفين والأطفال والسجلات والمحادثة.</p></div>'+
     newGroup+
   '</div>';
 }
@@ -1141,6 +1154,7 @@ function goBack(){
   else if (v==='chat'){ S.view='home'; render() }
   else if (v==='child'){ S.view='group'; S.gtab='kids'; render() }
   else if (v==='group'){ if (S.gtab){ S.gtab=null; render() } else { S.view='adminHome'; render() } }
+  else if (v==='groups'){ S.view='adminHome'; render() }
   else if (v==='team'){ S.view='adminHome'; render() }
   else if (v==='managers'){ S.view='adminHome'; render() }
   else { S.view='adminHome'; render() }
@@ -1202,6 +1216,7 @@ document.addEventListener('click', function(e){
   if (t.id==='saveTpl'){ saveTemplates(); return }
   if (t.id==='addChild'){ addChild(); return }
   if (t.id==='openChat'){ openChat(); return }
+  if (t.id==='openGroups'){ S.view='groups'; render(); return }
   if (t.id==='openTeam'){ S.view='team'; render(); return }
   if (t.id==='openManagers'){ openManagers(); return }
   if (t.id==='sendMsg'){ sendMsg(); return }
@@ -1416,11 +1431,11 @@ function loadHome(){
   }).catch(function(){ S.view='login'; render(); });
 }
 
-function loadAdminHome(){
+function loadAdminHome(){ /* menu */
   API.call('adminHome',{token:S.adminToken}).then(function(r){
     if (r && r.ok===false){ sessionStorage.removeItem('salah_admin'); S.adminToken=null; S.view='login'; render(); return }
     if (!r||!r.ok){ sessionStorage.removeItem('salah_admin'); S.adminToken=null; S.view='login'; render(); return }
-    S.home=r; S.view='adminHome'; render();
+    S.home=r; if (S.view!=='groups') S.view='adminHome'; render();
   }).catch(function(){ S.view='login'; render() });
 }
 
