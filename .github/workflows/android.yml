@@ -80,38 +80,37 @@ jobs:
           io.open(p, 'w', encoding='utf-8').write(out)
           print('patched', p)
           PY
-      - name: gradle build
+      - name: patch gradle (release signing)
+        working-directory: android-app
+        run: python3 patch_gradle.py
+      - name: gradle build (release, signed)
         working-directory: android-app/android
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace
-      - name: sign with the fixed release key
         env:
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
-          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
-          KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+          SALAHI_KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          SALAHI_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
         run: |
           set -e
-          printf '%s' "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
-          APK=android-app/android/app/build/outputs/apk/debug/app-debug.apk
-          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$BT/zipalign" -f -p 4 "$APK" "$RUNNER_TEMP/aligned.apk"
-          "$BT/apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-key-alias salahi --ks-pass "pass:$KS_PASS" --key-pass "pass:$KEY_PASS" --out "$RUNNER_TEMP/signed.apk" "$RUNNER_TEMP/aligned.apk"
-          "$BT/apksigner" verify --print-certs "$RUNNER_TEMP/signed.apk"
-          cp "$RUNNER_TEMP/signed.apk" "$APK"
+          chmod +x gradlew
+          printf '%s' "$KS_B64" | base64 -d > app/salahi-release.jks
+          export SALAHI_KS="$PWD/app/salahi-release.jks"
+          ./gradlew assembleRelease --no-daemon --stacktrace -x lint
       - name: cert + sha
         run: |
-          keytool -printcert -jarfile android-app/android/app/build/outputs/apk/debug/app-debug.apk | grep -E 'SHA256|Owner' || true
-          sha256sum android-app/android/app/build/outputs/apk/debug/app-debug.apk | tee sha256.txt
+          APK=android-app/android/app/build/outputs/apk/release/app-release.apk
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs "$APK"
+          keytool -printcert -jarfile "$APK" | grep -E 'SHA256|Owner' || true
+          sha256sum "$APK" | tee sha256.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: app-debug-apk
-          path: android-app/android/app/build/outputs/apk/debug/app-debug.apk
+          name: app-release-apk
+          path: android-app/android/app/build/outputs/apk/release/app-release.apk
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: apk-${{ github.run_number }}
           name: صلاتي حياتي - APK build ${{ github.run_number }}
           body: |
-            نسخة أندرويد تجريبية (debug) للتثبيت اليدوي.
-            sha256: ${{ hashFiles('android-app/android/app/build/outputs/apk/debug/app-debug.apk') }}
-          files: android-app/android/app/build/outputs/apk/debug/app-debug.apk
+            نسخة أندرويد موقّعة (release) للتثبيت اليدوي.
+            sha256: ${{ hashFiles('android-app/android/app/build/outputs/apk/release/app-release.apk') }}
+          files: android-app/android/app/build/outputs/apk/release/app-release.apk
