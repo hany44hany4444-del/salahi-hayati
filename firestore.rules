@@ -45,8 +45,7 @@ service cloud.firestore {
       allow update: if isAdmin()
         || (request.auth.uid == uid
             && !exists(/databases/$(db)/documents/meta/owner)
-            && request.resource.data.role == 'owner'
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role','name','groupIds','code','createdAt']));
+            && request.resource.data.role == 'owner');
       allow delete: if isAdmin();
     }
 
