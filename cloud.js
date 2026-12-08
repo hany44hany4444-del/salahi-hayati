@@ -298,16 +298,18 @@
     if (!a || !b || a===b) return '';
     return (a<b) ? (a+'__'+b) : (b+'__'+a);
   }
+  // بنكتب مستند الأب على طول بـmerge من غير ما نقراه الأول:
+  // القراءة كانت بتترفض لو المستند لسه مش موجود، فيفضل المحادثة مقفولة.
   function dmEnsure(uid, peer, pair){
     var ref = db.collection('dms').doc(pair);
-    return ref.get().then(function(d){
-      if (d.exists) return true;
-      return ref.set({members:[uid,peer].sort(), createdAt:Date.now()}, {merge:true})
-        .then(function(){ return true }).catch(function(){ return true });
-    }).catch(function(){ return true });
+    return ref.set({members:[uid,peer].sort(), createdAt:Date.now()}, {merge:true})
+      .then(function(){ return true }).catch(function(){ return true });
   }
   Cloud.dmList = function(arg){
-    var uid = arg && arg.token, peer = String((arg&&arg.peer)||'');
+    var peer = String((arg&&arg.peer)||'');
+    // الهوية بناخدها من جلسة فايربيز نفسها مش من توكن مخزّن،
+    // عشان اسم المحادثة يبقى فيه نفس الـuid اللي القواعد بتشوفه.
+    return signedIn().then(function(u){ var uid = u && u.uid;
     return requireMember(uid).then(function(m){
       var pair = dmPair(uid, peer);
       if (!pair) throw new Error('مفيش شخص');
@@ -322,9 +324,10 @@
           });
       });
     });
+    });
   };
   Cloud.dmSend = function(arg){
-    var uid = arg && arg.token, peer = String((arg&&arg.peer)||'');
+    var peer = String((arg&&arg.peer)||'');
     var kind = String((arg&&arg.kind)||'text');
     var txt = String((arg&&arg.text)||'').trim().slice(0,300);
     var media = String((arg&&arg.media)||'');
@@ -332,6 +335,7 @@
     if (kind==='text' && !txt) return Promise.resolve({ok:false, error:'الرسالة فاضية'});
     if (media && media.length>800000) return Promise.resolve({ok:false, error:'الملف كبير — جرّب حاجة أصغر'});
     if (txt && hasLink(txt)) return Promise.resolve({ok:false, error:'ممنوع تبعت روابط'});
+    return signedIn().then(function(u){ var uid = u && u.uid;
     return requireMember(uid).then(function(m){
       var pair = dmPair(uid, peer);
       if (!pair) throw new Error('مفيش شخص');
@@ -348,10 +352,11 @@
         }).then(function(){ return {ok:true} });
       });
     });
+    });
   };
   // وارد المحادثات المباشرة: كل واحد بيقرا الوارد بتاعه هو بس
   Cloud.inboxPull = function(arg){
-    var uid = arg && arg.token;
+    return signedIn().then(function(u){ var uid = u && u.uid;
     return requireMember(uid).then(function(){
       return db.collection('inbox').doc(uid).collection('items').orderBy('ts','desc').limit(30).get()
         .then(function(q){
@@ -361,6 +366,7 @@
           return {ok:true, items:a};
         });
     }).catch(function(){ return {ok:true, items:[]} });
+    });
   };
 
   /* ---------- غرفة المشرفين لكل مجموعة ---------- */
