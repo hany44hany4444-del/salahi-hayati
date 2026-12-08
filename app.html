@@ -569,6 +569,13 @@ var Local = (function(){
 /* ============ العرض ============ */
 function render(){
   var app=$('app');
+  if (S.view==='login' && typeof S.noOwner==='undefined' && !S.ownerChecked){
+    S.ownerChecked = true;
+    API.call('ownerExists',{}).then(function(r){
+      S.noOwner = !(r && r.exists);
+      if (S.view==='login') render();
+    }).catch(function(){});
+  }
   if (S.view==='login')           app.innerHTML = viewLogin();
   else if (S.view==='home')       app.innerHTML = viewHome();
   else if (S.view==='chat')       app.innerHTML = viewChat();
