@@ -1,0 +1,15 @@
+name = "salahi-push"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+# كل دقيقة: يشوف رسايل جديدة ويبعت إشعارات مجمّعة
+[triggers]
+crons = ["* * * * *"]
+
+[vars]
+FIREBASE_PROJECT_ID = "salahi-hayati-321e7"
+
+# الأسرار (بتتحط بـ wrangler secret put، مش هنا):
+#   FCM_SA_EMAIL      -> client_email من ملف service account
+#   FCM_SA_KEY        -> private_key من نفس الملف (بالـ BEGIN PRIVATE KEY)
+#   REGISTER_SECRET   -> كلمة سر عشوائية بين التطبيق والWorker لتسجيل توكن الجهاز
