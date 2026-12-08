@@ -76,6 +76,12 @@ service cloud.firestore {
     function dmMembers(pairId) {
       return get(/databases/$(db)/documents/dms/$(pairId)).data.members;
     }
+    // معرّف المحادثة نفسها مبني من الـuidين (الترتيب أبجدي + __)،
+    // فبنعتمد عليه مباشرة بدل ما نقرا المستند الأب — عشان القراءة متبقاش معتمدة
+    // على وجود مستند الأب، ولا على نجاح get() جواه.
+    function dmUidInPair(pairId) {
+      return signedIn() && pairId.matches('(^|__)' + request.auth.uid + '(__|$)');
+    }
     match /dms/{pairId} {
       allow get: if signedIn() && request.auth.uid in resource.data.members;
       allow list: if false;
@@ -88,13 +94,12 @@ service cloud.firestore {
         && request.resource.data.members == resource.data.members;
       allow delete: if isAdmin();
       match /msgs/{msgId} {
-        allow read: if signedIn() && request.auth.uid in dmMembers(pairId);
-        allow create: if signedIn()
-          && request.auth.uid in dmMembers(pairId)
+        allow read: if dmUidInPair(pairId);
+        allow create: if dmUidInPair(pairId)
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.get('kind', 'text') in ['text','sticker','image','voice','file']
           && request.resource.data.get('media', '').size() < 800000;
-        allow update: if signedIn() && request.auth.uid in dmMembers(pairId)
+        allow update: if dmUidInPair(pairId)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen']);
         allow delete: if isAdmin();
       }
