@@ -1511,7 +1511,7 @@ function doAdminLogin(){
 
 function enterAdmin(r){
   S.adminToken=r.token; S.role=r.role; S.adminName=r.name||'';
-  sessionStorage.setItem('salah_admin', JSON.stringify({token:r.token, role:r.role, name:r.name||''}));
+  localStorage.setItem('salah_admin', JSON.stringify({token:r.token, role:r.role, name:r.name||''}));
   S.view='adminHome';
   loadAdminHome();
 }
@@ -1531,8 +1531,8 @@ function loadHome(){
 
 function loadAdminHome(){ /* menu */
   API.call('adminHome',{token:S.adminToken}).then(function(r){
-    if (r && r.ok===false){ sessionStorage.removeItem('salah_admin'); S.adminToken=null; S.view='login'; render(); return }
-    if (!r||!r.ok){ sessionStorage.removeItem('salah_admin'); S.adminToken=null; S.view='login'; render(); return }
+    if (r && r.ok===false){ localStorage.removeItem('salah_admin'); S.adminToken=null; S.view='login'; render(); return }
+    if (!r||!r.ok){ localStorage.removeItem('salah_admin'); S.adminToken=null; S.view='login'; render(); return }
     S.home=r; if (S.view!=='groups') S.view='adminHome'; render();
   }).catch(function(){ S.view='login'; render() });
 }
@@ -1606,7 +1606,7 @@ function delChild(id, name){
 
 function doLogout(){
   localStorage.removeItem('salah_token'); localStorage.removeItem('salah_name');
-  sessionStorage.removeItem('salah_admin');
+  localStorage.removeItem('salah_admin');
   try { API.call('signOutOwner',{}).catch(function(){}) } catch(e){}
   S.token=null; S.adminToken=null; S.home=null; S.group=null; S.role=null; S.adminName=null;
   S.loginRole='student'; S.view='login'; stopRoomTimers(); render();
@@ -2089,7 +2089,7 @@ function stopRoomTimers(){ chStop(); }
     });
     return;
   }
-  var admRaw = sessionStorage.getItem('salah_admin');
+  var admRaw = localStorage.getItem('salah_admin') || sessionStorage.getItem('salah_admin');
   if (admRaw){
     try { var adm=JSON.parse(admRaw); S.adminToken=adm.token; S.role=adm.role; S.adminName=adm.name||''; loadAdminHome(); return } catch(e){}
   }
