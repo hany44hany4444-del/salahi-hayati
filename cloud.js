@@ -353,11 +353,13 @@
 
   function finishOwner(u, name, username, email, fresh){
     return u.reload().then(function(){
-      if (!u.emailVerified){
-        return {ok:false, pendingVerify:true, email:email,
-          error:(fresh?'بعتنا لينك تأكيد على ':'لسه محتاج تأكيد. ')+email+' — افتح جيميلك واضغط اللينك، وبعدها ارجع واضغط «تأكيد وتفعيل».'};
-      }
-      return u.getIdToken(true).then(function(){ return writeOwnerDocs(u, name, username, email) });
+      var verified = !!u.emailVerified;
+      return u.getIdToken(true).then(function(){
+        return writeOwnerDocs(u, name, username, email).then(function(r){
+          if (r && r.ok && !verified) r.unverified = true;
+          return r;
+        });
+      });
     });
   }
 
