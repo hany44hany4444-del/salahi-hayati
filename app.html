@@ -342,7 +342,7 @@
 .dm-go{color:#b9c2bd;font-size:20px;flex:0 0 auto}
 /* ===== شيت الشخص: مراسلة / حذف ===== */
 .sheet-bg{position:fixed;inset:0;background:rgba(9,26,20,.42);z-index:9999;display:flex;align-items:flex-end;justify-content:center;padding:14px}
-.sheet{background:#fffdf7;border-radius:18px;width:100%;max-width:440px;padding:12px 12px 8px;box-shadow:0 -6px 30px rgba(0,0,0,.22);border:1px solid #e8e2cf}
+.psheet{background:#fffdf7;border-radius:18px;width:100%;max-width:440px;padding:12px 12px 8px;box-shadow:0 -6px 30px rgba(0,0,0,.22);border:1px solid #e8e2cf}
 .sheet-t{font-weight:800;color:#0d4f3c;font-size:16px;text-align:center;padding:4px 0 10px;border-bottom:1px solid #f0ece0;margin-bottom:8px}
 .sheet-b{display:block;width:100%;background:#fff;border:1px solid #e8e2cf;border-radius:12px;padding:13px;margin-bottom:8px;font-family:inherit;font-size:15.5px;font-weight:700;color:#14342a;cursor:pointer}
 .sheet-b:active{background:#f4f1e6}
@@ -1287,7 +1287,7 @@ function personSheet(o){
   o = o || {};
   S.sheet = o;
   closeSheet();
-  var html = '<div class="sheet-bg" id="pSheet"><div class="sheet">'+
+  var html = '<div class="sheet-bg" id="pSheet"><div class="psheet">'+
     '<div class="sheet-t">'+esc(o.name||'')+'</div>'+
     (o.uid ? '<button class="sheet-b" type="button" data-sheet-dm="1">\u{1F4AC} مراسلة</button>' : '')+
     (canDeletePerson(o.kind) ? '<button class="sheet-b danger" type="button" data-sheet-del="1">\u{1F5D1}\uFE0F حذف</button>' : '')+

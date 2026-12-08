@@ -110,6 +110,8 @@
           var c = snap.data();
           if (c.role !== 'child') return {ok:false, error:'الكود ده مش كود طالب.'};
           if (c.used) return {ok:false, error:'الكود ده اتستخدم قبل كده.'};
+          // كود ناقص (مستند متعدّل بإيد) كان بيطلّع خطأ Firestore خام بالإنجليزي
+          if (!c.groupId || !c.childId) return {ok:false, error:'الكود ده ناقص — اطلب كود جديد من المشرف.'};
           var childRef = db.collection('groups').doc(c.groupId).collection('children').doc(c.childId);
           var batch = db.batch();
           batch.set(db.collection('members').doc(u2.uid), {
