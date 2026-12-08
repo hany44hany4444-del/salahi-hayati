@@ -47,6 +47,7 @@ function initSheets_(ss) {
   var want = {
     'المجموعات': ['id', 'الاسم', 'تاريخ الإنشاء'],
     'الأطفال': ['id', 'groupId', 'الاسم', 'الكود', 'مستخدم', 'تاريخ الإنشاء', 'آخر تسجيل'],
+    'المشرفون': ['id', 'groupId', 'الاسم', 'الكود', 'مستخدم', 'تاريخ الإنشاء'],
     'الغرفة': ['id', 'groupId', 'التاريخ', 'الوقت', 'الاسم', 'الرسالة', 'محذوفة'],
     'الإعدادات': ['المفتاح', 'القيمة']
   };
@@ -60,7 +61,7 @@ function initSheets_(ss) {
     }
   });
   var def = ss.getSheetByName('Sheet1');
-  if (def && ss.getSheets().length > 4) ss.deleteSheet(def);
+  if (def && ss.getSheets().length > 5) ss.deleteSheet(def);
 
   var st = ss.getSheetByName('الإعدادات');
   if (st.getLastRow() < 2) {
@@ -187,6 +188,65 @@ function childByToken_(token) {
 }
 function adminOk_(token) {
   return !!(token && CacheService.getScriptCache().get('adm_' + token) === '1');
+}
+
+/* نطاق المشرف: null = مش مسموح، '' = كل المجموعات (صاحب الرقم السري)، أو معرّف مجموعة */
+function scope_(arg) {
+  if (!arg) return null;
+  if (adminOk_(arg.adminToken)) return '';
+  var t = arg.supToken;
+  if (!t) return null;
+  var gid = CacheService.getScriptCache().get('sup_' + t);
+  return gid || null;
+}
+
+function canGroup_(arg, gid) {
+  var sc = scope_(arg);
+  if (sc === null) return false;
+  if (sc === '') return true;
+  return String(sc) === String(gid);
+}
+
+function supLogin(arg) {
+  var code = String((arg && arg.code) || '').replace(/[^0-9]/g, '');
+  if (code.length !== 6) return {ok: false, error: 'كود الدعوة ٦ أرقام.'};
+  var sh = sheet_('المشرفون');
+  var rows = sh.getDataRange().getValues();
+  for (var i = 1; i < rows.length; i++) {
+    if (String(rows[i][3]).trim() !== code) continue;
+    if (String(rows[i][4]).toUpperCase() === 'TRUE' || rows[i][4] === true) {
+      return {ok: false, error: 'كود الدعوة ده اتستخدم قبل كده.'};
+    }
+    sh.getRange(i + 1, 5).setValue(true);
+    var token = Utilities.getUuid().replace(/-/g, '');
+    CacheService.getScriptCache().put('sup_' + token, String(rows[i][1]), 21600);
+    return {ok: true, supToken: token, groupId: String(rows[i][1]), name: String(rows[i][2])};
+  }
+  return {ok: false, error: 'كود الدعوة مش صح.'};
+}
+
+function adminAddSupervisor(arg) {
+  var gid = String((arg && arg.groupId) || '');
+  if (!gid || !canGroup_(arg, gid)) return {ok: false, error: 'مش مسموح'};
+  var name = String((arg && arg.name) || '').trim();
+  if (name.length < 2) return {ok: false, error: 'اكتب اسم المشرف'};
+
+  var sh = sheet_('المشرفون');
+  var rows = sh.getDataRange().getValues();
+  var used = {};
+  for (var i = 1; i < rows.length; i++) used[String(rows[i][3]).trim()] = true;
+  var kids = sheet_('الأطفال').getDataRange().getValues();
+  for (var j = 1; j < kids.length; j++) used[String(kids[j][3]).trim()] = true;
+
+  var code = '';
+  for (var tries = 0; tries < 50; tries++) {
+    var x = String(Math.floor(100000 + Math.random() * 900000));
+    if (!used[x]) { code = x; break; }
+  }
+  if (!code) return {ok: false, error: 'مش قادر أولد كود، جرب تاني'};
+  var id = Utilities.getUuid();
+  sh.appendRow([id, gid, name, code, false, todayKey_()]);
+  return {ok: true, id: id, name: name, code: code};
 }
 
 /* ============ API: الطفل ============ */
@@ -355,14 +415,15 @@ function chatSend(arg) {
 }
 
 function chatDelete(arg) {
-  if (!adminOk_(arg && arg.adminToken)) return {ok: false, error: 'الجلسة انتهت'};
+  var sc = scope_(arg);
+  if (sc === null) return {ok: false, error: 'الجلسة انتهت'};
   var sh = sheet_('الغرفة');
   var rows = sh.getDataRange().getValues();
   for (var i = 1; i < rows.length; i++) {
-    if (String(rows[i][0]) === String(arg.id)) {
-      sh.getRange(i + 1, 7).setValue(true);
-      return {ok: true};
-    }
+    if (String(rows[i][0]) !== String(arg.id)) continue;
+    if (sc !== '' && String(rows[i][1]) !== String(sc)) return {ok: false, error: 'مش مسموح'};
+    sh.getRange(i + 1, 7).setValue(true);
+    return {ok: true};
   }
   return {ok: false, error: 'الرسالة مش موجودة'};
 }
@@ -377,18 +438,21 @@ function adminLogin(arg) {
 }
 
 function adminData(arg) {
-  if (!adminOk_(arg && arg.adminToken)) return {ok: false, error: 'الجلسة انتهت'};
+  var sc = scope_(arg);
+  if (sc === null) return {ok: false, error: 'الجلسة انتهت'};
 
   var gRows = sheet_('المجموعات').getDataRange().getValues();
   var kidsAll = sheet_('الأطفال').getDataRange().getValues();
   var groups = [];
   for (var i = 1; i < gRows.length; i++) {
+    if (sc !== '' && String(gRows[i][0]) !== String(sc)) continue;
     var n = 0;
     for (var j = 1; j < kidsAll.length; j++) if (String(kidsAll[j][1]) === String(gRows[i][0])) n++;
     groups.push({id: String(gRows[i][0]), name: String(gRows[i][1]), kids: n});
   }
 
   var gid = String((arg && arg.groupId) || '');
+  if (sc !== '') gid = String(sc);
   if (!gid && groups.length) gid = groups[0].id;
 
   var children = [];
@@ -429,7 +493,16 @@ function adminData(arg) {
     chat.push({id: String(cRows[q][0]), name: String(cRows[q][4]), text: String(cRows[q][5]), time: String(cRows[q][3])});
   }
 
-  return {ok: true, groups: groups, groupId: gid, children: children, log: log, chat: chat.slice(-80),
+  var sRows = sheet_('المشرفون').getDataRange().getValues();
+  var sups = [];
+  for (var z = 1; z < sRows.length; z++) {
+    if (String(sRows[z][1]) !== gid) continue;
+    sups.push({id: String(sRows[z][0]), name: String(sRows[z][2]), code: String(sRows[z][3]),
+               used: (String(sRows[z][4]).toUpperCase() === 'TRUE' || sRows[z][4] === true)});
+  }
+
+  return {ok: true, groups: groups, groupId: gid, scope: (sc === '' ? 'all' : 'group'),
+          children: children, log: log, chat: chat.slice(-80), supervisors: sups,
           sheetUrl: getSS_().getUrl(), demo: false};
 }
 
@@ -444,9 +517,9 @@ function adminAddGroup(arg) {
 }
 
 function adminAddChild(arg) {
-  if (!adminOk_(arg && arg.adminToken)) return {ok: false, error: 'الجلسة انتهت'};
-  var name = String((arg && arg.name) || '').trim();
   var gid = String((arg && arg.groupId) || '');
+  if (!canGroup_(arg, gid)) return {ok: false, error: 'الجلسة انتهت'};
+  var name = String((arg && arg.name) || '').trim();
   if (name.length < 2) return {ok: false, error: 'اكتب اسم الطفل'};
   if (!gid || !groupById_(gid)) return {ok: false, error: 'اختار المجموعة الأول'};
 
@@ -468,7 +541,8 @@ function adminAddChild(arg) {
 }
 
 function adminNewCode(arg) {
-  if (!adminOk_(arg && arg.adminToken)) return {ok: false, error: 'الجلسة انتهت'};
+  var sc = scope_(arg);
+  if (sc === null) return {ok: false, error: 'الجلسة انتهت'};
   var sh = sheet_('الأطفال');
   var rows = sh.getDataRange().getValues();
   var used = {};
@@ -483,6 +557,7 @@ function adminNewCode(arg) {
 
   for (var j = 1; j < rows.length; j++) {
     if (String(rows[j][0]) === String(arg.childId)) {
+      if (sc !== '' && String(rows[j][1]) !== String(sc)) return {ok: false, error: 'مش مسموح'};
       sh.getRange(j + 1, 4).setValue(code);
       sh.getRange(j + 1, 5).setValue(false);
       return {ok: true, code: code};
