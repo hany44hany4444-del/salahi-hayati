@@ -823,15 +823,23 @@
       var staffP = admin
         ? db.collection('staff').get().then(function(q){ var a=[]; q.forEach(function(d){ a.push({id:d.id, s:d.data()}) }); return a; })
         : Promise.resolve([]);
-      return Promise.all([groupsP, staffP]).then(function(res){
+      // خريطة staffId -> uid عشان كل شخص في القوائم يبقى له فتح محادثة مباشرة
+      var membersP = admin
+        ? db.collection('members').get().then(function(q){
+            var map={}; q.forEach(function(d){ var x=d.data()||{}; if (x.staffId) map[x.staffId]=d.id });
+            return map;
+          }).catch(function(){ return {} })
+        : Promise.resolve({});
+      return Promise.all([groupsP, staffP, membersP]).then(function(res){
+        var mmap = res[2] || {};
         var kids={};
         var myGroups = res[0];
         var staff=[], managers=[];
         res[1].forEach(function(row){
           var d = {id: row.id}, s = row.s;
           if (s) s.name = nm(s.name);
-          if (s.role==='supervisor') staff.push({id:d.id, name:s.name, code:s.code, used:!!s.used, groupIds:s.groupIds||[]});
-          else if (s.role==='manager') managers.push({id:d.id, name:s.name, code:s.code, used:!!s.used});
+          if (s.role==='supervisor') staff.push({id:d.id, name:s.name, code:s.code, used:!!s.used, groupIds:s.groupIds||[], uid:mmap[d.id]||''});
+          else if (s.role==='manager') managers.push({id:d.id, name:s.name, code:s.code, used:!!s.used, uid:mmap[d.id]||''});
         });
         // الأعداد بقت على مستند الجروب (kidsCount) — بنقرا الأطفال بس للجروبات القديمة اللي مفيهاش عدّاد
         var needCount = myGroups.filter(function(g){ return g.kidsCount === null });
@@ -851,7 +859,7 @@
           return {ok:true, role:m.role, name:m.name,
             groups: out,
             supervisors: admin ? staff.map(function(s){
-              return {id:s.id, name:s.name, code:s.code, used:s.used, groupIds:(s.groupIds||[]),
+              return {id:s.id, name:s.name, code:s.code, used:s.used, groupIds:(s.groupIds||[]), uid:s.uid||'',
                 groupNames: out.filter(function(g){ return (s.groupIds||[]).indexOf(g.id)>-1 }).map(function(g){return g.name})};
             }) : [],
             managers: admin ? managers : []};
