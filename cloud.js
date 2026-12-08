@@ -171,7 +171,7 @@
     var kind = String((arg&&arg.kind)||'text');
     var txt = String((arg&&arg.text)||'').trim().slice(0,300);
     var media = String((arg&&arg.media)||'');
-    if (['text','sticker','image','voice'].indexOf(kind) < 0) kind='text';
+    if (['text','sticker','image','voice','file'].indexOf(kind) < 0) kind='text';
     if (kind==='text' && !txt) return Promise.resolve({ok:false, error:'الرسالة فاضية'});
     if (media && media.length > 800000) return Promise.resolve({ok:false, error:'الملف كبير — جرّب حاجة أصغر'});
     if (txt && hasLink(txt)) return Promise.resolve({ok:false, error:'ممنوع تبعت روابط في الغرفة'});
@@ -179,6 +179,7 @@
       var d = {name:m.name, text:txt, time:nowHM(), ts:Date.now(), uid:uid, role:m.role, kind:kind, seen:[]};
       if (media) d.media = media;
       if (arg && arg.dur) d.dur = String(arg.dur).slice(0,6);
+      if (arg && arg.fname) d.fname = String(arg.fname).slice(0,60);
       return db.collection('groups').doc(gidFor(m,arg)).collection('chat').add(d).then(function(){ return {ok:true} });
     });
   };
@@ -222,7 +223,7 @@
     var kind = String((arg&&arg.kind)||'text');
     var txt = String((arg&&arg.text)||'').trim().slice(0,300);
     var media = String((arg&&arg.media)||'');
-    if (['text','sticker','image','voice'].indexOf(kind) < 0) kind='text';
+    if (['text','sticker','image','voice','file'].indexOf(kind) < 0) kind='text';
     if (kind==='text' && !txt) return Promise.resolve({ok:false, error:'الرسالة فاضية'});
     if (media && media.length > 800000) return Promise.resolve({ok:false, error:'الملف كبير — جرّب حاجة أصغر'});
     if (txt && hasLink(txt)) return Promise.resolve({ok:false, error:'ممنوع تبعت روابط في الغرفة'});
@@ -232,6 +233,7 @@
       var d = {name:m.name, text:txt, time:nowHM(), ts:Date.now(), uid:uid, role:m.role, kind:kind, seen:[]};
       if (media) d.media = media;
       if (arg && arg.dur) d.dur = String(arg.dur).slice(0,6);
+      if (arg && arg.fname) d.fname = String(arg.fname).slice(0,60);
       return db.collection('groups').doc(gid).collection('supchat').add(d).then(function(){ return {ok:true} });
     });
   };
@@ -272,7 +274,7 @@
     var kind = String((arg&&arg.kind)||'text');
     var txt = String((arg&&arg.text)||'').trim().slice(0,300);
     var media = String((arg&&arg.media)||'');
-    if (['text','sticker','image','voice'].indexOf(kind) < 0) kind='text';
+    if (['text','sticker','image','voice','file'].indexOf(kind) < 0) kind='text';
     if (kind==='text' && !txt) return Promise.resolve({ok:false, error:'الرسالة فاضية'});
     if (media && media.length > 800000) return Promise.resolve({ok:false, error:'الملف كبير — جرّب حاجة أصغر'});
     if (txt && hasLink(txt)) return Promise.resolve({ok:false, error:'ممنوع تبعت روابط في الغرفة'});
@@ -281,6 +283,7 @@
       var d = {name:m.name, role:m.role, text:txt, time:nowHM(), ts:Date.now(), uid:uid, kind:kind, seen:[]};
       if (media) d.media = media;
       if (arg && arg.dur) d.dur = String(arg.dur).slice(0,6);
+      if (arg && arg.fname) d.fname = String(arg.fname).slice(0,60);
       return db.collection('staffchat').add(d).then(function(){ return {ok:true} });
     });
   };
@@ -324,7 +327,7 @@
     var kind = String((arg&&arg.kind)||'text');
     var txt = String((arg&&arg.text)||'').trim().slice(0,300);
     var media = String((arg&&arg.media)||'');
-    if (['text','sticker','image','voice'].indexOf(kind) < 0) kind='text';
+    if (['text','sticker','image','voice','file'].indexOf(kind) < 0) kind='text';
     if (kind==='text' && !txt) return Promise.resolve({ok:false, error:'الرسالة فاضية'});
     if (media && media.length > 800000) return Promise.resolve({ok:false, error:'الملف كبير — جرّب حاجة أصغر'});
     if (txt && hasLink(txt)) return Promise.resolve({ok:false, error:'ممنوع تبعت روابط في الغرفة'});
@@ -332,6 +335,7 @@
       var d = {name:m.name, role:m.role, text:txt, time:nowHM(), ts:Date.now(), uid:uid, kind:kind, seen:[]};
       if (media) d.media = media;
       if (arg && arg.dur) d.dur = String(arg.dur).slice(0,6);
+      if (arg && arg.fname) d.fname = String(arg.fname).slice(0,60);
       return db.collection('adminchat').add(d).then(function(){ return {ok:true} });
     });
   };
