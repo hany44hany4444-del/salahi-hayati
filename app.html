@@ -1131,7 +1131,7 @@ function composerHtml(){
     '<div class="attachrow" id="attachRow">'+
       '<button class="chip" id="attachBtn" type="button">\u{1F5BC}\uFE0F صورة</button>'+
       '<button class="chip" id="fileBtn" type="button">\u{1F4CE} ملف</button>'+
-      '<button class="chip" id="stickerBtn" type="button">\u2B50 ستيكر</button>'+
+      '<button class="chip" id="stickerBtn2" type="button">\u2B50 ستيكر</button>'+
     '</div>'+
     '<div class="replystrip" id="replyStrip">'+
       '<div class="rs-body"><div class="rs-n" id="rsN"></div><div class="rs-t" id="rsT"></div></div>'+
@@ -1140,6 +1140,7 @@ function composerHtml(){
     '<div class="composer">'+
       '<button class="cbtn" id="emojiBtn" type="button" title="إيموجي">\u{1F60A}</button>'+
       '<input id="msgInput" type="text" placeholder="اكتب رسالة" maxlength="300">'+
+      '<button class="cbtn" id="stickerBtn" type="button" title="ستيكرات">\u2B50</button>'+
       '<button class="cbtn" id="attachToggle" type="button" title="إرفاق">\u{1F4CE}</button>'+
       '<button class="cbtn" id="micChat" type="button" title="تسجيل صوتي">\u{1F3A4}</button>'+
       '<button class="sendbtn" id="sendMsg" type="button">\u27A4</button>'+
@@ -1920,7 +1921,7 @@ document.addEventListener('click', function(e){
   if (t.id==='emojiBtn'){ toggleEmoji(); return }
   if (t.id==='attachBtn'){ pickImage(); return }
   if (t.id==='micChat'){ chatMic(); return }
-  if (t.id==='stickerBtn'){ toggleStickers(); return }
+  if (t.id==='stickerBtn' || t.id==='stickerBtn2'){ toggleStickers(); return }
   if (t.id==='fileBtn'){ pickFile(); return }
   if (t.id==='micBtn'){ toggleRec(); return }
   if (t.id==='sendAudio'){ sendAudio(); return }
@@ -2606,7 +2607,7 @@ function buildEmojiPanel(){
 }
 function toggleEmoji(){
   var p=$('emojiPanel'); if(!p) return;
-  if (p.style.display==='none'){ buildEmojiPanel(); p.style.display='grid' } else { p.style.display='none' }
+  if (p.style.display==='none'){ hideKeyboard(); buildEmojiPanel(); p.style.display='grid'; try{ p.scrollIntoView({block:'nearest'}) }catch(e){} } else { p.style.display='none' }
 }
 function insertEmoji(e){
   var i=$('msgInput'); if(!i) return;
@@ -2640,12 +2641,17 @@ function legacyCopy(t){
     document.execCommand('copy'); document.body.removeChild(ta);
   } catch(e){}
 }
+function hideKeyboard(){
+  try{ var a=document.activeElement; if (a && a.blur) a.blur() }catch(e){}
+}
 function toggleStickers(){
   var p=$('emojiPanel'); if(!p) return;
   if (p.style.display!=='none' && p.getAttribute('data-mode')==='stk'){ p.style.display='none'; return }
+  hideKeyboard();
   var h='';
   STICKERS.forEach(function(e){ h+='<span class="stk" data-stk="'+e+'" data-a="'+stkAnim(e)+'">'+e+'</span>' });
   p.setAttribute('data-mode','stk'); p.innerHTML=h; p.style.display='grid';
+  try{ p.scrollIntoView({block:'nearest'}) }catch(e){}
 }
 function sendSticker(e){
   var p=$('emojiPanel'); if(p) p.style.display='none';
