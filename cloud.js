@@ -378,7 +378,7 @@
         if (sup && !supervisors.length) supervisors.push({id:'me', name:m.name, used:true});
         log.sort(function(a,b){ return a.time<b.time?1:-1 });
         return {ok:true, group:{id:gid, name:g.name||''}, children:children, log:log, chat:chat,
-                supervisors:supervisors, canManage:true};
+                supervisors:supervisors, canManage:(m.role==='owner'||m.role==='manager')};
       });
     });
   };
