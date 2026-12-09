@@ -2271,12 +2271,35 @@ function openRank(range){
   }).catch(function(e){ if (!fromCache){ S.rankErr=(e&&e.message)||'حصلت مشكلة'; render() } });
 }
 
+// التسجيل بيتخزن base64 من غير data: — لازم نبنيه قبل التشغيل وإلا المتصفح بيعتبره لينك ويفشل
+function audioSrc(audio, mime){
+  var s = String(audio||'');
+  if (!s) return '';
+  if (/^data:/i.test(s)) return s;
+  if (/^https?:/i.test(s)) return s;
+  return 'data:'+(mime||'audio/webm')+';base64,'+s;
+}
+function playFail(e){
+  var n = String((e&&e.name)||'');
+  if (/NotSupported/i.test(n)) return 'الصيغة دي مش مدعومة على الجهاز — جرّب تسجيل جديد';
+  if (/NotAllowed/i.test(n)) return 'التشغيل ممنوع — الإذن مقفول';
+  if (/NotReadable|Abort/i.test(n)) return 'الصوت مشغول في تطبيق تاني';
+  return 'مش قادر أشغل التسجيل'+(n?(' ('+n+')'):'');
+}
+function micErr(e){
+  var n = String((e&&(e.name||e.code))||'');
+  if (/NotAllowed|Security|Permission|Denied/i.test(n)) return 'إذن المايك مقفول — افتح إعدادات التطبيق واسمح بالمايك';
+  if (/NotFound|DevicesNotFound/i.test(n)) return 'مفيش مايك على الجهاز';
+  if (/NotReadable|TrackStart|Abort|busy/i.test(n)) return 'المايك مشغول في تطبيق تاني — اقفله وجرب تاني';
+  if (/NotSupported/i.test(n)) return 'التسجيل مش مدعوم على الجهاز ده';
+  return 'مش قادر أفتح المايك'+(n?(' ('+n+')'):'');
+}
 function playLog(id){
   toast('بيجيب التسجيل…');
   API.call('logAudio',{token:S.adminToken, groupId:S.groupId, logId:id}).then(function(r){
     if (!r||!r.ok||!r.audio){ toast((r&&r.error)||'مفيش تسجيل للصلاة دي'); return }
-    var a=new Audio(r.audio);
-    a.play().then(function(){ toast('بيشتغل') }).catch(function(){ toast('مش قادر أشغل التسجيل') });
+    var a=new Audio(audioSrc(r.audio, r.mime));
+    a.play().then(function(){ toast('بيشتغل') }).catch(function(e){ toast(playFail(e)) });
   }).catch(function(e){ toast((e&&e.message)||'مش قادر أجيب التسجيل') });
 }
 
@@ -3819,7 +3842,7 @@ function setMicUI(on){
 function chatMic(){
   if (CREC.rec && CREC.rec.state==='recording'){ CREC.rec.stop(); return }
   if (!navigator.mediaDevices || !window.MediaRecorder){ toast('التسجيل مش متاح على الجهاز ده'); return }
-  navigator.mediaDevices.getUserMedia({audio:true}).then(function(stream){
+  navigator.mediaDevices.getUserMedia({audio:true}).catch(function(e){ toast(micErr(e)); throw e }).then(function(stream){
     var rec=new MediaRecorder(stream);
     CREC.rec=rec; CREC.chunks=[]; CREC.t0=Date.now();
     rec.ondataavailable=function(e){ if (e.data && e.data.size) CREC.chunks.push(e.data) };
@@ -4019,7 +4042,7 @@ function playMyAudio(prayer){
   var pend = obRead().filter(function(x){ return x && x.prayer===prayer })[0];
   if (pend && window.LDB){
     LDB.get('rec_'+pend.id).then(function(rec){
-      if (rec && rec.blob){ try{ new Audio(URL.createObjectURL(rec.blob)).play(); toast('بيشتغل') }catch(e){ toast('مش قادر أشغل التسجيل') } }
+      if (rec && rec.blob){ try{ new Audio(URL.createObjectURL(rec.blob)).play().then(function(){ toast('بيشتغل') }).catch(function(e){ toast(playFail(e)) }) }catch(e){ toast(playFail(e)) } }
       else fetchServerAudio(prayer);
     }).catch(function(){ fetchServerAudio(prayer) });
     return;
@@ -4030,8 +4053,8 @@ function fetchServerAudio(prayer){
   toast('بيجيب التسجيل…');
   API.call('myAudio',{token:S.token, prayer:prayer}).then(function(r){
     if (!r || !r.ok || !r.audio){ toast((r&&r.error)||'مفيش تسجيل للصلاة دي'); return }
-    try{ new Audio(r.audio).play().then(function(){ toast('بيشتغل') }).catch(function(){ toast('مش قادر أشغل التسجيل') }) }
-    catch(e){ toast('مش قادر أشغل التسجيل') }
+    try{ new Audio(audioSrc(r.audio, r.mime)).play().then(function(){ toast('بيشتغل') }).catch(function(e){ toast(playFail(e)) }) }
+    catch(e){ toast(playFail(e)) }
   }).catch(function(e){ toast((e&&e.message)||'مش قادر أجيب التسجيل') });
 }
 function editRecord(prayer){ REC.edit=true; REC.prayer=prayer; openRecord(prayer) }
@@ -4660,7 +4683,7 @@ function toggleRec(){
       var _rt=$('recTimer'); if (_rt) _rt.textContent='بيسجل… '+REC.sec+' ثانية';
       if (REC.sec>=30){ try{ REC.recorder.stop() }catch(e){} }
     },1000);
-  }).catch(function(){ toast('محتاج إذن المايك من المتصفح') });
+  }).catch(function(e){ toast(micErr(e)) });
 }
 
 /* ===== تسجيلات محفوظة على الموبايل لحد ما النت يرجع (تخزين دائم) ===== */
