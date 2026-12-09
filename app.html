@@ -25,9 +25,18 @@
   .wrap{max-width:520px;margin:0 auto;padding:18px 16px 40px}
   .wrap.wide{max-width:920px}
   h1,h2,h3{margin:0;font-weight:800;letter-spacing:0}
-  .topbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px;flex-wrap:wrap}
-  .topbar .pbar{flex:1 1 100%;margin-top:8px}
-  .brand{display:flex;align-items:center;gap:10px}
+  .topbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+  .topbar .pbar{flex:1 1 100%;margin-top:8px;min-width:0}
+  .brand{display:flex;align-items:center;gap:10px;min-width:0;flex:1 1 auto}
+  .brand-txt{min-width:0;flex:1 1 auto}
+  .brand-txt b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .brand-txt .link-btn{display:block;padding:0;text-align:right;font:inherit;color:inherit;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .brand-actions{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+  @media (max-width:400px){
+    .brand-txt b{font-size:16.5px}
+    .brand-txt .link-btn span{font-size:11.5px}
+    .mark{width:34px;height:34px;flex-basis:34px}
+  }
   .mark{width:38px;height:38px;flex:0 0 38px;border-radius:12px;background:var(--green);
         display:grid;place-items:center;box-shadow:0 4px 14px rgba(13,79,60,.25)}
   .mark svg{width:22px;height:22px;display:block}
@@ -992,8 +1001,11 @@ function brand(){
   return '<div class="topbar"><div class="brand">'+
     '<div class="mark"><svg viewBox="0 0 24 24" fill="none"><path d="M16.5 3.5a8.5 8.5 0 1 0 0 17 9.5 9.5 0 0 1 0-17z" fill="#e8c766"/>'+
     '<path d="M19.5 8.5l.7 1.6 1.6.7-1.6.7-.7 1.6-.7-1.6-1.6-.7 1.6-.7z" fill="#e8c766"/></svg></div>'+
-    '<div><b>صلاتي حياتي</b>'+(myUid()?'<button class="link-btn" id="whoTap" type="button" title="ملفي" style="display:block;padding:0;text-align:right;font:inherit;color:inherit"><span id="whoLine">'+esc(idLine())+'</span></button>':'<span id="whoLine">'+esc(idLine())+'</span>')+
-    bellBtnHtml()+'</div>'+
+    '<div class="brand-txt"><b>صلاتي حياتي</b>'+
+      (myUid()?'<button class="link-btn" id="whoTap" type="button" title="ملفي"><span id="whoLine">'+esc(idLine())+'</span></button>':'<span id="whoLine">'+esc(idLine())+'</span>')+
+    '</div>'+
+    '</div>'+
+    '<div class="brand-actions">'+bellBtnHtml()+'</div>'+
     pbarNow()+'</div>';
 }
 
@@ -1297,6 +1309,7 @@ function viewPMsgs(){
 
 /* ============ شاشة الرسايل: ناس وبس، مفيش صلوات ============ */
 function openMsgs(){
+  if (S.view!=='msgs') S.msgsFrom = (S.view==='inbox') ? (S.inboxFrom||roleHome()) : (S.view||roleHome());
   S.view='msgs'; render();
   loadPeople();
   dmUnreadSync();
@@ -1646,6 +1659,7 @@ function viewPRoom(){
 }
 
 function openPrayerMsgs(){
+  if (S.view!=='pmsgs') S.pmsgsFrom = S.view || 'msgs';
   S.view='pmsgs'; render();
   bellOpenRoom();
 }
@@ -2179,6 +2193,21 @@ function viewRoom(){
   return chatPageHtml(t, 'رجوع');
 }
 
+/* الشاشة الرئيسية حسب الدور — الرجوع ماينفعش يودّي طفل للوحة المالك */
+function roleHome(){ return (myRole()==='child') ? 'home' : 'adminHome'; }
+/* رجوع لشاشة معروفة، ومعاها تحميل بياناتها */
+function goBackTo(v){
+  if (v==='home'){ S.view='home'; render(); loadHome(); return }
+  if (v==='adminHome'){ S.view='adminHome'; render(); loadAdminHome(); return }
+  if (v==='msgs'){ S.view='msgs'; render(); loadPeople(); return }
+  if (v==='pmsgs'){ S.view='pmsgs'; render(); return }
+  if (v==='inbox'){ S.view='inbox'; render(); return }
+  if (v==='group'){ S.view='group'; render(); return }
+  if (v==='team'){ S.view='team'; render(); return }
+  if (v==='managers'){ S.view='managers'; render(); return }
+  var h = roleHome(); S.view=h; render(); if (h==='adminHome') loadAdminHome();
+}
+
 function goBack(){
   chStop(); stopRoomTimers();
   var v = S.view;
@@ -2187,26 +2216,25 @@ function goBack(){
     else if (f==='team'){ S.view='team'; render() }
     else if (f==='managers'){ S.view='managers'; render() }
     else { S.view='adminHome'; render() } }
-  else if (v==='proom'){ S.view='pmsgs'; render(); bellOpenRoom() }
-  else if (v==='msgs'){ if (myRole()==='child'){ S.view='home' } else { S.view='adminHome' } render() }
+  else if (v==='inbox'){ goBackTo(S.inboxFrom || roleHome()) }
+  else if (v==='proom'){ goBackTo('pmsgs'); setTimeout(bellOpenRoom, 80) }
+  else if (v==='pmsgs'){ goBackTo(S.pmsgsFrom || 'msgs') }
+  else if (v==='msgs'){ goBackTo(S.msgsFrom || roleHome()) }
+  else if (v==='chat'){ goBackTo(S.chatFrom || roleHome()) }
   else if (v==='profile'){ closeProfile() }
-  else if (v==='pmsgs'){ S.view='msgs'; render() }
-  else if (v==='chat'){ S.view='home'; render() }
-  else if (v==='dm'){ var df=S.dmFrom||'home'; S.dmPeer=null;
+  else if (v==='dm'){ var df=S.dmFrom||roleHome(); S.dmPeer=null;
     if (df==='chat'){ openChat() }
-    else if (df==='proom'){ S.view='proom'; render(); chOpen('kids', null, S.token, S.name) }
+    else if (df==='proom'){ S.view='proom'; render(); bellOpenRoom() }
     else if (df==='room' && S.room){ openRoom(S.room.kind, S.room.from||'adminHome') }
     else if (df==='group'){ S.view='group'; render() }
     else if (df==='inbox'){ openInbox() }
-    else if (df==='msgs'){ S.view='msgs'; render(); loadPeople() }
-    else if (df==='pmsgs'){ S.view='pmsgs'; render() }
-    else { S.view='home'; render() } }
+    else { goBackTo(df) } }
   else if (v==='child'){ S.view='group'; S.gtab='kids'; render() }
   else if (v==='group'){ if (S.gtab){ S.gtab=null; render() } else { S.view='adminHome'; render() } }
   else if (v==='groups'){ S.view='adminHome'; render() }
   else if (v==='team'){ S.view='adminHome'; render() }
   else if (v==='managers'){ S.view='adminHome'; render() }
-  else { S.view='adminHome'; render() }
+  else { goBackTo(roleHome()) }
 }
 
 
@@ -3000,6 +3028,7 @@ function bellOpenRoom(){
   return true;
 }
 function openChat(){
+  if (S.view!=='chat') S.chatFrom = S.view || roleHome();
   S.view='chat'; render();
   if (S.token){ API.call('postAdhan',{token:S.token}).catch(function(){}) }
   setTimeout(afterLoginCred, 900);
@@ -3804,7 +3833,10 @@ function viewInbox(){
     '<div class="brand"><div><b>الوارد</b><span>إشعاراتك ورسايل المشرف</span></div></div></div>'+
     '<div style="margin-top:12px">'+dmRows+rows+'</div></div>';
 }
-function openInbox(){ S.view='inbox'; render(); dmUnreadSync(); setTimeout(inboxMarkAll, 900); }
+function openInbox(){
+  if (S.view!=='inbox') S.inboxFrom = S.view || roleHome();
+  S.view='inbox'; render(); dmUnreadSync(); setTimeout(inboxMarkAll, 900);
+}
 function inboxTap(id){
   var a = inboxAll(), it = null;
   a.forEach(function(x){ if (x.id===id) it=x });
