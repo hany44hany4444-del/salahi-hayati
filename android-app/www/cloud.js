@@ -1901,6 +1901,8 @@
       if (m.role==='child') throw new Error('مش مسموح');
       var gid = (arg && arg.groupId) || (m.role==='supervisor' ? (m.groupIds||[])[0] : null);
       if (!gid) throw new Error('المجموعة مش محددة');
+      // نفس قاعدة الحذف: المشرف مايشتغلش على مجموعة مش تحت إشرافه
+      groupAccess(m, gid);
       var childRef = db.collection('groups').doc(gid).collection('children').doc(childId);
       return childRef.get().then(function(d){
         if (!d.exists) throw new Error('الطفل مش موجود');
