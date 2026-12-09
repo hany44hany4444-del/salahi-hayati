@@ -1647,13 +1647,13 @@ function viewPRoom(){
 
 function openPrayerMsgs(){
   S.view='pmsgs'; render();
-  chOpen('kids', null, S.token, S.name);
+  bellOpenRoom();
 }
 
 function openPrayerRoom(key){
   S.prayer = key || 'fajr';
   S.view = 'proom'; render();
-  chOpen('kids', null, S.token, S.name);
+  bellOpenRoom();
 }
 
 function loadingHtml(text){
@@ -2187,7 +2187,7 @@ function goBack(){
     else if (f==='team'){ S.view='team'; render() }
     else if (f==='managers'){ S.view='managers'; render() }
     else { S.view='adminHome'; render() } }
-  else if (v==='proom'){ S.view='pmsgs'; render(); chOpen('kids', null, S.token, S.name) }
+  else if (v==='proom'){ S.view='pmsgs'; render(); bellOpenRoom() }
   else if (v==='msgs'){ if (myRole()==='child'){ S.view='home' } else { S.view='adminHome' } render() }
   else if (v==='profile'){ closeProfile() }
   else if (v==='pmsgs'){ S.view='msgs'; render() }
@@ -2561,6 +2561,7 @@ function doAdminLogin(){
 
 function enterAdmin(r){
   S.adminToken=r.token; S.role=r.role; S.adminName=r.name||'';
+  S.groupIds=(r&&r.groupIds)||S.groupIds||[];
   localStorage.setItem('salah_admin', JSON.stringify({token:r.token, role:r.role, name:r.name||''}));
   S.view='adminHome';
   loadAdminHome();
@@ -2975,11 +2976,34 @@ function chMarkSeen(list){
   chCall(chSeenName(), {ids: un.map(function(m){ return m.id })}).catch(function(){});
 }
 
+/* مجموعة الحساب: من الجروب المفتوح، أو مجموعته هو، أو أول مجموعة في لوحته */
+function bellToken(){ return S.adminToken || S.token || ''; }
+function bellGid(){
+  var g = (S.group && S.group.group && S.group.group.id) || S.groupId || '';
+  if (g) return g;
+  if (S.groupIds && S.groupIds.length) return S.groupIds[0];
+  if (S.home && S.home.groups && S.home.groups.length) return S.home.groups[0].id;
+  return '';
+}
+/* فتح غرفة رسايل المجموعة من أي مكان (الجرس/الوارد/الرسايل) — بيدوّر على المجموعة لو مش معروفة */
+function bellOpenRoom(){
+  var tok = bellToken();
+  if (!tok){ toast('الجلسة انتهت — ادخل تاني'); return false }
+  var kid = (myRole()==='child');
+  var gid = kid ? '' : bellGid();
+  if (!kid && !gid){
+    S.view='adminHome'; render(); loadAdminHome();
+    toast('مفيش مجموعة ظاهرة — افتح مجموعة من اللوحة الأول');
+    return false;
+  }
+  chOpen('kids', kid ? null : gid, tok, S.adminName || S.name || '');
+  return true;
+}
 function openChat(){
   S.view='chat'; render();
-  API.call('postAdhan',{token:S.token}).catch(function(){});
+  if (S.token){ API.call('postAdhan',{token:S.token}).catch(function(){}) }
   setTimeout(afterLoginCred, 900);
-  chOpen('kids', null, S.token, S.name);
+  bellOpenRoom();
 }
 
 function openDM(peer, name){
@@ -3743,7 +3767,7 @@ function dmUnreadSync(){
 }
 function roomUnreadSync(){
   var tok = S.adminToken || S.token; if (!tok) return;
-  var gid = (S.role==='child') ? (S.groupId||null) : (S.groupId || (S.home&&S.home.groups&&S.home.groups[0]?S.home.groups[0].id:null));
+  var gid = bellGid();
   API.call('roomUnread', {token: tok, groupId: gid||''}).then(function(r){
     if (!r || !r.ok) return;
     S.roomUnread = r.rooms || {};

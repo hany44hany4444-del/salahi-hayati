@@ -501,7 +501,8 @@
             text:String(rp.text||'').slice(0,140), kind:String(rp.kind||'text').slice(0,10)};
   }
   function gidFor(m, arg){
-    var gid = (arg && arg.groupId) || m.groupId;
+    // المشرف/المدير مش دايمًا معاه groupId واحد — بناخد أول مجموعة من مجموعاته
+    var gid = (arg && arg.groupId) || m.groupId || (((m.groupIds||[])[0]) || '');
     if (!gid) throw new Error('مفيش مجموعة');
     if (m.role==='child' && gid !== m.groupId) throw new Error('مش مسموح');
     if (m.role==='supervisor' && (m.groupIds||[]).indexOf(gid)<0) throw new Error('المجموعة دي مش تحت إشرافك');
