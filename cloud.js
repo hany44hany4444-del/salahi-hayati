@@ -91,6 +91,13 @@
       return auth.signOut().then(function(){ AUTH_READY=null; return signedIn() });
     });
   }
+  // دخول بكود (طالب/مشرف) محتاج هوية مجهولة جديدة: بعد signOut مفيش تشغيل مجهول تلقائي،
+  // فكانت أي قراءة للكود بتتعمل من غير تسجيل = «Missing or insufficient permissions».
+  function freshAnonymous(){
+    return Promise.resolve().then(function(){ return auth.signOut() }).catch(function(){})
+      .then(function(){ AUTH_READY = null; return auth.signInAnonymously() })
+      .then(function(c){ AUTH_READY = null; return (c && c.user) || auth.currentUser });
+  }
   function memberOf(uid){
     return db.collection('members').doc(uid).get().then(function(d){ return d.exists ? d.data() : null });
   }
@@ -218,10 +225,12 @@
   Cloud.loginWithCode = function(arg){
     var code = String((arg&&arg.code)||'').trim();
     return sessionForCode().then(function(u){
-      return memberOf(u.uid).then(function(ex){
-        if (ex && ex.role!=='child') return freshAuth();
+      // مفيش جلسة، أو الجلسة دي عضو أصلًا (مالك/مشرف/طالب تاني) → هوية مجهولة جديدة للطالب
+      return (u ? memberOf(u.uid) : Promise.resolve(null)).then(function(ex){
+        if (!u || ex) return freshAnonymous();
         return u;
       }).then(function(u2){
+        if (!u2 || !u2.uid) return {ok:false, error:'مقدرتش أفتح جلسة — جرّب تاني'};
         return db.collection('codes').doc(code).get().then(function(snap){
           if (!snap.exists) return {ok:false, error:'الكود مش صح.'};
           var c = snap.data();
@@ -1060,12 +1069,12 @@
         });
       });
     }
-    return liveSession().then(function(u){
+    return liveSession().then(function(u0){ return u0 || freshAnonymous() }).then(function(u){
       return memberOf(u.uid).then(function(existing){
         var reuse = existing && existing.role!=='child' &&
           (!expect || existing.role===expect || (expect==='manager' && existing.role==='owner'));
         if (reuse) return {ok:true, token:u.uid, role:existing.role, name:existing.name, groupIds:existing.groupIds||[]};
-        if (existing) return freshAuth().then(consume);
+        if (existing) return freshAnonymous().then(consume);
         return consume(u);
       });
     });
