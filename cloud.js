@@ -200,6 +200,9 @@
   }
 
   var Cloud = {};
+  // قايمة الصلوات محلية هنا عشان cloud.js مايعتمدش على متغيرات من app.html
+  var PRAYER_LIST = [{key:'fajr',label:'الفجر'},{key:'dhuhr',label:'الظهر'},{key:'asr',label:'العصر'},
+                     {key:'maghrib',label:'المغرب'},{key:'isha',label:'العشاء'}];
   var MEMB={id:null, at:0, p:null};  // كاش سجل العضو
 
   /* ---------- دخول الطفل ---------- */
@@ -258,7 +261,7 @@
         var recs = {};
         res[2].forEach(function(d){ var r=d.data(); recs[r.prayer]=r });
         var now = nowHM();
-        var today = PRAYERS.map(function(p){
+        var today = PRAYER_LIST.map(function(p){
           var rec = recs[p.key];
           var st;
           if (rec) st = statusOf(rec.time, t, p.key);
@@ -268,6 +271,42 @@
           return {key:p.key, label:p.label, adhan:t[p.key], recordedAt:rec?rec.time:null, status:st};
         });
         return {ok:true, name:nm(m.name), group:nm(g.name), today:today};
+      });
+    });
+  };
+
+  /* صلواتي النهاردة للمالك/المدير/المشرف — نفس شكل كروت الطفل، والمجموعة باختياره */
+  Cloud.myDay = function(arg){
+    var uid = arg && arg.token, want = (arg && arg.groupId) || '';
+    return requireMember(uid).then(function(m){
+      if (m.role === 'child') throw new Error('الجلسة دي مش للأطفال');
+      var groupsP = isAdminRole(m.role)
+        ? db.collection('groups').get().then(function(q){
+            var a=[]; q.forEach(function(d){ a.push({id:d.id, name:nm((d.data()||{}).name||'')}) }); return a })
+        : Promise.all((m.groupIds||[]).map(function(gid){
+            return db.collection('groups').doc(gid).get().then(function(d){
+              return {id:gid, name:d.exists?nm((d.data()||{}).name||''):''} })
+              .catch(function(){ return {id:gid, name:''} }) }));
+      return groupsP.then(function(gs){
+        if (!gs.length) return {ok:true, groups:[], groupId:'', today:[]};
+        var gid = (want && gs.some(function(g){ return g.id===want })) ? want : gs[0].id;
+        return Promise.all([
+          adhanTimes(),
+          db.collection('groups').doc(gid).collection('log')
+            .where('date','==',todayKey()).where('uid','==',uid).get()
+        ]).then(function(res){
+          var t=res[0], recs={}, now=nowHM();
+          res[1].forEach(function(d){ var r=d.data(); recs[r.prayer]=r });
+          var today = PRAYER_LIST.map(function(p){
+            var rec=recs[p.key], st;
+            if (rec) st = statusOf(rec.time, t, p.key);
+            else if (now > windowEnd(t,p.key)) st='missing';
+            else if (now < t[p.key]) st='notyet';
+            else st='pending';
+            return {key:p.key, label:p.label, adhan:t[p.key], recordedAt:rec?rec.time:null, status:st};
+          });
+          return {ok:true, groups:gs, groupId:gid, today:today};
+        });
       });
     });
   };

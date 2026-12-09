@@ -1232,7 +1232,6 @@ function msgHtml(m, me, delAttr, tapDm){
   var q = (m.reply && (m.reply.text || m.reply.name))
     ? '<div class="q" data-qid="'+esc(m.reply.id||'')+'"><span class="qn">'+esc(m.reply.name||'')+'</span><span class="qt">'+esc(qText(m.reply))+'</span></div>'
     : '';
-  var initial = String(m.name||'?').trim().charAt(0);
   var mph = bot ? '' : String(PHOTOS[m.uid]||'');
   var av = bot
     ? '<div class="av botav">\u{1F916}</div>'
@@ -1416,10 +1415,9 @@ function viewMsgs(){
   var dmc = {};
   (S.dmThreads||[]).forEach(function(t){ if (t && t.peer) dmc[t.peer] = t.count||0 });
   var rows = list.map(function(p){
-    var initial = String(p.name||'?').trim().charAt(0);
     var n = dmc[p.uid] || 0;
     return '<button class="dm-row'+(n?' unread':'')+'" type="button" data-dm="'+esc(p.uid)+'" data-name="'+esc(p.name)+'">'+
-      '<span class="dm-av">'+esc(initial)+(n?('<span class="dm-dot">'+(n>9?'9+':arNum(n))+'</span>'):'')+'</span>'+
+      '<span class="dm-av">'+avInner(p.uid,20)+(n?('<span class="dm-dot">'+(n>9?'9+':arNum(n))+'</span>'):'')+'</span>'+
       '<span class="dm-bd"><b>'+esc(p.name||'بدون اسم')+'</b>'+(roleTxt[p.role]?'<i>'+esc(roleTxt[p.role])+'</i>':'')+'</span>'+
       '<span class="dm-go">\u2039</span></button>';
   }).join('');
@@ -1541,6 +1539,13 @@ function closeProfile(){
   S.profFrom = null;
   if (back==='profile' || !back) back = (S.adminToken?'adminHome':'home');
   try{ goBackTo(back) }catch(e){ S.view=back; render() }
+}
+// جوه الدايره: الصورة لو موجودة، وإلا أيقونة شخص — مفيش حرف من الاسم
+function avInner(uid, px){
+  var ph = (uid && PHOTOS && PHOTOS[uid]) ? String(PHOTOS[uid]) : '';
+  if (ph) return '<img src="'+esc(ph)+'" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover;display:block">';
+  var s = px||20;
+  return '<svg viewBox="0 0 24 24" width="'+s+'" height="'+s+'" fill="none" stroke="#fbf7ec" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8.4" r="3.4"/><path d="M4.9 20c1.5-3.5 4.1-5.1 7.1-5.1s5.6 1.6 7.1 5.1"/></svg>';
 }
 function profAvatar(photo, name, size){
   var sz = size||56;
@@ -1782,6 +1787,35 @@ function homeStatusHtml(){
   return '';
 }
 
+// كارت «صلواتي النهاردة» للمالك/المشرف — من غير ما يخربط مواظبة الأطفال
+function loadMyDay(){
+  if (!S.token || myRole()==='child') return;
+  API.call('myDay',{token:S.token, groupId:S.myGid||''}).then(function(r){
+    if (r && r.ok){ S.myDay=r; if (r.groupId) S.myGid=r.groupId; if (S.view==='adminHome') render() }
+  }).catch(function(){});
+}
+function myDayCard(){
+  var d = S.myDay;
+  if (!d || !d.ok || !(d.today||[]).length) return '';
+  var gsel='';
+  if ((d.groups||[]).length>1){
+    gsel='<div class="row" style="margin:8px 0"><select id="mdGroup" style="flex:1;padding:10px;border-radius:12px;border:1px solid #cfd8d3;font:inherit;background:#fff;text-align:right">'+
+      d.groups.map(function(g){ return '<option value="'+esc(g.id)+'"'+(g.id===d.groupId?' selected':'')+'>'+esc(g.name||g.id)+'</option>' }).join('')+'</select></div>';
+  }
+  var rows = d.today.map(function(p){
+    var st = STATUS[p.status] || STATUS.pending;
+    var btn = p.recordedAt ? ('<span class="chip '+st.cls+'">'+st.text+'</span>')
+      : (p.status==='notyet' ? '<button class="pray-btn" disabled>لم يحن</button>'
+                             : '<button class="pray-btn" data-pray="'+p.key+'">صلّيت</button>');
+    return '<div class="prayer '+(p.recordedAt?'done':'')+'">'+
+      '<div><h3>'+esc(p.label)+'</h3><div class="t">الأذان '+esc(p.adhan)+(p.recordedAt?' \u00B7 سجلت '+esc(p.recordedAt):'')+'</div></div>'+
+      '<div class="act">'+btn+'</div></div>';
+  }).join('');
+  return '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:8px">صلواتي النهاردة</h2>'+
+    gsel+'<div id="prayers">'+rows+'</div>'+
+    '<p class="hint">دي صلواتك إنت — بتتكتب في السجل وبتظهر في القايمة، ومش بتتحسب في مواظبة الأطفال.</p></div>';
+}
+
 function viewAdminHome(){
   var a = S.home || {groups:[], supervisors:[], managers:[]};
   var isManager = (a.role==='owner' || a.role==='manager');
@@ -1790,7 +1824,7 @@ function viewAdminHome(){
     return '<button class="grow" id="'+id+'"><b>'+title+'</b><span>'+sub+'</span></button>';
   };
   var roleTxt = ({owner:'المالك', manager:'مدير', supervisor:'مشرف'}[a.role] || a.role || '');
-  return '<div class="wrap wide">'+brand()+ownerSetupCard()+
+  return '<div class="wrap wide">'+brand()+ownerSetupCard()+myDayCard()+
     '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">لوحة التحكم</h2>'+
       '<button class="link-btn" id="logout">خروج</button></div>'+
     '<div style="text-align:center;font-size:12.5px;color:var(--muted);margin:-4px 0 10px;background:#fff;border:1px solid #e8e2cf;border-radius:12px;padding:7px 10px">'+
@@ -1883,7 +1917,7 @@ function viewTeam(){
 
 function reloadTeam(){
   API.call('adminHome',{token:S.adminToken}).then(function(r){
-    if (r && r.ok){ S.home=r; render(); if (CH.msgs && CH.msgs.length) paintMsgs(CH.msgs) }
+    if (r && r.ok){ S.home=r; render(); if (CH.msgs && CH.msgs.length) paintMsgs(CH.msgs); loadMyDay() }
   });
 }
 
@@ -2555,6 +2589,7 @@ document.addEventListener('change', function(e){
   var t=e.target;
   if (t.getAttribute && t.getAttribute('data-assign')){ assignSupervisor(t.getAttribute('data-assign'), t.checked) }
   if (t.getAttribute && t.getAttribute('data-supg')){ toggleSupGroup(t.getAttribute('data-sup'), t.getAttribute('data-supg'), t.checked) }
+  if (t.id==='mdGroup'){ S.myGid=t.value; loadMyDay(); return }
   if (t.id==='profFile'){ if (t.files && t.files[0]) pickPhoto(t.files[0]); return }
   if (t.id==='imgFile'){ onImagePicked(e); return }
   if (t.id==='docFile'){ onFilePicked(e); return }
@@ -3306,7 +3341,7 @@ function fwdTargetsHtml(){
   }
   h+='<div class="stkph">\u{1F4E8} رسايل مباشرة</div>';
   if (pe.length){
-    pe.forEach(function(p){ h+='<button type="button" class="fwdrow" data-fwtgt="d:'+esc(p.uid)+'"><span class="fa">'+esc(String(p.name||'?').trim().charAt(0))+'</span><span class="fb"><b>'+esc(p.name||'بدون اسم')+'</b><i>رسالة مباشرة</i></span></button>' });
+    pe.forEach(function(p){ h+='<button type="button" class="fwdrow" data-fwtgt="d:'+esc(p.uid)+'"><span class="fa">'+avInner(p.uid,18)+'</span><span class="fb"><b>'+esc(p.name||'بدون اسم')+'</b><i>رسالة مباشرة</i></span></button>' });
   } else {
     h+='<div class="fwdempty">'+(S.peopleLoading?'بجيب الأسماء\u2026':'مفيش أسماء لسه')+'</div>';
   }
@@ -3618,10 +3653,11 @@ function showParsed(){
 }
 
 function markPrayer(prayer){
-  API.call('submitPrayer',{token:S.token, prayer:prayer, groupId:(S.groupId||(S.group&&S.group.id)||'')}).then(function(r){
+  var gid = (S.groupId||(S.group&&S.group.id)||'') || S.myGid || '';
+  API.call('submitPrayer',{token:S.token, prayer:prayer, groupId:gid}).then(function(r){
     if (!r || !r.ok){ toast((r&&r.error)||'مش اتسجلت، جرب تاني'); return }
     openRecord(prayer);
-    loadHome();
+    if (S.view==='adminHome'){ loadMyDay() } else { loadHome() }
   }).catch(function(e){ toast(e.message) });
 }
 
@@ -3641,7 +3677,7 @@ function openRecord(prayer){
   $('sheet').classList.add('open');
 }
 
-function closeSheet(){ stopRec(); stopSpeech(); $('sheet').classList.remove('open'); $('sheetIn').innerHTML='' }
+function closeSheet(){ stopRec(); stopSpeech(); $('sheet').classList.remove('open'); $('sheetIn').innerHTML=''; if (S.view==='adminHome' && typeof loadMyDay==='function') loadMyDay() }
 
 /* ============ تصدير ومشاركة السجلات (شيت CSV + PDF) ============ */
 var LOG_STATUS_AR = {ontime:'في الوقت', late:'متأخر', missing:'ناقص', pending:'لسه'};
