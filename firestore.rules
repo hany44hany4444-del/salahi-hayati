@@ -113,7 +113,8 @@ service cloud.firestore {
     }
     match /dms/{pairId} {
       allow get: if dmUidInPair(pairId);
-      allow list: if false;
+      // كل واحد يقدر يسأل عن محادثاته هو بس (عشان عدّاد الجرس)
+      allow list: if signedIn() && request.auth.uid in resource.data.members;
       allow create: if signedIn()
         && request.auth.uid in request.resource.data.members
         && request.resource.data.members.size() == 2

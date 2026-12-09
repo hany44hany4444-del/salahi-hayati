@@ -391,13 +391,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="114">
-<script>window.APP_VERSION="114";</script>
-<script src="fb-sdk-10.12.2.min.js?v=114"></script>
+<meta name="app-version" content="115">
+<script>window.APP_VERSION="115";</script>
+<script src="fb-sdk-10.12.2.min.js?v=115"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=114"></script>
-<script src="cloud.js?v=114"></script>
-<script src="notify.js?v=114"></script>
+<script src="localdb.js?v=115"></script>
+<script src="cloud.js?v=115"></script>
+<script src="notify.js?v=115"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -2338,6 +2338,7 @@ document.addEventListener('click', function(e){
     var el3=near('[data-playlog]'); if (el3){ playLog(el3.getAttribute('data-playlog')); return }
     var e2=near('[data-open-group]'); if (e2){ openGroup(e2.getAttribute('data-open-group')); return }
     if (t.id==='bellBtn'){ openInbox(); return }
+    var edm=near('[data-dmthread]'); if (edm){ openDM(edm.getAttribute('data-dmthread'), edm.getAttribute('data-dname')); return }
     var eib=near('[data-inbox]'); if (eib){ inboxTap(eib.getAttribute('data-inbox')); return }
     var emc=near('[data-msgchild]'); if (emc){ msgChild(emc.getAttribute('data-msgchild'), emc.getAttribute('data-name')); return }
     if (t.getAttribute && (t.getAttribute('data-sheet-close')!==null || t.id==='pSheet' || (t.classList && t.classList.contains('sheet-bg')))){ closeSheet(); return }
@@ -2991,6 +2992,7 @@ function openDM(peer, name){
   S.dmFrom = S.view || 'home';
   S.view = 'dm'; render();
   chOpen('dm', gid, tok, S.adminName || S.name || '', peer);
+  setTimeout(dmUnreadSync, 2500);
 }
 
 function stopChatPoll(){ chStop(); }
@@ -3730,9 +3732,18 @@ function inboxAdd(it){
   a.unshift(it); inboxSave(a); inboxBadge();
 }
 function inboxUnread(){ var n=0; inboxAll().forEach(function(x){ if(!x.read) n++ }); return n }
+function dmUnreadSync(){
+  var tok = S.adminToken || S.token; if (!tok) return;
+  API.call('dmUnread', {token: tok}).then(function(r){
+    if (!r || !r.ok) return;
+    S.dmThreads = r.threads || []; S.dmUnread = r.total || 0;
+    inboxBadge();
+    if (S.view==='inbox') render();
+  }).catch(function(){});
+}
 function inboxBadge(){
   var b = document.getElementById('bellBadge'); if (!b) return;
-  var n = inboxUnread();
+  var n = inboxUnread() + (S.dmUnread||0);
   b.textContent = n > 9 ? '9+' : String(n);
   b.style.display = n ? 'flex' : 'none';
 }
@@ -3742,6 +3753,13 @@ function inboxTime(ts){
 }
 function viewInbox(){
   var a = inboxAll();
+  var dmRows = (S.dmThreads||[]).map(function(t){
+    return '<button class="inbox-item unread" data-dmthread="'+esc(t.peer)+'" data-dname="'+esc(t.name||'')+'">'+
+      '<span class="ii">\u{1F4AC}</span>'+
+      '<span class="ib"><span class="it">'+esc(t.name||'رسالة')+(t.count>1?(' · '+arNum(t.count)):'')+'</span>'+
+      '<span class="is">'+esc(t.text||'')+'</span></span>'+
+      '<span class="ih">'+esc(inboxTime(t.ts))+'</span></button>';
+  }).join('');
   var rows = a.length ? a.map(function(x){
     var ic = x.kind==='prayer' ? '\u0635' : (x.kind==='msg' ? '\u0631' : (x.kind==='weekly' ? '\u0645' : '\u0663'));
     return '<button class="inbox-item'+(x.read?'':' unread')+'" data-inbox="'+esc(x.id)+'">'+
@@ -3751,9 +3769,9 @@ function viewInbox(){
   }).join('') : '<div class="empty" style="padding:26px 10px;text-align:center">الوارد فاضي.</div>';
   return '<div class="wrap"><div class="topbar"><button class="cback" id="backBtn" type="button" style="color:#fff;background:transparent;border:none;font-size:26px;line-height:1;cursor:pointer">\u2039</button>'+
     '<div class="brand"><div><b>الوارد</b><span>إشعاراتك ورسايل المشرف</span></div></div></div>'+
-    '<div style="margin-top:12px">'+rows+'</div></div>';
+    '<div style="margin-top:12px">'+dmRows+rows+'</div></div>';
 }
-function openInbox(){ S.view='inbox'; render(); setTimeout(inboxMarkAll, 900); }
+function openInbox(){ S.view='inbox'; render(); dmUnreadSync(); setTimeout(inboxMarkAll, 900); }
 function inboxTap(id){
   var a = inboxAll(), it = null;
   a.forEach(function(x){ if (x.id===id) it=x });
@@ -3785,8 +3803,10 @@ function inboxSyncPrayers(){
   }catch(e){}
 }
 function inboxSyncMessages(){
-  if (!S.token) return;
-  API.call('inboxPull', {token: S.token}).then(function(r){
+  var tk = S.adminToken || S.token;
+  if (!tk) return;
+  dmUnreadSync();
+  API.call('inboxPull', {token: tk}).then(function(r){
     if (!r || !r.ok) return;
     (r.items||[]).forEach(function(it){
       if (!it || !it.id) return;

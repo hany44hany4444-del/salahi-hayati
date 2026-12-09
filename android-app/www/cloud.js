@@ -604,12 +604,40 @@
             var list=[];
             snap.forEach(function(d){ var r=d.data();
               list.push({id:d.id, name:r.name||'', text:r.text||'', time:r.time||'', ts:r.ts||0, uid:r.uid||'',
-                         kind:r.kind||'text', media:r.media||'', dur:r.dur||'', fname:r.fname||'', reply:r.reply||null, fwd:r.fwd||null}) });
+                         kind:r.kind||'text', media:r.media||'', dur:r.dur||'', fname:r.fname||'', reply:r.reply||null, fwd:r.fwd||null, seen:r.seen||[]}) });
             return {ok:true, messages:list, peer:peer};
           });
       });
     });
     });
+  };
+  // عدد رسايل المحادثات المباشرة اللي لسه متقريتش (للجرس والوارد)
+  Cloud.dmUnread = function(arg){
+    var uid = arg && arg.token;
+    return requireMember(uid).then(function(m){
+      return db.collection('dms').where('members','array-contains',uid).limit(20).get().then(function(q){
+        var pairs=[]; q.forEach(function(d){ pairs.push({id:d.id, data:d.data()||{}}) });
+        return Promise.all(pairs.map(function(p){
+          return db.collection('dms').doc(p.id).collection('msgs').orderBy('ts').limitToLast(40).get().then(function(snap){
+            var n=0, last=null;
+            snap.forEach(function(d){ var r=d.data()||{};
+              if (r.uid===uid) return;
+              last = r;
+              if ((r.seen||[]).indexOf(uid)<0) n++;
+            });
+            if (!last) return null;
+            var peer = (p.data.members||[]).filter(function(x){ return x!==uid })[0] || '';
+            return {peer:peer, name:nm(last.name||''), text:String(last.text||'').slice(0,80),
+                    ts:last.ts||0, count:n, kind:last.kind||'text'};
+          }).catch(function(){ return null });
+        })).then(function(rows){
+          var out = rows.filter(function(x){ return !!x && x.count>0 });
+          out.sort(function(a,b){ return (b.ts||0)-(a.ts||0) });
+          var total=0; out.forEach(function(x){ total+=x.count });
+          return {ok:true, total:total, threads:out};
+        });
+      });
+    }).catch(function(e){ return {ok:false, total:0, threads:[], error:(e&&e.message)||''} });
   };
   Cloud.dmSend = function(arg){
     var peer = String((arg&&arg.peer)||'');
