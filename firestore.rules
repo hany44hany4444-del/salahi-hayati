@@ -58,6 +58,17 @@ service cloud.firestore {
         && request.resource.data.get('name', '').size() >= 2
         && request.resource.data.get('name', '').size() <= 40;
 
+      // أي حد يعدّل صورته الشخصية هو بس
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photo'])
+        && request.resource.data.get('photo', '') is string
+        && request.resource.data.get('photo', '').size() < 90000;
+      // اسم المستخدم اللي بيدخل بيه (مش سر) — بيظهر للمالك في قائمة الناس
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['username'])
+        && request.resource.data.get('username', '') is string
+        && request.resource.data.get('username', '').size() <= 20;
+
       // المشرف يعدّل اسم الطفل اللي في مجموعته هو بس (اسم بس، مفيش دور ولا مجموعة)
       allow update: if signedIn()
         && resource.data.get('role', '') == 'child'
@@ -85,6 +96,8 @@ service cloud.firestore {
     // اسم المستخدم -> الجيميل، عشان المالك يدخل باسم مستخدم
     match /loginmap/{h} {
       allow get: if true;
+      // كل واحد بيسجّل اسم المستخدم بتاعه هو (مربوط بالـuid بتاعه)
+      allow create: if signedIn() && request.resource.data.get('uid', '') == request.auth.uid;
       allow create, update: if isOwnerEmail();
       allow delete: if isAdmin();
     }

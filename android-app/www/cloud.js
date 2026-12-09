@@ -219,54 +219,6 @@
     }).catch(function(e){ return {ok:false, error:String((e&&e.message)||e)} });
   };
   // الهوية الحقيقية للجهاز — العميل بيزامن التوكن المخزّن عليها
-  // ---------- حسابات محفوظة على الجهاز (تبديل بضغطة، بدون كود) ----------
-  Cloud.snapSession = function(){
-    try{
-      var u = auth.currentUser;
-      if (!u || !u.toJSON) return null;
-      var j = u.toJSON();
-      return (j && j.uid) ? j : null;
-    }catch(e){ return null }
-  };
-  function authEntryKey(){
-    var k = '';
-    try{ k = (window.FIREBASE_CONFIG && window.FIREBASE_CONFIG.apiKey) || '' }catch(e){}
-    return 'firebase:authUser:'+k+':[DEFAULT]';
-  }
-  Cloud.writeAuthEntry = function(arg){
-    var json = arg && arg.json;
-    if (!json || !json.uid) return Promise.resolve(false);
-    if (typeof indexedDB === 'undefined') return Promise.resolve(false);
-    return new Promise(function(res){
-      try{
-        var req = indexedDB.open('firebaseLocalStorageDb', 1);
-        req.onupgradeneeded = function(){ try{ req.result.createObjectStore('firebaseLocalStorage', {keyPath:'fbase_key'}) }catch(e){} };
-        req.onsuccess = function(){
-          var db = req.result;
-          try{
-            var tx = db.transaction('firebaseLocalStorage','readwrite');
-            tx.objectStore('firebaseLocalStorage').put({fbase_key:authEntryKey(), value:json});
-            tx.oncomplete = function(){ try{ db.close() }catch(e){} res(true) };
-            tx.onerror = function(){ try{ db.close() }catch(e){} res(false) };
-            tx.onabort = function(){ try{ db.close() }catch(e){} res(false) };
-          }catch(e){ res(false) }
-        };
-        req.onerror = function(){ res(false) };
-      }catch(e){ res(false) }
-    });
-  };
-  // بيسجّل خروج من الحساب الحالي ويكتب جلسة الحساب التاني مكانها — بعدها ريلود
-  Cloud.switchSession = function(arg){
-    var json = arg && arg.json;
-    if (!json || !json.uid) return Promise.resolve({ok:false, error:'الجلسة مش محفوظة'});
-    return auth.signOut().catch(function(){}).then(function(){
-      return Cloud.writeAuthEntry({json:json});
-    }).then(function(ok){
-      AUTH_READY = null; MEMB = {id:null, at:0, p:null};
-      return {ok:!!ok};
-    });
-  };
-
   Cloud.authReady = function(){
     return authReady().then(function(u){ return {ok:true, uid:(u&&u.uid)||''} })
       .catch(function(){ return {ok:false, uid:''} });
@@ -295,41 +247,173 @@
         .then(function(){ return 1 }).catch(function(){ return 0 });
     }).catch(function(){ return 0 });
   }
-  // كود دخول جديد لمشرف موجود (جهاز ضاع أو التطبيق اتعمله تثبيت جديد)
-  Cloud.reissueCode = function(arg){
-    var uid = arg && arg.token, staffId = String((arg&&arg.staffId)||'');
-    return requireMember(uid).then(function(m){
-      if (!isAdminRole(m.role)) throw new Error('الكود الجديد للمالك والمديرين بس');
-      if (!staffId) return {ok:false, error:'مفيش مشرف'};
-      return db.collection('staff').doc(staffId).get().then(function(d){
-        if (!d.exists) return {ok:false, error:'المشرف مش موجود'};
-        var st = d.data() || {};
-        if (st.role !== 'supervisor') return {ok:false, error:'ده مش مشرف'};
-        var old = String(st.code||'');
-        var nc = '';
-        for (var i=0;i<20;i++){ nc = String(Math.floor(100000 + Math.random()*900000)); if (nc !== old) break }
-        var batch = db.batch();
-        batch.set(db.collection('codes').doc(nc), {
-          role:'supervisor', name:nm(st.name), groupIds:(st.groupIds||[]), staffId:staffId,
-          used:false, createdAt:Date.now(), by:uid, reissue:true
+  /* ---------- البروفايل: صورة + كلمة سر ---------- */
+  Cloud.profileGet = function(arg){
+    return requireMember(arg && arg.token).then(function(m){
+      var u = auth.currentUser;
+      var has = hasPassword(u);
+      return {ok:true, uid:(u&&u.uid)||'', name:nm(m.name), role:m.role||'',
+              photo:String(m.photo||''), hasCred:has, email:String((u&&u.email)||'')};
+    });
+  };
+  Cloud.setPhoto = function(arg){
+    var ph = String((arg && arg.photo) || '');
+    if (ph && ph.indexOf('data:image/') !== 0) return Promise.resolve({ok:false, error:'الصورة مش مقروءة'});
+    if (ph.length > 90000) return Promise.resolve({ok:false, error:'الصورة كبيرة — جرّب صورة أصغر'});
+    return requireMember(arg && arg.token).then(function(m){
+      var uid = String((arg&&arg.token)||'');
+      return signedIn().then(function(u){
+        var id = (u && u.uid) || uid;
+        return db.collection('members').doc(id).update({photo:ph}).then(function(){
+          var gids = isAdminRole(m.role) ? [] : ((m.role==='child') ? [m.groupId] : (m.groupIds||[]));
+          return Promise.all((gids||[]).filter(function(x){ return !!x }).map(function(gid){
+            var ref = db.collection('groups').doc(gid).collection('people').doc(id);
+            return ref.get().then(function(pd){
+              if (pd && pd.exists) return ref.update({photo:ph, ts:Date.now()});
+              return ref.set({name:nm(m.name), role:m.role||'', photo:ph, ts:Date.now()}, {merge:true});
+            }).catch(function(){ return null });
+          })).then(function(){ Cloud.clearCache(); return {ok:true} });
         });
-        batch.update(db.collection('staff').doc(staffId), {code:nc, used:false});
-        return batch.commit().then(function(){
-          // الكود القديم يتقفل (مش بيتمسح) عشان محدش يستخدمه
-          var closeOld = old ? db.collection('codes').doc(old).update({used:true, usedBy:'reissue', usedAt:Date.now()}).catch(function(){}) : Promise.resolve();
-          return closeOld.then(function(){
-            // نزامن كود العضو نفسه كمان (بيتستخدم في «حذف حسابي»)
-            return db.collection('members').where('staffId','==',staffId).get().then(function(q){
-              var jobs=[]; q.forEach(function(md){ jobs.push(db.collection('members').doc(md.id).update({code:nc}).catch(function(){})) });
-              return Promise.all(jobs);
-            }).catch(function(){ return null }).then(function(){
-              Cloud.clearCache();
-              return {ok:true, code:nc, old:old};
+      });
+    });
+  };
+  Cloud.changePassword = function(arg){
+    var oldP = String((arg && arg.oldPass) || ''), newP = String((arg && arg.newPass) || '');
+    if (newP.length < 6) return Promise.resolve({ok:false, error:'كلمة السر الجديدة ٦ حروف على الأقل'});
+    return signedIn().then(function(u){
+      if (!u) return {ok:false, error:'مفيش جلسة'};
+      if (!hasPassword(u)) return {ok:false, error:'الحساب ده مفيهوش كلمة سر لسه — اعمل واحدة الأول'};
+      var em = String(u.email || '');
+      var cred = firebase.auth.EmailAuthProvider.credential(em, oldP);
+      var pre = (oldP ? u.reauthenticateWithCredential(cred).catch(function(e){ throw new Error('كلمة السر القديمة غلط') }) : Promise.resolve());
+      return pre.then(function(){ return u.updatePassword(newP) }).then(function(){ return {ok:true} });
+    }).catch(function(e){ return {ok:false, error:(e&&e.message)||'مش قادر أغيّر كلمة السر'} });
+  };
+
+  /* ---------- اسم مستخدم وكلمة سر للحساب الحالي ---------- */
+  function hasPassword(u){
+    var pd = (u && u.providerData) || [];
+    return pd.some(function(x){ return x && x.providerType === 'password' });
+  }
+  Cloud.credState = function(){
+    return signedIn().then(function(u){
+      return {ok:true, hasCred:hasPassword(u), uid:(u&&u.uid)||''};
+    }).catch(function(){ return {ok:false, hasCred:false, uid:''} });
+  };
+  Cloud.setCredentials = function(arg){
+    var un = String((arg&&arg.username)||'').trim(), pw = String((arg&&arg.password)||'');
+    if (!/^[A-Za-z0-9_.]{3,20}$/.test(un)) return Promise.resolve({ok:false, error:'اسم المستخدم ٣-٢٠ حرف إنجليزي أو أرقام (بدون مسافات)'});
+    if (pw.length < 6) return Promise.resolve({ok:false, error:'كلمة السر ٦ حروف أو أرقام على الأقل'});
+    return signedIn().then(function(u){
+      if (!u) return {ok:false, error:'مفيش جلسة — ادخل بالكود الأول'};
+      return db.collection('members').doc(u.uid).get().then(function(md){
+        var mem = (md && md.exists) ? (md.data()||{}) : {};
+        var reset = Number(mem.credRev||0) > 0;
+        var had = hasPassword(u);
+        if (had && !reset) return {ok:false, error:'الحساب ده عليه كلمة سر بالفعل'};
+        return hashName(un).then(function(h){
+          return db.collection('loginmap').doc(h).get().then(function(d){
+            if (d && d.exists && String(((d.data()||{}).uid)||'') !== u.uid) return {ok:false, error:'اسم المستخدم ده محجوز — جرّب غيره'};
+            var email = had ? String(u.email||'') : ('u' + h.slice(0,20) + '@salahi.app');
+            var setPw = had
+              ? u.updatePassword(pw).catch(function(e){
+                  if (String((e&&e.code)||'') === 'auth/requires-recent-login') throw new Error('ادخل تاني بالكود وجرّب');
+                  throw e;
+                })
+              : u.linkWithCredential(firebase.auth.EmailAuthProvider.credential(email, pw));
+            return setPw.then(function(){
+              var atv = reset ? Math.max(Date.now(), Number(mem.credRev||0)+1) : Date.now();
+              return db.collection('loginmap').doc(h).set({email:email, uid:u.uid, at:atv}).then(function(){
+                return db.collection('members').doc(u.uid).update({username:un}).catch(function(){ return null }).then(function(){
+                  return {ok:true, username:un, reset:reset};
+                });
+              });
             });
           });
         });
       });
+    }).catch(function(e){
+      var c = String((e && e.code) || '');
+      if (c === 'auth/email-already-in-use' || c === 'auth/credential-already-in-use') return {ok:false, error:'اسم المستخدم ده محجوز — جرّب غيره'};
+      if (c === 'auth/weak-password') return {ok:false, error:'كلمة السر ضعيفة — ٦ حروف على الأقل'};
+      if (c === 'auth/requires-recent-login') return {ok:false, error:'ادخل تاني بعدين وجرّب'};
+      return {ok:false, error:(e&&e.message)||'مش اتحفظ'};
     });
+  };
+  Cloud.signInWithCredentials = function(arg){
+    var un = String((arg&&arg.username)||'').trim(), pw = String((arg&&arg.password)||'');
+    if (!un || !pw) return Promise.resolve({ok:false, error:'اكتب اسم المستخدم وكلمة السر'});
+    return hashName(un).then(function(h){
+      return db.collection('loginmap').doc(h).get().then(function(d){
+        if (!d || !d.exists) return {ok:false, error:'اسم المستخدم أو كلمة السر غلط'};
+        var email = String((d.data()||{}).email||'');
+        if (!email) return {ok:false, error:'اسم المستخدم أو كلمة السر غلط'};
+        return auth.signInWithEmailAndPassword(email, pw).then(function(cr){
+          var u = (cr && cr.user) || auth.currentUser;
+          AUTH_READY = null; MEMB = {id:null, at:0, p:null};
+          return memberOf(u.uid).then(function(m){
+            if (!m) return {ok:false, error:'الحساب مش مربوط بعضوية — كلّم المالك'};
+            if (Number(m.credRev||0) > 0 && Number(((d.data()||{}).at)||0) < Number(m.credRev||0)){
+              try{ auth.signOut() }catch(e){}
+              return {ok:false, error:'المالك عمل ريست لكلمة السر — ادخل بكود الدخول الجديد واعمل كلمة سر جديدة'};
+            }
+            return {ok:true, token:u.uid, role:m.role, name:nm(m.name), groupIds:m.groupIds||[]};
+          });
+        });
+      });
+    }).catch(function(e){
+      var c = String((e && e.code) || '');
+      if (c.indexOf('auth/') === 0) return {ok:false, error:'اسم المستخدم أو كلمة السر غلط'};
+      return {ok:false, error:(e&&e.message)||'مش قادر أدخل'};
+    });
+  };
+
+  // ريست كلمة سر شخص من قِبل المالك/المدير: بيصدر كود دخول جديد وبيوقف كلمة السر القديمة
+  Cloud.resetPersonPassword = function(arg){
+    var uid = arg && arg.token, staffId = String((arg&&arg.staffId)||''), target = String((arg&&arg.uid)||'');
+    return requireMember(uid).then(function(m){
+      if (!isAdminRole(m.role)) throw new Error('ريست كلمة السر للمالك والمديرين بس');
+      if (!staffId && !target) return {ok:false, error:'مفيش شخص محدد'};
+      var staffP = staffId
+        ? db.collection('staff').doc(staffId).get().then(function(d){ return (d && d.exists) ? {id:d.id, d:d.data()||{}} : null })
+        : Promise.resolve(null);
+      var memP = target
+        ? db.collection('members').doc(target).get().then(function(d){ return (d && d.exists) ? {id:d.id, d:d.data()||{}} : null })
+        : Promise.resolve(null);
+      return Promise.all([staffP, memP]).then(function(res){
+        var st = res[0], mem = res[1];
+        if (!st && !mem) return {ok:false, error:'الشخص مش موجود'};
+        var role = (st && st.d.role) || (mem && mem.d.role) || '';
+        if (role === 'owner') return {ok:false, error:'حساب المالك مش بيتعمل له ريست'};
+        if (role !== 'supervisor' && role !== 'child') return {ok:false, error:'الريست للمشرفين والأطفال بس'};
+        var nmv = (st && st.d.name) || (mem && mem.d.name) || '';
+        var groupIds = (st && (st.d.groupIds||[])) || [];
+        var gid = (mem && mem.d.groupId) || '';
+        var sid = staffId || ((mem && mem.d.staffId) || '');
+        var oldCode = String((st && st.d.code) || (mem && mem.d.code) || '');
+        var nc = '';
+        for (var k=0;k<20;k++){ nc = String(Math.floor(100000 + Math.random()*900000)); if (nc !== oldCode) break }
+        var payload = {role:role, name:nm(nmv), used:false, createdAt:Date.now(), by:uid, reset:true};
+        if (role === 'supervisor'){ payload.groupIds = groupIds; if (sid) payload.staffId = sid; }
+        else { payload.groupId = gid; if (sid) payload.staffId = sid; }
+        var batch = db.batch();
+        batch.set(db.collection('codes').doc(nc), payload);
+        if (st && sid) batch.update(db.collection('staff').doc(sid), {code:nc, used:false});
+        return batch.commit().then(function(){
+          var jobs = [];
+          if (oldCode) jobs.push(db.collection('codes').doc(oldCode).update({used:true, usedBy:'reset', usedAt:Date.now()}).catch(function(){}));
+          if (mem && mem.id) jobs.push(db.collection('members').doc(mem.id).update({code:nc, credRev:Date.now()}).catch(function(){}));
+          else if (sid) jobs.push(db.collection('members').where('staffId','==',sid).get().then(function(q){
+            var jj=[]; q.forEach(function(d){ jj.push(db.collection('members').doc(d.id).update({code:nc, credRev:Date.now()}).catch(function(){})) });
+            return Promise.all(jj);
+          }).catch(function(){ return null }));
+          return Promise.all(jobs).then(function(){
+            Cloud.clearCache();
+            return {ok:true, code:nc, name:nmv, role:role};
+          });
+        });
+      });
+    }).catch(function(e){ return {ok:false, error:(e&&e.message)||'مش قادر أعمل ريست'} });
   };
 
   Cloud.saveBless = function(arg){
@@ -1220,7 +1304,7 @@
         : Promise.resolve(((m.role==='child') ? [m.groupId] : (m.groupIds||[])).filter(function(x){ return !!x }));
       var staffP = admin
         ? db.collection('members').get().then(function(q){
-            var a=[]; q.forEach(function(d){ var x=d.data()||{}; if (d.id!==uid) a.push({uid:d.id, name:nm(x.name||''), role:x.role||''}) });
+            var a=[]; q.forEach(function(d){ var x=d.data()||{}; if (d.id!==uid) a.push({uid:d.id, name:nm(x.name||''), role:x.role||'', photo:String(x.photo||'')}) });
             return a;
           }).catch(function(){ return [] })
         : Promise.resolve([]);
@@ -1228,7 +1312,7 @@
         var gids = res[0] || [], staff = res[1] || [];
         return Promise.all(gids.map(function(gid){
           return db.collection('groups').doc(gid).collection('people').limit(200).get()
-            .then(function(q){ var a=[]; q.forEach(function(d){ var x=d.data()||{}; a.push({uid:d.id, name:nm(x.name||''), role:x.role||''}) }); return a })
+            .then(function(q){ var a=[]; q.forEach(function(d){ var x=d.data()||{}; a.push({uid:d.id, name:nm(x.name||''), role:x.role||'', photo:String(x.photo||'')}) }); return a })
             .catch(function(){ return [] });
         })).then(function(parts){
           var seen={}, out=[];
