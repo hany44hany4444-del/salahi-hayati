@@ -442,13 +442,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="162">
-<script>window.APP_VERSION="162";</script>
-<script src="fb-sdk-10.12.2.min.js?v=162"></script>
+<meta name="app-version" content="163">
+<script>window.APP_VERSION="163";</script>
+<script src="fb-sdk-10.12.2.min.js?v=163"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=162"></script>
-<script src="cloud.js?v=162"></script>
-<script src="notify.js?v=162"></script>
+<script src="localdb.js?v=163"></script>
+<script src="cloud.js?v=163"></script>
+<script src="notify.js?v=163"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -1278,7 +1278,7 @@ function msgHtml(m, me, delAttr, tapDm){
   else if (kind==='file') body = '<a class="chatfile" href="'+esc(m.media||'')+'" download="'+esc(m.fname||'ملف')+'">\u{1F4CE} '+esc(m.fname||'ملف')+'</a>';
   else if (kind==='voice') body = m.prayer ? ('<div class="prayframe"><div class="pft">\u{1F54C} تسجيل صلاة '+esc(prayerLabel(m.prayer))+'</div>'+voiceHtml(m)+'</div>') : voiceHtml(m);
   else if (kind==='bless') body = '<div class="botcard">'+
-      '<div class="bothead"><span class="botic">\u{1F54C}</span><b>المساعد الآلي</b>'+
+      '<div class="bothead"><b>'+(m.prayer?'تسجيل صلاة':'رسالة تلقائية')+'</b>'+
         (m.prayer?'<span class="botchip">'+esc(prayerLabel(m.prayer))+'</span>':'')+'</div>'+
       '<div class="botbody">'+esc(m.text)+'</div></div>';
   else body = '<div class="txt">'+esc(m.text)+'</div>';
@@ -1300,7 +1300,7 @@ function msgHtml(m, me, delAttr, tapDm){
     : '';
   var mph = bot ? '' : String(PHOTOS[m.uid]||'');
   var av = bot
-    ? '<div class="av botav">\u{1F916}</div>'
+    ? '<div class="av botav"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M12 3.2l1.9 5.1 5.1 1.9-5.1 1.9L12 17.2l-1.9-5.1L5 10.2l5.1-1.9z" fill="#fff"/><circle cx="18.4" cy="18.2" r="1.7" fill="#fff"/></svg></div>'
     : (mph?('<div class="av"><img src="'+esc(mph)+'" alt=""></div>'):'');
   var nmTxt = personName(m.uid, m.name);
   var nm = (me && !bot) ? '' : ('<span class="mname'+(tapDm?' tapname':'')+'" style="color:'+mnameColor(m.uid)+'"'+
