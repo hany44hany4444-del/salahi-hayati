@@ -1004,6 +1004,42 @@
     });
   };
 
+  // تغيير الاسم: كل واحد بيغيّر اسمه هو بس، والمالك/المدير بيغيّر أي اسم.
+  // الدور والمجموعة مش بيتلمسوا هنا خالص.
+  function nameOk(v){ var x=nm(v).trim(); return (x.length>=2 && x.length<=40) ? x : '' }
+  function peopleSet(gid, uid, namev, rolev){
+    return db.collection('groups').doc(gid).collection('people').doc(uid)
+      .set({name:namev, role:rolev||'', ts:Date.now()}, {merge:true}).catch(function(){ return null });
+  }
+  Cloud.setMyName = function(arg){
+    var namev = nameOk(arg && arg.name);
+    if (!namev) return Promise.resolve({ok:false, error:'اكتب اسم من حرفين لـ٤٠ حرف'});
+    return signedIn().then(function(u){
+      var uid = u && u.uid;
+      return requireMember(uid).then(function(m){
+        return db.collection('members').doc(uid).update({name:namev}).then(function(){
+          var gids = isAdminRole(m.role) ? [] : ((m.role==='child') ? [m.groupId] : (m.groupIds||[]));
+          return Promise.all((gids||[]).filter(function(x){ return !!x }).map(function(gid){ return peopleSet(gid, uid, namev, m.role) }))
+            .then(function(){ Cloud.clearCache(); return {ok:true, name:namev} });
+        });
+      });
+    });
+  };
+  Cloud.renameMember = function(arg){
+    var target = String((arg&&arg.uid)||''), namev = nameOk(arg && arg.name);
+    if (!target) return Promise.resolve({ok:false, error:'مفيش شخص'});
+    if (!namev) return Promise.resolve({ok:false, error:'اكتب اسم من حرفين لـ٤٠ حرف'});
+    return requireMember(arg && arg.token).then(function(m){
+      if (!isAdminRole(m.role)) throw new Error('تغيير أسماء الناس للمالك والمديرين بس');
+      return db.collection('members').doc(target).update({name:namev}).then(function(){
+        Cloud.clearCache();
+        return db.collection('groups').get().then(function(q){
+          var jobs=[]; q.forEach(function(d){ jobs.push(peopleSet(d.id, target, namev, '')) });
+          return Promise.all(jobs);
+        }).catch(function(){ return null }).then(function(){ return {ok:true, name:namev} });
+      });
+    });
+  };
   Cloud.dmPeople = function(arg){
     var uid = arg && arg.token;
     return requireMember(uid).then(function(m){

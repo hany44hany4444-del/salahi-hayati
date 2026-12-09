@@ -51,6 +51,12 @@ service cloud.firestore {
         || (request.auth.uid == uid
             && request.resource.data.role == 'owner'
             && isOwnerEmail());
+      // أي حد يعدّل اسمه هو بس — مش الدور ولا المجموعة ولا أي حقل تاني
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
+        && request.resource.data.get('name', '') is string
+        && request.resource.data.get('name', '').size() >= 2
+        && request.resource.data.get('name', '').size() <= 40;
       // المالك مش بيتحذف من أي حد. المشرف يقدر يحذف حساب طفل في مجموعته بس
       allow delete: if (isAdmin() && resource.data.get('role', '') != 'owner')
         || (request.auth.uid == uid && resource.data.get('role', '') != 'owner')
@@ -170,7 +176,7 @@ service cloud.firestore {
       match /people/{puid} {
         allow get, list: if isAdmin() || isSupOf(gid) || isChildOf(gid);
         allow create, update: if signedIn()
-          && request.auth.uid == puid
+          && (request.auth.uid == puid || isAdmin())
           && (isAdmin() || isSupOf(gid) || isChildOf(gid))
           && request.resource.data.get('name', '').size() < 60
           && request.resource.data.get('role', '') in ['child','supervisor','manager','owner'];

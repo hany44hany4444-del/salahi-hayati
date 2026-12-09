@@ -981,7 +981,7 @@ function brand(){
   return '<div class="topbar"><div class="brand">'+
     '<div class="mark"><svg viewBox="0 0 24 24" fill="none"><path d="M16.5 3.5a8.5 8.5 0 1 0 0 17 9.5 9.5 0 0 1 0-17z" fill="#e8c766"/>'+
     '<path d="M19.5 8.5l.7 1.6 1.6.7-1.6.7-.7 1.6-.7-1.6-1.6-.7 1.6-.7z" fill="#e8c766"/></svg></div>'+
-    '<div><b>صلاتي حياتي</b><span id="whoLine">'+esc(idLine())+'</span></div>'+
+    '<div><b>صلاتي حياتي</b><span id="whoLine">'+esc(idLine())+'</span>'+(myUid()?'<button class="link-btn" id="myNameEdit" type="button" title="تعديل اسمي" style="font-size:11px;margin-inline-start:6px">\u270F\uFE0F</button>':'')+'</div>'+
     bellBtnHtml()+'</div>'+
     pbarNow()+'</div>';
 }
@@ -1321,6 +1321,46 @@ function canDeletePerson(o){
   return false;
 }
 function closeSheet(){ try{ var all=document.querySelectorAll('#pSheet'); for (var i=0;i<all.length;i++){ if (all[i].parentNode) all[i].parentNode.removeChild(all[i]) } }catch(err){} }
+var NMSAVE=null;
+function closeNameSheet(){ var o=$('nmOv'); if(o&&o.parentNode) o.parentNode.removeChild(o); NMSAVE=null }
+function openNameSheet(uid, current, isSelf){
+  closeNameSheet();
+  var o=document.createElement('div'); o.id='nmOv'; o.className='fwdov';
+  o.innerHTML='<div class="fwdsheet"><div class="fwdhead"><b>'+(isSelf?'تعديل اسمي':'تغيير الاسم')+'</b>'+
+      '<button type="button" class="fwd-x" id="nmCancel">\u2715</button></div>'+
+    '<input id="nmInput" maxlength="40" value="'+esc(current||'')+'" placeholder="اكتب الاسم" '+
+      'style="width:100%;box-sizing:border-box;border:1px solid #cfe0d6;border-radius:12px;padding:12px;font:inherit;font-size:16px;text-align:right;color:#12332a">'+
+    '<div id="nmMsg" class="hint" style="margin:8px 2px 0;min-height:16px"></div>'+
+    '<div style="display:flex;gap:8px;margin-top:8px">'+
+      '<button class="btn" id="nmSave" type="button" style="flex:1">حفظ</button>'+
+      '<button class="btn sm ghost" id="nmCancel2" type="button" style="flex:0 0 auto;padding:10px 18px">إلغاء</button></div></div>';
+  o.addEventListener('click', function(ev){ if (ev.target===o) closeNameSheet() });
+  document.body.appendChild(o);
+  NMSAVE={uid:uid, self:!!isSelf};
+  setTimeout(function(){ try{ var i=$('nmInput'); if(i){ i.focus(); i.select() } }catch(e){} }, 60);
+}
+function saveNameSheet(){
+  if (!NMSAVE) return;
+  var inp=$('nmInput'), box=$('nmMsg');
+  var v=String((inp&&inp.value)||'').trim();
+  if (v.length<2 || v.length>40){ if(box) box.innerHTML='<span style="color:#a4362b">اكتب اسم من حرفين لـ٤٠ حرف</span>'; return }
+  var isSelf=!!NMSAVE.self, uid=NMSAVE.uid;
+  if (box) box.innerHTML='<span style="color:#6b7a72">بيحفظ\u2026</span>';
+  var call = isSelf ? API.call('setMyName',{token:myUid(), name:v})
+                    : API.call('renameMember',{token:myUid(), uid:uid, name:v});
+  Promise.resolve(call).then(function(r){
+    if (!r || !r.ok){ if(box) box.innerHTML='<span style="color:#a4362b">'+esc((r&&r.error)||'مش اتحفظ')+'</span>'; return }
+    try{
+      if (isSelf){
+        if (S.adminToken){ S.adminName=v; try{ var a=JSON.parse(localStorage.getItem('salah_admin')||'{}'); a.name=v; localStorage.setItem('salah_admin', JSON.stringify(a)) }catch(e){} }
+        else { S.name=v; try{ localStorage.setItem('salah_name', v) }catch(e){} }
+      }
+      S.people=null;
+    }catch(e){}
+    closeNameSheet(); toast('اتحفظ الاسم \u2713');
+    if (S.view==='msgs'){ loadPeople() } else { render() }
+  }).catch(function(e){ if(box) box.innerHTML='<span style="color:#a4362b">'+esc(e.message||'مش اتحفظ')+'</span>' });
+}
 function personSheet(o){
   o = o || {};
   S.sheet = o;
@@ -1329,6 +1369,7 @@ function personSheet(o){
   var html = '<div class="sheet-bg" id="pSheet"><div class="psheet">'+
     '<div class="sheet-t">'+esc(o.name||'')+'</div>'+
     ((!mine && o.uid) ? '<button class="sheet-b" type="button" data-sheet-dm="1">\u{1F4AC} مراسلة</button>' : '')+
+    ((o.uid && (mine || myRole()==='owner' || myRole()==='manager')) ? '<button class="sheet-b" type="button" data-sheet-ren="1">\u270F\uFE0F '+(mine?'تعديل اسمي':'تغيير الاسم')+'</button>' : '')+
     (canDeletePerson(o) ? '<button class="sheet-b danger" type="button" data-sheet-del="1">\u{1F5D1}\uFE0F حذف</button>' : '')+
     '<button class="sheet-b ghost" type="button" data-sheet-close="1">إلغاء</button>'+
     '</div></div>';
@@ -1343,6 +1384,7 @@ function personSheet(o){
       var kill = function(){ try{ if (bg && bg.parentNode) bg.parentNode.removeChild(bg) }catch(e){} closeSheet() };
       if (b && b.getAttribute('data-sheet-dm')!==null){ kill(); openDM(cur.uid, cur.name); return }
       if (b && b.getAttribute('data-sheet-del')!==null){ kill(); deletePerson(cur); return }
+      if (b && b.getAttribute('data-sheet-ren')!==null){ kill(); openNameSheet(cur.uid, cur.name, isMe(cur)); return }
       kill();
     }, true);
   }catch(err){}
@@ -1966,6 +2008,9 @@ document.addEventListener('click', function(e){
     render();
     return;
   }
+  if (t.id==='myNameEdit'){ openNameSheet(myUid(), (S.adminName||S.name||''), true); return }
+  if (t.id==='nmSave'){ saveNameSheet(); return }
+  if (t.id==='nmCancel' || t.id==='nmCancel2'){ closeNameSheet(); return }
   if (t.id==='logout'){ doLogout(); return }
   if (t.id==='delMyAccount'){ delMyAccount(); return }
   if (t.id==='backBtn'){ goBack(); return }
