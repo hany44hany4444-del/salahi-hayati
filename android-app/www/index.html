@@ -502,6 +502,7 @@ var STATUS = {
   ontime:{cls:'ok',   text:'في الوقت'},
   late:  {cls:'late', text:'متأخر'},
   missed:{cls:'late', text:'لم يصلِّ'},
+  past:  {cls:'miss', text:'فاتت'},
   missing:{cls:'miss',text:'مفيش تسجيل'},
   pending:{cls:'wait',text:'لسه'},
   notyet:{cls:'wait', text:'لم يحن'}
@@ -4340,7 +4341,7 @@ function markPrayer(prayer){
 function closeSheet(){ $('sheet').classList.remove('open'); $('sheetIn').innerHTML=''; if (S.view==='adminHome' && typeof loadMyDay==='function') loadMyDay() }
 
 /* ============ تصدير ومشاركة السجلات (شيت CSV + PDF) ============ */
-var LOG_STATUS_AR = {ontime:'في الوقت', late:'متأخر', missed:'لم يصلِّ', missing:'ناقص', pending:'لسه'};
+var LOG_STATUS_AR = {ontime:'في الوقت', late:'متأخر', missed:'لم يصلِّ', past:'فاتت', missing:'ناقص', pending:'لسه'};
 var LOG_RANGE_AR = {day:'النهاردة', week:'الأسبوع', month:'الشهر'};
 
 function logGroupName(){

@@ -1887,7 +1887,7 @@
           status = rec.status || 'ontime'; time = rec.time||''; text = rec.text||''; hasAudio = !!rec.hasAudio; id = rec.id||'';
         } else {
           var end = ends ? ends[p] : '';
-          status = (end && now >= end) ? 'missed' : 'pending';
+          status = (end && now >= end) ? 'past' : 'pending';   // «فاتت» = خرج وقتها ومحدش سجل
         }
         out.push({id:id, childId:k.id||'', uid:k.uid||'', name:k.name||'', prayer:p,
                   time:time, status:status, text:text, hasAudio:hasAudio, date:day||'', sheet:true});
