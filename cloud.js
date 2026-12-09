@@ -13,7 +13,9 @@
     var x=new Date();
     return x.getFullYear()+'-'+('0'+(x.getMonth()+1)).slice(-2)+'-'+('0'+x.getDate()).slice(-2);
   }
+  var NOW_OVERRIDE = '';
   function nowHM(){
+    if (NOW_OVERRIDE) return NOW_OVERRIDE;
     var x=new Date();
     return ('0'+x.getHours()).slice(-2)+':'+('0'+x.getMinutes()).slice(-2);
   }
@@ -208,6 +210,8 @@
   }
 
   var Cloud = {};
+  // للاختبارات فقط: تثبيت الساعة عشان النتيجة تبقى ثابتة
+  Cloud.__testNow = function(hm){ NOW_OVERRIDE = String(hm||'') };
   // قايمة الصلوات محلية هنا عشان cloud.js مايعتمدش على متغيرات من app.html
   var PRAYER_LIST = [{key:'fajr',label:'الفجر'},{key:'dhuhr',label:'الظهر'},{key:'asr',label:'العصر'},
                      {key:'maghrib',label:'المغرب'},{key:'isha',label:'العشاء'}];
@@ -613,30 +617,48 @@
     });
   };
 
-  /* تقرير صوتي: نص الطفل بيتفهم، والصلاة بتتحدد منه، والسجل بيتكتب لوحده */
+  /* تقرير صوتي: نص الطفل بيتفهم، والسجل بيتكتب لوحده */
   var PKEYS = ['fajr','dhuhr','asr','maghrib','isha'];
+  // قاعدة هاني: الصلاة صاحبة الوقت بس — أي اسم صلاة تانية بيتجاهل تمامًا
+  function currentPrayerKey(t, hm){
+    if (!t) return '';
+    for (var i=0;i<PKEYS.length;i++){
+      var k=PKEYS[i], st=t[k], en=windowEnd(t,k);
+      if (st && en && hm>=st && hm<en) return k;
+    }
+    return '';
+  }
   Cloud.voiceReport = function(arg){
     var uid = arg && arg.token, tapped = arg && arg.prayer, parsed = arg && arg.parsedPrayer;
     // اللي الكلام قاله الأول، وبعده اختيار الشخص. heard بتيجي من الكلام بس،
     // ولو الكلام مفيهوش صلاة مبنكتبش سطر من نفسنا — بنسأل الأول.
     var heard = (PKEYS.indexOf(arg && arg.heard)>=0) ? arg.heard : '';
-    var prayer = heard || ((PKEYS.indexOf(parsed)>=0) ? parsed : tapped);
-    if (PKEYS.indexOf(prayer)<0) return Promise.resolve({ok:false, error:'الصلاة مش محددة'});
+    var said = heard || ((PKEYS.indexOf(parsed)>=0) ? parsed : tapped);
+    var neg = !!(arg && arg.negated);   // «ما صليتش / لسه / مش صليت / هصلي بعدين»
+    if (!said) return Promise.resolve({ok:false, error:'الصلاة مش محددة'});
     return requireMember(uid).then(function(m){
       // نفس القاعدة: أي حد يسجل صلاته هو، والمجموعة هي المفتوحة على الشاشة
       var gid = gidFor(m, arg);
       return adhanTimes().then(function(t){
         var time = nowHM();
+        // قاعدة هاني: الصلاة صاحبة الوقت بس. أي اسم صلاة تانية في الكلام بيتجاهل،
+        // وما بيتسألش عنه — والسطر بيتكتب على الصلاة اللي إحنا في وقتها.
+        var cur = currentPrayerKey(t, time);
+        var prayer = cur || said;
         // نفس قاعدة submitPrayer: مينفعش تسجل صلاة لسه ما جاءش وقتها
         if (t && t[prayer] && time < t[prayer])
           return {ok:false, notyet:true, error:'وقت '+prayerAr(prayer)+' لسه مجاش ('+t[prayer]+')'};
         var ref = db.collection('groups').doc(gid).collection('log').doc(uid+'_'+todayKey()+'_'+prayer);
         return ref.get().catch(function(){ return null }).then(function(d){
-          // مفيش سطر موجود + الكلام مفيهوش صلاة + الشخص لسه ما أكّدش → منكتبش، بنسأل
-          if (!(d && d.exists) && !heard && !(arg && arg.confirm))
+          // لو الوقت نفسه محدّد الصلاة (cur) مفيش أي سؤال — بنكتب على طول.
+          // السؤال بيفضل بس لو إحنا مش في وقت صلاة معروف والكلام مفيهوش صلاة.
+          if (!(d && d.exists) && !cur && !heard && !(arg && arg.confirm))
             return {ok:false, needConfirm:true, suggest:prayer, error:'مفيش صلاة واضحة في الكلام'};
           var row = (d && d.exists) ? d.data() : {uid:uid, childId:m.childId||'', name:m.name, groupId:gid,
             prayer:prayer, time:time, date:todayKey(), status:statusOf(time,t,prayer), createdAt:Date.now()};
+          // النفي بيتفهم: «ما صليتش العشاء» معناها ما صلّاش، مش صلّى
+          if (neg) row.status = 'missed';
+          else if (row.status === 'missed') row.status = statusOf(time,t,prayer);
           // إعادة التسجيل بتستبدل (قاعدة هاني)، إلا لو الطلب keepAudio (مايك الشات)
           // عشان رسالة صوتية في المحادثة ماتكتبش فوق تسجيل السجل الأصلي
           if (arg && arg.keepAudio){
@@ -653,7 +675,7 @@
           return ref.set(row, {merge:true}).then(function(){
             // لو الرسالة الصوتية هتتبعت في الشات، الرد الآلي بيطلع من رسالة الشات نفسها
             // عشان مايبقاش فيه ردّين على نفس التسجيل
-            if (arg && arg.noBless) return {ok:true, prayer:prayer, time:row.time, status:row.status};
+            if (neg || (arg && arg.noBless)) return {ok:true, prayer:prayer, time:row.time, status:row.status, negated:neg};
             return blessPost(gid, m, prayer, uid).then(function(){
               return {ok:true, prayer:prayer, time:row.time, status:row.status};
             });

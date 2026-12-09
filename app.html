@@ -490,6 +490,7 @@ var PRAYERS = [
 var STATUS = {
   ontime:{cls:'ok',   text:'في الوقت'},
   late:  {cls:'late', text:'متأخر'},
+  missed:{cls:'late', text:'لم يصلِّ'},
   missing:{cls:'miss',text:'مفيش تسجيل'},
   pending:{cls:'wait',text:'لسه'},
   notyet:{cls:'wait', text:'لم يحن'}
@@ -4230,24 +4231,66 @@ var PRAYER_WORDS = {
   maghrib: ['المغرب','مغرب'],
   isha: ['العشاء','عشاء']
 };
+// قاعدة هاني: الصلاة صاحبة الوقت بس. اسم أي صلاة تانية في الكلام بيتجاهل تمامًا.
+function currentPrayerNow(){
+  var t = (typeof PBAR!=='undefined' && PBAR) ? PBAR.t : null; if (!t) return '';
+  var x = new Date();
+  var hm = ('0'+x.getHours()).slice(-2)+':'+('0'+x.getMinutes()).slice(-2);
+  var keys = ['fajr','dhuhr','asr','maghrib','isha'];
+  for (var i=0;i<keys.length;i++){
+    var k=keys[i], st=t[k], en=(k==='fajr'?t.sunrise:(k==='dhuhr'?t.asr:(k==='asr'?t.maghrib:(k==='maghrib'?t.isha:'23:59'))));
+    if (st && en && hm>=st && hm<en) return k;
+  }
+  return '';
+}
+// علامات النفي: «ما صليتش / مش صليت / لسه / هصلي بعدين» معناها ما صلّاش
+var NEG_WORDS = ['مصليت','ما صليت','ماصليت','مش صليت','لسه','لسة','هصلي','هصليها',
+                 'بعدين','مالحقتش','ما لحقت','محلتش','مش هصلي','ما صليتها','مش','مصليتهاش'];
+function negatedAround(n, at, word){
+  // بنبص حوالين اسم الصلاة: ٣٠ حرف قبل و٢٥ بعده
+  var from = Math.max(0, at-30), to = Math.min(n.length, at+word.length+25);
+  var win = n.slice(from, to);
+  for (var i=0;i<NEG_WORDS.length;i++){ if (win.indexOf(normAr(NEG_WORDS[i]))>-1) return true }
+  return false;
+}
 function parseReport(text){
-  var n = normAr(text), found = null;
+  var n = normAr(text), hits = [];
   ['fajr','dhuhr','asr','maghrib','isha'].forEach(function(k){
-    if (found) return;
-    (PRAYER_WORDS[k]||[]).forEach(function(w){ if (!found && n.indexOf(normAr(w))>-1) found = k });
+    (PRAYER_WORDS[k]||[]).forEach(function(w){
+      var i = n.indexOf(normAr(w));
+      if (i>-1) hits.push({k:k, at:i, w:normAr(w)});
+    });
   });
-  return {prayer: found, text: String(text||'').trim()};
+  // كلامه عن صلاة مش وقتها؟ يتجاهل خالص — مش بنسأل ومش بنسجل
+  var cur = currentPrayerNow();
+  var pick = null;
+  if (cur){
+    pick = hits.filter(function(h){ return h.k===cur })[0] || null;
+    if (!pick && hits.length) return {prayer:null, negated:false, ignored:true, cur:cur, text:String(text||'').trim()};
+    if (!pick && !hits.length){
+      // مفيش اسم صلاة خالص — لو الكلام فيه نفي، يبقى بيتكلم عن الصلاة الحالية
+      var negOnly = negatedAround(n, 0, '');
+      return {prayer: cur, negated: negOnly, cur: cur, text: String(text||'').trim()};
+    }
+  } else {
+    pick = hits[0] || null;
+  }
+  var neg = pick ? negatedAround(n, pick.at, pick.w) : false;
+  return {prayer: pick ? pick.k : null, negated: neg, cur: cur, text: String(text||'').trim()};
 }
 function showParsed(){
   var box = $('recParsed'); if (!box) return;
   var p = parseReport(SPEECH.text);
-  var chosen = p.prayer || REC.prayer;
-  var opts = ['fajr','dhuhr','asr','maghrib','isha'].map(function(k){
-    return '<option value="'+k+'"'+(k===chosen?' selected':'')+'>'+prayerLabel(k)+'</option>';
-  }).join('');
-  var line = p.prayer ? ('فهمنا إنك صليت <b>'+prayerLabel(p.prayer)+'</b>') : 'مسمعناش اسم الصلاة — اختارها إنت:';
+  var cur = p.cur || currentPrayerNow();
+  var chosen = cur || p.prayer || REC.prayer;
+  // مفيش اختيار بين الصلوات: اللي بيتسجل هو صلاة الوقت الحالي
+  var line;
+  if (cur && p.negated) line = ('هنكتب إنك ما صليتش <b>'+prayerLabel(cur)+'</b>');
+  else if (cur) line = ('هتتسجل صلاة <b>'+prayerLabel(cur)+'</b> — وقتها دلوقتي');
+  else if (p.prayer) line = ('فهمنا إنك صليت <b>'+prayerLabel(p.prayer)+'</b>');
+  else line = 'مسمعناش اسم الصلاة';
   box.innerHTML = '<div class="rec-note" style="margin-top:10px">'+line+'</div>'+
-    '<div class="row" style="margin-top:6px"><select id="recPrayerSel" style="flex:1;padding:10px;border-radius:12px;border:1px solid #cfd8d3;font:inherit;background:#fff">'+opts+'</select></div>';
+    '<input type="hidden" id="recPrayerSel" value="'+esc(chosen)+'">';
 }
 
 // هل الصلاة دي اتسجلت النهاردة؟ (سجل واحد لكل صلاة في اليوم)
@@ -4349,7 +4392,7 @@ function sayStart(){
 function closeSheet(){ stopRec(); stopSpeech(); $('sheet').classList.remove('open'); $('sheetIn').innerHTML=''; if (S.view==='adminHome' && typeof loadMyDay==='function') loadMyDay() }
 
 /* ============ تصدير ومشاركة السجلات (شيت CSV + PDF) ============ */
-var LOG_STATUS_AR = {ontime:'في الوقت', late:'متأخر', missing:'ناقص', pending:'لسه'};
+var LOG_STATUS_AR = {ontime:'في الوقت', late:'متأخر', missed:'لم يصلِّ', missing:'ناقص', pending:'لسه'};
 var LOG_RANGE_AR = {day:'النهاردة', week:'الأسبوع', month:'الشهر'};
 
 function logGroupName(){
@@ -5029,21 +5072,24 @@ function sendAudio(confirmed){
   if (!REC.blob) return;
   saState(true,'بيبعت…');
   var sel=$('recPrayerSel');
-  var parsedPrayer = sel ? sel.value : null;
+  var parsedPrayer = (sel && sel.value) ? sel.value : (currentPrayerNow() || REC.prayer || null);
   // heard = الصلاة اللي الكلام نفسه قالها (ولو الشخص غيّر الاختيار بإيده، الاختيار هو اللي يمشي)
-  var said = parseReport(SPEECH.text).prayer || '';
+  var pr = parseReport(SPEECH.text);
+  var said = pr.prayer || '';
   var heard = (said && sel && sel.value===said) ? said : '';
+  var negated = !!pr.negated;
   var reader=new FileReader();
   reader.onloadend=function(){
     var base64=String(reader.result).split(',')[1]||'';
     var go=function(txt){
-    API.call('voiceReport',{token:S.token, prayer:REC.prayer, parsedPrayer:parsedPrayer, heard:heard, confirm:!!confirmed, audio:base64, mime:REC.blob.type, text:(txt||''), noBless:(S.view==='chat'||S.view==='room'||S.view==='proom'), groupId:(REC.gid||S.groupId||(S.group&&S.group.id)||'')}).then(function(r){
+    API.call('voiceReport',{token:S.token, prayer:REC.prayer, parsedPrayer:parsedPrayer, heard:heard, negated:negated, confirm:!!confirmed, audio:base64, mime:REC.blob.type, text:(txt||''), noBless:(S.view==='chat'||S.view==='room'||S.view==='proom'), groupId:(REC.gid||S.groupId||(S.group&&S.group.id)||'')}).then(function(r){
       if (r && r.ok){
         try{ if (REC.outboxId){ obRemove(REC.outboxId); REC.outboxId=null } }catch(e){}
         var inChat = isChatView();
         postPrayerVoice(r.prayer, String(reader.result||''));
         closeSheet();
-        toast((REC.edit?'اتعدل تسجيل ':'اتسجلت صلاة ')+prayerLabel(r.prayer)+' — ربنا يتقبل');
+        toast(r.negated ? ('اتكتب إنك ما صليتش '+prayerLabel(r.prayer))
+                        : ((REC.edit?'اتعدل تسجيل ':'اتسجلت صلاة ')+prayerLabel(r.prayer)+' — ربنا يتقبل'));
         REC.edit=false;
         if (inChat){ loadHome(true); setTimeout(function(){ try{ chPull(true) }catch(e){} }, 400) }
         else { loadHome() }
