@@ -412,6 +412,7 @@
   .fwdempty{font-size:12px;color:#7d8c84;padding:10px 4px;text-align:center}
 
 .inbox-row{display:flex;align-items:center;gap:6px}
+.cnt{display:inline-block;min-width:19px;text-align:center;background:#c9962b;color:#fff;border-radius:999px;font-size:11px;font-weight:900;padding:1px 6px;margin-inline-start:5px}
 .inbox-row .inbox-item{flex:1 1 auto}
 .inbox-row .deli{flex:0 0 auto;padding:7px 12px;font-size:12px}
 .praybar{display:flex;justify-content:center;gap:8px;padding:8px 10px;background:#f7faf8;border-bottom:1px solid #e1ebe5;flex-wrap:wrap}
@@ -2666,6 +2667,14 @@ document.addEventListener('click', function(e){
         au.addEventListener('play',  function(){ try{ pb.textContent='\u275A\u275A' }catch(e){} });
       }
       if(au.paused){ au.play(); ep.textContent='\u275A\u275A' } else { au.pause(); ep.textContent='\u25B6' } } return }
+    var eo=near('[data-openchat]'); if (eo){
+      var key=eo.getAttribute('data-openchat')||'', ids=String(eo.getAttribute('data-ids')||'').split(',').filter(Boolean);
+      if (ids.length){ var all=inboxAll(); all.forEach(function(x){ if (ids.indexOf(x.id)>=0) x.read=true }); inboxSave(all); inboxBadge() }
+      if (key.indexOf('dm:')===0){ var peer=key.slice(3); if (peer){ openDM(peer, eo.getAttribute('data-name')||''); return } }
+      try{ openChat() }catch(e){}
+      return;
+    }
+    var ec=near('[data-delchat]'); if (ec){ var cids=String(ec.getAttribute('data-delchat')||'').split(',').filter(Boolean); cids.forEach(function(id){ inboxDel(id) }); return }
     var eb1=near('[data-delinbox]'); if (eb1){ inboxDel(eb1.getAttribute('data-delinbox')); return }
     var eb2=near('[data-deldm]'); if (eb2){ dmHideOne(eb2.getAttribute('data-deldm'), eb2.getAttribute('data-ts')); return }
     var e7=near('[data-delmsg]'); if (e7){ closeMenus(); delMsg(e7.getAttribute('data-delmsg')); return }
@@ -4241,12 +4250,35 @@ function inboxTime(ts){
 function viewInbox(){
   var a = inboxVisible();
   var hid = dmHide();
+  // رسايل الشات بتتجمع في صف واحد لكل شات + عدّاد غير مقروء
+  var msgItems = a.filter(function(x){ return x && x.kind==='msg' });
+  var otherItems = a.filter(function(x){ return !x || x.kind!=='msg' });
+  var grp = {};
+  msgItems.forEach(function(x){
+    var peer = (x.ref && x.ref.peer) || '';
+    var key = peer ? ('dm:'+peer) : ('room:'+(x.title||''));
+    if (!grp[key]) grp[key] = {key:key, peer:peer, name:x.title||'محادثة', items:[], ts:0, body:''};
+    grp[key].items.push(x);
+    if (Number(x.ts||0) >= Number(grp[key].ts||0)){ grp[key].ts = x.ts||0; grp[key].body = x.body||'' }
+  });
+  var chatRows = Object.keys(grp).sort(function(p,q){ return (grp[q].ts||0)-(grp[p].ts||0) }).map(function(k){
+    var g = grp[k];
+    var un = g.items.filter(function(x){ return !x.read }).length;
+    var ids = g.items.map(function(x){ return x.id }).join(',');
+    return '<div class="inbox-row"><button class="inbox-item'+(un?' unread':'')+'" data-openchat="'+esc(g.key)+'" data-ids="'+esc(ids)+'" data-name="'+esc(g.name)+'">'+
+      '<span class="ii">\u{1F4AC}</span>'+
+      '<span class="ib"><span class="it">'+esc(g.name)+(un?' <span class="cnt">'+arNum(un)+'</span>':'')+'</span>'+
+      '<span class="is">'+esc(String(g.body||'').slice(0,90))+'</span></span>'+
+      '<span class="ih">'+esc(inboxTime(g.ts))+'</span></button>'+
+      '<button class="btn sm danger deli" data-delchat="'+esc(ids)+'">مسح</button></div>';
+  }).join('');
+  a = otherItems;
   var dmRows = (S.dmThreads||[]).filter(function(t){
     return !(hid[t.peer] && Number(t.ts||0) <= Number(hid[t.peer]));
   }).map(function(t){
     return '<div class="inbox-row"><button class="inbox-item unread" data-dmthread="'+esc(t.peer)+'" data-dname="'+esc(t.name||'')+'">'+
       '<span class="ii">\u{1F4AC}</span>'+
-      '<span class="ib"><span class="it">'+esc(t.name||'رسالة')+(t.count>1?(' · '+arNum(t.count)):'')+'</span>'+
+      '<span class="ib"><span class="it">'+esc(t.name||'رسالة')+(t.count?(' <span class="cnt">'+arNum(t.count)+'</span>'):'')+'</span>'+
       '<span class="is">'+esc(t.text||'')+'</span></span>'+
       '<span class="ih">'+esc(inboxTime(t.ts))+'</span></button>'+
       '<button class="btn sm danger deli" data-deldm="'+esc(t.peer)+'" data-ts="'+esc(String(t.ts||0))+'">مسح</button></div>';
@@ -4258,10 +4290,10 @@ function viewInbox(){
       '<span class="ib"><span class="it">'+esc(x.title||'')+'</span><span class="is">'+esc(x.body||'')+'</span></span>'+
       '<span class="ih">'+esc(inboxTime(x.ts))+'</span></button>'+
       '<button class="btn sm danger deli" data-delinbox="'+esc(x.id)+'">مسح</button></div>';
-  }).join('') : '<div class="empty" style="padding:26px 10px;text-align:center">الوارد فاضي.</div>';
+  }).join('') : ((chatRows||dmRows) ? '' : '<div class="empty" style="padding:26px 10px;text-align:center">الوارد فاضي.</div>');
   return '<div class="wrap"><div class="topbar"><button class="cback" id="backBtn" type="button" style="color:#fff;background:transparent;border:none;font-size:26px;line-height:1;cursor:pointer">\u2039</button>'+
     '<div class="brand"><div><b>الوارد</b><span>إشعاراتك ورسايل المشرف</span></div></div></div>'+
-    '<div style="margin-top:12px">'+dmRows+rows+'</div></div>';
+    '<div style="margin-top:12px">'+dmRows+chatRows+rows+'</div></div>';
 }
 function openInbox(){
   if (S.view!=='inbox') S.inboxFrom = S.view || roleHome();
@@ -4307,7 +4339,7 @@ function inboxSyncMessages(){
       if (!it || !it.id) return;
       if (it.from === S.token) return;
       inboxAdd({id:'dmi-'+it.id, ts: it.ts || Date.now(), kind:'msg', read:false,
-        title: it.fromName || 'رسالة', body: it.text || ''});
+        title: it.fromName || 'رسالة', body: it.text || '', ref:{peer:String(it.from||'')}});
     });
   }).catch(function(){});
   API.call('chatList', {token: S.token}).then(function(r){
@@ -4318,7 +4350,7 @@ function inboxSyncMessages(){
       if (to !== 'all' && to !== S.token) return;
       if (m.uid === S.token) return;
       inboxAdd({id:'msg-'+m.id, ts: m.ts || Date.now(), kind:'msg', read:false,
-        title: (m.name||'المشرف'), body: m.text || ''});
+        title: 'غرفة '+(S.group||'المجموعة'), body: m.text || '', ref:{room:1}});
     });
   }).catch(function(){});
 }
