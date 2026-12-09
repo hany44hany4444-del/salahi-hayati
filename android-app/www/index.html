@@ -477,13 +477,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="185">
-<script>window.APP_VERSION="185";</script>
-<script src="fb-sdk-10.12.2.min.js?v=185"></script>
+<meta name="app-version" content="186">
+<script>window.APP_VERSION="186";</script>
+<script src="fb-sdk-10.12.2.min.js?v=186"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=185"></script>
-<script src="cloud.js?v=185"></script>
-<script src="notify.js?v=185"></script>
+<script src="localdb.js?v=186"></script>
+<script src="cloud.js?v=186"></script>
+<script src="notify.js?v=186"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -1223,7 +1223,7 @@ function viewLogin(){
     ownerSetupCard()+
     '<p class="foot">كل صلاة بتتسجل بتوصل للمشرف بالوقت.</p>'+
     '<p class="hint" style="text-align:center;margin-top:6px;font-size:11.5px;opacity:.6">نسخة <span id="verLbl"></span>'+
-      (S.updateAvail?'<span style="display:block;color:#a4362b;font-weight:800;margin-top:4px">فيه نسخة أحدث ('+esc(String(S.updateAvail))+') — نزّل التطبيق من جديد</span>':'')+'</p>'+
+      updateBannerHtml()+'</p>'+
   '</div>';
 }
 
@@ -1944,6 +1944,11 @@ function loadingHtml(text){
   return '<div class="loadrow"><span class="spin"></span> '+esc(text||'بيتحمّل\u2026')+'</div>';
 }
 
+// بانر التحديث من مكان واحد، عشان مايبقاش فيه نسختين ممكن يختلفوا
+function updateBannerHtml(){
+  if (!S.updateAvail) return '';
+  return '<span style="display:block;color:#a4362b;font-weight:800;margin-top:4px">فيه نسخة أحدث ('+esc(String(S.updateAvail))+') — نزّل التطبيق من جديد</span>';
+}
 function homeStatusHtml(){
   if (S.homeLoading) return '<p class="hint" id="homeStatus" style="display:flex;align-items:center;gap:7px;margin:8px 2px 0">'+
     '<span class="spin"></span> بيجيب أسماء الجروبات\u2026</p>';
@@ -2008,7 +2013,7 @@ function viewAdminHome(){
       row('openMsgs', 'الرسايل', 'محادثة مباشرة مع أي حد في التطبيق')+
     '</div>'+(isManager && !ns && !nm && !S.homeLoading ? '<div style="text-align:center;margin:10px 0 0"><button class="btn sm ghost" id="retryHome" style="width:auto;padding:8px 18px">حدّث القايمة</button></div>' : '')+homeStatusHtml()+'</div>'+
     '<p class="hint" style="text-align:center;margin-top:14px;font-size:11.5px;opacity:.65">نسخة <span id="verLbl"></span>'+
-      (S.updateAvail?'<span style="display:block;color:#a4362b;font-weight:800;margin-top:4px">فيه نسخة أحدث ('+esc(String(S.updateAvail))+') — نزّل التطبيق من جديد</span>':'')+'</p>'+
+      updateBannerHtml()+'</p>'+
     (a.role && a.role!=='owner' ? '<div style="text-align:center;margin:20px 0 6px"><button class="link-btn" id="delMyAccount" style="color:var(--miss)">حذف حسابي</button></div>' : '')+
   '</div>';
 }
