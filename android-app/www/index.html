@@ -255,7 +255,8 @@
   .msg .stk[data-a="2"]{animation-name:stkPulse}
   .msg .stk[data-a="3"]{animation-name:stkWiggle}
   .msg .stk[data-a="4"]{animation-name:stkSpin}
-  .voice{display:flex;align-items:center;gap:8px;min-width:170px;padding:2px 0}
+  .vcap{font:600 13px/1.5 system-ui,-apple-system,'Segoe UI',sans-serif;margin-top:6px;color:#123a2c;white-space:pre-wrap;word-break:break-word;text-align:start}
+.voice{display:flex;align-items:center;gap:8px;min-width:170px;padding:2px 0}
   .voice .play{width:32px;height:32px;border-radius:50%;border:none;background:#0b6b4f;color:#fff;font-size:12px;cursor:pointer;flex:0 0 auto;line-height:1}
   .wave{display:flex;align-items:center;gap:2px;height:22px;flex:1}
   .wave i{display:block;width:2.5px;border-radius:2px;background:#9bb3a9}
@@ -477,13 +478,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="196">
-<script>window.APP_VERSION="196";</script>
-<script src="fb-sdk-10.12.2.min.js?v=196"></script>
+<meta name="app-version" content="197">
+<script>window.APP_VERSION="197";</script>
+<script src="fb-sdk-10.12.2.min.js?v=197"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=196"></script>
-<script src="cloud.js?v=196"></script>
-<script src="notify.js?v=196"></script>
+<script src="localdb.js?v=197"></script>
+<script src="cloud.js?v=197"></script>
+<script src="notify.js?v=197"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -1383,7 +1384,10 @@ function msgHtml(m, me, delAttr, tapDm){
   if (kind==='sticker') body = '<div class="stk" data-a="'+stkAnim(m.text)+'">'+esc(m.text)+(stkLabel(m.text)?('<span class="stkn">'+esc(stkLabel(m.text))+'</span>'):'')+'</div>';
   else if (kind==='image') body = '<img class="chatimg" loading="lazy" decoding="async" src="'+esc(m.media||'')+'" alt="صورة">';
   else if (kind==='file') body = '<a class="chatfile" href="'+esc(m.media||'')+'" download="'+esc(m.fname||'ملف')+'">\u{1F4CE} '+esc(m.fname||'ملف')+'</a>';
-  else if (kind==='voice') body = m.prayer ? ('<div class="prayframe"><div class="pft">\u{1F54C} تسجيل صلاة '+esc(prayerLabel(m.prayer))+'</div>'+voiceHtml(m)+'</div>') : voiceHtml(m);
+  else if (kind==='voice'){
+    var _cap = (!m.bot && m.text) ? ('<div class="vcap">'+esc(m.text)+'</div>') : '';
+    body = (m.prayer ? ('<div class="prayframe"><div class="pft">\u{1F54C} تسجيل صلاة '+esc(prayerLabel(m.prayer))+'</div>'+voiceHtml(m)+'</div>') : voiceHtml(m)) + _cap;
+  }
   else if (kind==='bless') body = '<div class="botcard">'+
       '<div class="bothead"><b>'+(m.prayer?'تسجيل صلاة':'رسالة تلقائية')+'</b>'+
         (m.prayer?'<span class="botchip">'+esc(prayerLabel(m.prayer))+'</span>':'')+'</div>'+
@@ -1484,18 +1488,16 @@ function curPrayerKey(){
 function prayBarHtml(){
   var ok = (S.view==='chat') || (S.view==='room' && S.room && S.room.kind==='kids');
   if (!ok) return '';
-  var k=curPrayerKey();
-  var lbl = k ? ((prayerDoneAt(k)?'تعديل على تسجيل ':'تسجيل صلاة ')+prayerLabel(k)) : 'تسجيل صلاة';
   var staff = myRole()!=='child';
-  return '<div class="praybar" id="prayBar"><button type="button" id="prayRecBtn" data-k="'+k+'">'+esc(lbl)+'</button>'+
-    (staff?'<button type="button" class="ghostb'+(CH.prayerOnly?' on':'')+'" id="prayOnlyBtn">تسجيلات الصلاة فقط</button>':'')+'</div>';
+  if (!staff) return '';   // مفيش زرار تسجيل صلاة للطفل: المايك هو المسار الوحيد
+  return '<div class="praybar" id="prayBar">'+
+    '<button type="button" class="ghostb'+(CH.prayerOnly?' on':'')+'" id="prayOnlyBtn">تسجيلات الصلاة فقط</button></div>';
 }
 function loadAdhan(cb){
   if (ADH.times && ADH.day===todayKeyC()){ if(cb) cb(); return }
   var tok = CH.token || S.token || S.adminToken;
   try{ Promise.resolve(API.call('adhanToday',{token:tok})).then(function(r){
     if (r && r.ok && r.times){ ADH.times=r.times; ADH.day=todayKeyC() }
-    var b=$('prayRecBtn'); if (b){ var k=curPrayerKey(); if (k){ b.setAttribute('data-k',k); b.textContent=(prayerDoneAt(k)?'تعديل على تسجيل ':'تسجيل صلاة ')+prayerLabel(k) } }
     if (cb) cb();
   }).catch(function(){ if(cb) cb() }) }catch(e){}
 }
@@ -2856,7 +2858,6 @@ document.addEventListener('click', function(e){
     if (t.id==='openPMsgs'){ openPrayerMsgs(); return }
     var edm=near('[data-dm]'); if (edm){ openDM(edm.getAttribute('data-dm'), edm.getAttribute('data-name')); return }
     var e3=near('[data-child]'); if (e3){ openChild(e3.getAttribute('data-child')); return }
-    if (near('#prayRecBtn')){ var kb=near('#prayRecBtn').getAttribute('data-k'); if (!kb){ loadAdhan(function(){ var k2=curPrayerKey(); if (k2) markPrayer(k2); else toast('مش قادر أحدد الصلاة دلوقتي') }); return } markPrayer(kb); return }
     if (near('#prayOnlyBtn')){ CH.prayerOnly=!CH.prayerOnly; var pb=$('prayOnlyBtn'); if (pb) pb.classList.toggle('on', CH.prayerOnly); paintMsgs(CH.msgs||[]); return }
     if (near('#callBtn')){ startCall(S.dmPeer, S.dmName); return }
     var e4=near('[data-room]'); if (e4){ openRoom(e4.getAttribute('data-room'), (S.view==='group'?'group':(S.view==='team'?'team':(S.view==='managers'?'managers':'adminHome')))); return }
@@ -3995,17 +3996,19 @@ function chatMic(){
         // نسخة محلية الأول: التسجيل مايضيعش لو السجل أو النت فشل
         var obId='';
         if (prayer){ try{ obId=obAdd({prayer:prayer, text:'', mime:mime, gid:gid, blob:blob}) }catch(e){} }
-        // ١) الشات الأول، وبعدها السجل — والرد الآلي بيتحدد بنتيجة الشات نفسها
+        // التفريغ الأول، وبعدها رسالة الصوت بالنص تحتها (زي الواتساب)، وبعدها السجل
         var chatOk=false;
-        var afterChat=function(){
-        if (!prayer) return;
         var big = b64.length>320000;
+        var sendVoice=function(txt){
+          var cap = String(txt||'').slice(0,300);
+          if (data.length>780000){ toast('التسجيل طويل للشات — بيتحفظ في السجل بس'); writeLog(cap); return }
+          chCall(chSendName(), {kind:'voice', media:data, dur:sec+'ث', text:cap, prayer:prayer||undefined}).then(function(r){
+            if(!r||!r.ok){ toast((r&&r.error)||'الصوت مبعتش') } else { chatOk=true; chPull(true) }
+            writeLog(cap);
+          }).catch(function(er){ toast((er&&er.message)||'الصوت مبعتش'); writeLog(cap) });
+        };
         var writeLog=function(txt){
-        // النص المفرّغ ينزل رسالة في نفس الشات مع الصوت (طلب هاني)
-        if (txt && chatOk){
-          try{ chCall(chSendName(), {kind:'text', text:String(txt).slice(0,300)})
-                 .then(function(){ try{ chPull(true) }catch(e){} }).catch(function(){}) }catch(e){}
-        }
+        if (!prayer){ return }
         // لو الصوت كبير، السجل بيتكتب من غير صوت والمشرف يشوف إن الصوت في المحادثة
         var note = (txt||'') + (big ? ' (الصوت في المحادثة)' : '');
         // النفي بيتفهم من التفريغ: «ما صليتش / لسه / هصلي بعدين» = ما صلّاش
@@ -4028,15 +4031,9 @@ function chatMic(){
           }
         }).catch(function(){ toast('التسجيل اتحفظ على الجهاز وهيترفع لوحده') });
         };
+        if (big){ toast('التسجيل كبير — بيتحفظ في السجل من غير صوت') }
         toast('بيتفّرغ الكلام…');
-        transcribeBlob(blob, function(txt){ writeLog(txt) }, function(m){ toast(m) });
-        };
-        if (data.length<=780000){
-          chCall(chSendName(), {kind:'voice', media:data, dur:sec+'ث', prayer:prayer||undefined}).then(function(r){
-            if(!r||!r.ok){ toast((r&&r.error)||'الصوت مبعتش') } else { chatOk=true; chPull(true) }
-            afterChat();
-          }).catch(function(er){ toast((er&&er.message)||'الصوت مبعتش'); afterChat() });
-        } else { toast('التسجيل طويل للشات — بيتحفظ في السجل بس'); afterChat() }
+        transcribeBlob(blob, function(txt){ sendVoice(txt) }, function(m){ toast(m); sendVoice('') });
       };
       fr.readAsDataURL(blob);
     };

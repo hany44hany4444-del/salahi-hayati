@@ -371,7 +371,7 @@
 
   /* ---------- المساعد الآلي: رد على تسجيل الصلاة ---------- */
   var DEFAULT_BLESS = ['تقبل الله منك يا {name}', 'بارك الله فيك يا {name}', 'ربنا يتقبل منك يا {name}'];
-  function blessPost(gid, m, prayer, uid, at, uniq){
+  function blessPost(gid, m, prayer, uid, at, uniq, said){
     var day = todayKey();
     var dayNum = parseInt(String(day).replace(/-/g,''), 10) || 0;
     return db.collection('groups').doc(gid).get().then(function(d){
@@ -382,11 +382,15 @@
       var idx = (dayNum + (PKEYS.indexOf(prayer)+1)) % texts.length;
       var txt = String(texts[idx]).replace(/\{name\}/g, m.name||'').replace(/\s+/g,' ').trim().slice(0,180);
       var bid = 'bless_'+uid+'_'+day+'_'+prayer + (uniq ? ('_'+Math.random().toString(36).slice(2,10)) : '');
-      return db.collection('groups').doc(gid).collection('chat')
-        .doc(bid)
-        .set({uid:'app', bot:true, kind:'bless', name:'المساعد الآلي', text:txt,
-              time: nowHM(), ts: (at || Date.now()), child:uid, childName:m.name||'', prayer:prayer})
-        .then(function(){ return 1 }).catch(function(){ return 0 });
+      // المساعد يرد بالموديل في نطاق المتابعة؛ لو الموديل وقع نرجع للقالب
+      return aiReply(m, prayer, '', said).then(function(r){
+        var out = String(r||'').trim() || txt;
+        return db.collection('groups').doc(gid).collection('chat')
+          .doc(bid)
+          .set({uid:'app', bot:true, kind:'bless', name:'المساعد الآلي', text:out.slice(0,180),
+                time: nowHM(), ts: (at || Date.now()), child:uid, childName:m.name||'', prayer:prayer})
+          .then(function(){ return 1 }).catch(function(){ return 0 });
+      });
     }).catch(function(){ return 0 });
   }
   /* ---------- البروفايل: صورة + كلمة سر ---------- */
@@ -617,6 +621,63 @@
     });
   };
 
+  /* ---------- Groq: فهم الكلام + رد المساعد (المسار الأساسي، والregex بديل) ---------- */
+  var AI = {key:'', at:0};
+  function aiKey(){
+    if (AI.key && (Date.now()-AI.at) < 3600000) return Promise.resolve(AI.key);
+    return db.collection('config').doc('transcribe').get().then(function(d){
+      var k = (d && d.exists) ? String((d.data()||{}).key||'') : '';
+      if (k){ AI.key=k; AI.at=Date.now() }
+      return k;
+    }).catch(function(){ return '' });
+  }
+  function aiJSON(sys, user, maxTok){
+    return aiKey().then(function(k){
+      if (!k) return null;
+      return fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method:'POST',
+        headers:{ 'Authorization':'Bearer '+k, 'Content-Type':'application/json' },
+        body: JSON.stringify({
+          model:'llama-3.1-8b-instant', temperature:0, max_tokens:(maxTok||120),
+          response_format:{type:'json_object'},
+          messages:[{role:'system', content:sys},{role:'user', content:String(user||'').slice(0,600)}]
+        })
+      }).then(function(r){ return r.json() }).then(function(j){
+        var t = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+        if (!t) return null;
+        try{ return JSON.parse(t) }catch(e){ return null }
+      }).catch(function(){ return null });
+    }).catch(function(){ return null });
+  }
+  function aiParse(text, cur){
+    var sys = 'أنت مساعد تطبيق لمتابعة صلوات الأطفال. مهمتك الوحيدة: تفهم جملة الطفل وتحدد هل صلّى الصلاة الحالية أم لا. '+
+      'الصلاة المسموح بها هي "' + (cur ? prayerAr(cur) : 'غير محددة') + '" فقط، وأي صلاة أخرى في الكلام تُتجاهل تمامًا. '+
+      'النفي («ما صليت»، «مش صليت»، «لسه»، «هصلي بعدين»، «ما لحقتش») معناه لم يصلِّ. '+
+      'ممنوع أي فتوى أو كلام ديني أو إجابة عن أي موضوع تاني. '+
+      'رجّع JSON فقط بالشكل: {"prayed":"yes"} أو {"prayed":"no"} أو {"prayed":"unknown"}';
+    return aiJSON(sys, text, 40).then(function(j){
+      var p = j && String(j.prayed||'').toLowerCase();
+      if (p!=='yes' && p!=='no' && p!=='unknown') return null;
+      return {prayed:p};
+    });
+  }
+  function aiReply(m, prayer, status, said){
+    var sys = 'أنت «المساعد الآلي» في تطبيق متابعة صلوات للأطفال. نطاقك الوحيد: (١) تسأل الطفل هل صلّى، '+
+      '(٢) تشجعه، (٣) تقوله يفتح سجله، (٤) تقول إنك هتبلّغ المشرف لو ما سجّلش. '+
+      'ممنوع تمامًا: أي فتوى أو حكم ديني أو تفسير أو أسئلة دينية أو أي موضوع برة الصلاة. '+
+      'لو الطفل سأل عن أي حاجة برة النطاق، رد بجملة قصيرة ترجّعه للموضوع وتقول له يسأل المشرف. '+
+      'الرد بالعربي المصري، جملة أو جملتين، أقل من ١٤٠ حرف، من غير إيموجي كتير. '+
+      'رجّع JSON فقط بالشكل: {"reply":"..."}';
+    var user = 'اسم الطفل: '+(m&&m.name||'')+' | الصلاة: '+(prayer?prayerAr(prayer):'')+' | الحالة: '+
+      (status==='missed'?'لم يصلِّ':(status==='ontime'||status==='late'?'صلّى':'غير معروف'))+
+      ' | كلام الطفل: '+(said||'(مفيش)');
+    return aiJSON(sys, user, 120).then(function(j){
+      var t = j && String(j.reply||'').trim();
+      if (!t) return '';
+      return t.slice(0,160);
+    });
+  }
+
   /* تقرير صوتي: نص الطفل بيتفهم، والسجل بيتكتب لوحده */
   var PKEYS = ['fajr','dhuhr','asr','maghrib','isha'];
   // قاعدة هاني: الصلاة صاحبة الوقت بس — أي اسم صلاة تانية بيتجاهل تمامًا
@@ -645,6 +706,21 @@
         // وما بيتسألش عنه — والسطر بيتكتب على الصلاة اللي إحنا في وقتها.
         var cur = currentPrayerKey(t, time);
         var prayer = cur || said;
+        // الموديل بيفهم النفي والصلاة الحالية؛ لو وقع بنكمل بالـregex
+        return aiParse(String((arg && arg.text)||''), cur).then(function(ai){
+          if (ai){
+            if (ai.prayed==='no') neg = true;
+            else if (ai.prayed==='yes') neg = false;
+          }
+          return voiceLog(m, gid, t, time, prayer, said, neg, arg, cur, heard);
+        });
+      });
+    });
+  };
+  function voiceLog(m, gid, t, time, prayer, said, neg, arg, cur, heard){
+    var uid = arg && arg.token;
+    var parsed = arg && arg.parsedPrayer;
+    {
         // نفس قاعدة submitPrayer: مينفعش تسجل صلاة لسه ما جاءش وقتها
         if (t && t[prayer] && time < t[prayer])
           return {ok:false, notyet:true, error:'وقت '+prayerAr(prayer)+' لسه مجاش ('+t[prayer]+')'};
@@ -676,14 +752,13 @@
             // لو الرسالة الصوتية هتتبعت في الشات، الرد الآلي بيطلع من رسالة الشات نفسها
             // عشان مايبقاش فيه ردّين على نفس التسجيل
             if (neg || (arg && arg.noBless)) return {ok:true, prayer:prayer, time:row.time, status:row.status, negated:neg};
-            return blessPost(gid, m, prayer, uid).then(function(){
-              return {ok:true, prayer:prayer, time:row.time, status:row.status};
+            return blessPost(gid, m, prayer, uid, 0, false, arg && arg.text).then(function(){
+              return {ok:true, prayer:prayer, time:row.time, status:row.status, negated:neg};
             });
           });
         });
-      });
-    });
-  };
+    }
+  }
 
   // إعدادات التفريغ (المفتاح) — الأعضاء بس يقرأوها، والإدارة بس تعدلها
   Cloud.transcribeCfg = function(arg){
