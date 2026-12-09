@@ -634,19 +634,36 @@
   function aiJSON(sys, user, maxTok){
     return aiKey().then(function(k){
       if (!k) return null;
-      return fetch('https://api.groq.com/openai/v1/chat/completions', {
-        method:'POST',
-        headers:{ 'Authorization':'Bearer '+k, 'Content-Type':'application/json' },
-        body: JSON.stringify({
-          model:'llama-3.1-8b-instant', temperature:0, max_tokens:(maxTok||120),
-          response_format:{type:'json_object'},
-          messages:[{role:'system', content:sys},{role:'user', content:String(user||'').slice(0,600)}]
-        })
-      }).then(function(r){ return r.json() }).then(function(j){
-        var t = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
-        if (!t) return null;
-        try{ return JSON.parse(t) }catch(e){ return null }
-      }).catch(function(){ return null });
+      var body = {
+        model:'llama-3.1-8b-instant', temperature:0, max_tokens:(maxTok||120),
+        response_format:{type:'json_object'},
+        messages:[{role:'system', content:sys},{role:'user', content:String(user||'').slice(0,600)}]
+      };
+      var call=function(b){
+        return fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method:'POST',
+          headers:{ 'Authorization':'Bearer '+k, 'Content-Type':'application/json' },
+          body: JSON.stringify(b)
+        }).then(function(r){
+          if (!r || r.ok===false) return null;
+          return r.json();
+        }).then(function(j){
+          var t = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+          if (!t) return null;
+          try{ return JSON.parse(t) }catch(e){
+            // بعض الردود بترجع JSON محاط بكلام — بنلقط أول قوسين
+            var m = String(t).match(/\{[\s\S]*\}/);
+            if (m){ try{ return JSON.parse(m[0]) }catch(e2){ return null } }
+            return null;
+          }
+        }).catch(function(){ return null });
+      };
+      // لو الموديل رفض response_format (400) بنجرب مرة تانية من غيره
+      return call(body).then(function(j){
+        if (j) return j;
+        var b2 = Object.assign({}, body); delete b2.response_format;
+        return call(b2);
+      });
     }).catch(function(){ return null });
   }
   function aiParse(text, cur){
