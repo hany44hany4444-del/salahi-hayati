@@ -132,8 +132,14 @@
         return new Promise(function(res){ setTimeout(res, 700) }).then(function(){
           return memberOf(uid);
         }).then(function(m2){
-          if (!m2) throw new Error('الجلسة انتهت');
-          return m2;
+          if (m2) return m2;
+          // سجل العضو مش موجود للجلسة دي: لو الجلسة مجهولة أو مش حساب حقيقي
+          // يبقى الهوية المحفوظة على الجهاز بايظة — بنمسحها والتطبيق يروح للدخول.
+          if (u && (u.isAnonymous || !(u.email || (u.providerData && u.providerData.length)))){
+            try{ ['salah_admin','salah_token','salah_name'].forEach(function(k){ localStorage.removeItem(k) }) }catch(e){}
+            var er = new Error('session-mismatch'); er.code = 'session-mismatch'; throw er;
+          }
+          throw new Error('الجلسة انتهت');
         });
       });
     });
