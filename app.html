@@ -2454,12 +2454,40 @@ function groupLogTab(g){
       '<div class="row" style="gap:8px">'+
         '<button class="btn sm" id="exportLog" style="width:auto;white-space:nowrap">مشاركة شيت</button>'+
         '<button class="btn sm ghost" id="exportPdf" style="width:auto;white-space:nowrap">مشاركة PDF</button>'+
+        '<button class="btn sm ghost" id="aiSheet" style="width:auto;white-space:nowrap">ملخص جروك</button>'+
       '</div></div>'+
     '<div class="tscroll"><table class="table"><thead><tr>'+head+'</tr></thead><tbody>'+rows+'</tbody></table></div>'+
     '<p class="hint">«مفيش تسجيل» معناها إنه ما سجلش، مش إنه ما صلاش. الزرارين بيبعتوا الملف على واتساب أو إيميل أو تفتحه في إكسل.</p></div>'+
+    aiSheetCard()+
     '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">مواظبة الأطفال</h2>'+
       statsTable(S.logData.stats||[], false)+
       '<p class="hint">النسبة = عدد الصلوات المسجلة ÷ (٥ صلوات × '+(S.logData.daysTotal||1)+' يوم).</p></div>';
+}
+
+// ملخص الشيت من جروك: نفس أعمدة الشيت (الطفل/الصلاة/الوقت/الحالة/ملاحظة)
+function aiSheetCard(){
+  var d = S.aiSheet;
+  if (!d) return '';
+  if (d.err) return '<div class="card"><div class="err">'+esc(d.err)+'</div>'+
+    '<button class="btn sm ghost" id="aiSheetClose" style="margin-top:8px">إغلاق</button></div>';
+  var rows = (d.rows||[]).map(function(r){
+    return '<tr><td>'+esc(r.child||'')+'</td><td>'+esc(r.prayer||'')+'</td><td class="code">'+esc(r.time||'')+'</td>'+
+      '<td>'+esc(r.status||'')+'</td><td style="max-width:180px;font-size:12px;color:#5a6b64">'+esc(r.note||'')+'</td></tr>';
+  }).join('') || '<tr><td colspan="5" class="empty">مفيش صفوف</td></tr>';
+  return '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:6px">ملخص جروك</h2>'+
+    (d.summary ? '<p style="font-size:13px;color:#3c4f47;margin:0 0 8px">'+esc(d.summary)+'</p>' : '')+
+    '<div class="tscroll"><table class="table"><thead><tr><th>الطفل</th><th>الصلاة</th><th>الوقت</th><th>الحالة</th><th>ملاحظة</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+    (d.ai===false ? '<p class="hint">الموديل مش متاح دلوقتي — دي نفس صفوف الشيت من غير ملاحظات.</p>' : '')+
+    '<button class="btn sm ghost" id="aiSheetClose" style="margin-top:8px;width:auto">إغلاق</button></div>';
+}
+function aiSheetLoad(){
+  if (!S.adminToken){ toast('لازم تدخل تاني'); return }
+  toast('بجهّز الملخص…');
+  S.aiSheet = {loading:true}; render();
+  API.call('sheetSummary',{token:S.adminToken, groupId:S.groupId}).then(function(r){
+    if (!r || !r.ok){ S.aiSheet = {err:(r&&r.error)||'مش قادر أجيب الملخص'}; render(); return }
+    S.aiSheet = r; render();
+  }).catch(function(e){ S.aiSheet = {err:(e&&e.message)||'مش قادر أجيب الملخص'}; render() });
 }
 
 function groupRankTab(){
@@ -2813,6 +2841,8 @@ document.addEventListener('click', function(e){
   if (t.id==='forgotPass'){ forgotPass(); return }
   if (t.id==='toOwnerLogin'){ S.loginRole='owner'; render(); return }
   if (t.id==='forgotFromSignup'){ forgotFromSignup(); return }
+  if (t.id==='aiSheet'){ aiSheetLoad(); return }
+  if (t.id==='aiSheetClose'){ S.aiSheet=null; render(); return }
   if (t.id==='exportLog'){ exportSheet(); return }
   if (t.id==='exportPdf'){ exportPdf(); return }
   if (t.id==='saveTpl'){ saveTemplates(); return }
