@@ -287,6 +287,9 @@
        margin-bottom:2px;box-shadow:0 1px 2px rgba(13,79,60,.18)}
   .msg .av img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
   .msg.me .av{display:none}
+  .seg2{display:flex;gap:6px;background:#eef5ef;border-radius:14px;padding:4px;margin:0 0 14px}
+  .seg-b{flex:1;border:0;background:transparent;font:inherit;font-weight:800;font-size:14px;padding:10px 8px;border-radius:11px;color:#2b5a49;cursor:pointer}
+  .seg-b.on{background:#fff;box-shadow:0 1px 3px rgba(13,79,60,.16);color:#0b6b4f}
   .prof-img{border-radius:50%;object-fit:cover;display:block;flex:0 0 auto}
   .prof-img.ph{background:#0d4f3c;color:#fbf7ec;display:flex;align-items:center;justify-content:center;font-weight:800}
   .msg .who{font-size:12.5px;font-weight:800;color:#0b6b4f;margin-bottom:3px}
@@ -388,13 +391,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="113">
-<script>window.APP_VERSION="113";</script>
-<script src="fb-sdk-10.12.2.min.js?v=113"></script>
+<meta name="app-version" content="114">
+<script>window.APP_VERSION="114";</script>
+<script src="fb-sdk-10.12.2.min.js?v=114"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=113"></script>
-<script src="cloud.js?v=113"></script>
-<script src="notify.js?v=113"></script>
+<script src="localdb.js?v=114"></script>
+<script src="cloud.js?v=114"></script>
+<script src="notify.js?v=114"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -1057,22 +1060,30 @@ function viewLogin(){
       '<div style="margin-top:10px;text-align:center"><button class="link-btn" id="forgotPass">نسيت كلمة السر؟</button></div>'+
       '<p class="hint">الاسترجاع بيتبعت على جيميل '+esc(OWNER_MAIL)+' بس.</p>';
   } else {
-    body = '<h2 style="font-size:20px;color:var(--green)">ادخل بالكود</h2>'+
-      '<p class="lead">اكتب الكود، واختار انت مين، ونوديك على صفحتك.</p>'+
-      '<input id="code" class="code-input" type="tel" inputmode="numeric" maxlength="6" placeholder="——————" autocomplete="one-time-code">'+
-      '<div id="loginMsg"></div>'+
-      '<div style="margin-top:14px"><button class="btn" id="doLogin">دخول</button></div>'+
-      '<p class="hint">الكود بيجي من المشرف أو المدير، وبيتستخدم مرة واحدة بس.</p>';
+    var mode = S.loginMode || 'new';
+    var seg = '<div class="seg2">'+
+      '<button class="seg-b'+(mode==='new'?' on':'')+'" id="lmNew" type="button">حساب جديد</button>'+
+      '<button class="seg-b'+(mode==='have'?' on':'')+'" id="lmHave" type="button">عندي حساب</button>'+
+    '</div>';
+    if (mode==='have'){
+      body = seg+'<h2 style="font-size:20px;color:var(--green)">عندي حساب</h2>'+
+        '<p class="lead">اسم المستخدم وكلمة السر اللي عملتهم أول مرة.</p>'+
+        '<div style="margin-top:12px"><input id="credUser" type="text" placeholder="اسم المستخدم" autocapitalize="none" autocomplete="username"></div>'+
+        '<div class="pw" style="margin-top:8px"><input id="credPass" type="password" placeholder="كلمة السر" autocomplete="current-password"><button class="eye" type="button" data-eye="credPass">\u{1F441}</button></div>'+
+        '<div id="credMsg"></div>'+
+        '<div style="margin-top:14px"><button class="btn" id="doCredLogin" type="button">دخول</button></div>';
+    } else {
+      body = seg+'<h2 style="font-size:20px;color:var(--green)">حساب جديد</h2>'+
+        '<p class="lead">اكتب كود الدخول اللي جالك، وبعده هتعمل اسم مستخدم وكلمة سر بتوعك.</p>'+
+        '<input id="code" class="code-input" type="tel" inputmode="numeric" maxlength="6" placeholder="——————" autocomplete="one-time-code">'+
+        '<div id="loginMsg"></div>'+
+        '<div style="margin-top:14px"><button class="btn" id="doLogin">دخول</button></div>'+
+        '<p class="hint">الكود بيجي من المشرف أو المدير، وبيتستخدم مرة واحدة بس.</p>';
+    }
   }
   return '<div class="wrap">'+brand()+
     (S.sessionNote?('<div class="card" style="border:1px solid #e6b8b2;background:#fff6f4;margin-bottom:10px"><div style="font-size:13px;font-weight:800;color:#a4362b">'+esc(S.sessionNote)+'</div><div style="margin-top:8px"><button class="btn sm" id="bootRetry" type="button">جرّب تاني</button></div></div>'):'')+
     '<div class="card">'+roles+body+'</div>'+
-    '<div class="card"><h2 style="font-size:17px;color:var(--green);margin-bottom:6px">دخلت قبل كده؟</h2>'+
-      '<p class="hint" style="margin-bottom:8px">ادخل باسم المستخدم وكلمة السر اللي عملتهم أول مرة — من غير كود.</p>'+
-      '<input id="credUser" type="text" placeholder="اسم المستخدم" autocapitalize="none" autocomplete="username">'+
-      '<div class="pw" style="margin-top:8px"><input id="credPass" type="password" placeholder="كلمة السر" autocomplete="current-password"><button class="eye" type="button" data-eye="credPass">\u{1F441}</button></div>'+
-      '<div id="credMsg"></div>'+
-      '<div style="margin-top:12px"><button class="btn" id="doCredLogin" type="button">دخول</button></div></div>'+
     ownerSetupCard()+
     '<p class="foot">كل صلاة بتتسجل بتوصل للمشرف بالوقت.</p>'+
     '<p class="hint" style="text-align:center;margin-top:6px;font-size:11.5px;opacity:.6">نسخة <span id="verLbl"></span></p>'+
@@ -2248,10 +2259,13 @@ document.addEventListener('click', function(e){
     if (t && t.nodeType===3) t = t.parentNode;
     if (t && t.closest){ var hb = t.closest('button'); if (hb) t = hb }
   }catch(err){}
+  if (t.id==='lmNew'){ S.loginMode='new'; render(); return }
+  if (t.id==='lmHave'){ S.loginMode='have'; render(); return }
   if (t.id==='doLogin'){ doLogin(); return }
   if (t.id==='bootRetry'){ S.sessionNote=null; location.reload(); return }
   if (t.getAttribute && t.getAttribute('data-role')){
     S.loginRole = t.getAttribute('data-role');
+    S.loginMode = 'new';
     render();
     return;
   }
