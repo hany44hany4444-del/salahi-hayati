@@ -410,6 +410,16 @@
   .fwdrow .fb b{font-size:13.5px;color:#12261d}
   .fwdrow .fb i{font-size:10.5px;color:#7d8c84;font-style:normal}
   .fwdempty{font-size:12px;color:#7d8c84;padding:10px 4px;text-align:center}
+
+.praybar{display:flex;justify-content:center;gap:8px;padding:8px 10px;background:#f7faf8;border-bottom:1px solid #e1ebe5;flex-wrap:wrap}
+.praybar button{border:0;border-radius:999px;padding:9px 18px;font:inherit;font-weight:800;font-size:14px;background:#0b6b4f;color:#fff}
+.praybar button.ghostb{background:#fff;color:#0b6b4f;border:1px solid #0b6b4f}
+.praybar button.on{background:#c9962b;color:#fff;border-color:#c9962b}
+.prayframe{border:2px solid #c9962b;border-radius:14px;padding:6px 8px;background:#fffaf0}
+.prayframe .pft{font-size:12px;font-weight:800;color:#8a5a00;text-align:center;margin-bottom:4px}
+.daychip{text-align:center;margin:10px 0}.daychip span{display:inline-block;background:#e6efe9;color:#4a5d55;border-radius:999px;padding:4px 14px;font-size:12px;font-weight:800}.daychip.adh span{background:#fff3d6;color:#8a5a00}
+.adhdiv{display:flex;align-items:center;gap:8px;margin:12px 6px;color:#6b7b74;font-size:12.5px;font-weight:800}
+.adhdiv:before,.adhdiv:after{content:"";flex:1;height:1px;background:#cfe0d6}
 </style>
 </head>
 <body>
@@ -1212,7 +1222,7 @@ function msgHtml(m, me, delAttr, tapDm){
   if (kind==='sticker') body = '<div class="stk" data-a="'+stkAnim(m.text)+'">'+esc(m.text)+(stkLabel(m.text)?('<span class="stkn">'+esc(stkLabel(m.text))+'</span>'):'')+'</div>';
   else if (kind==='image') body = '<img class="chatimg" loading="lazy" decoding="async" src="'+esc(m.media||'')+'" alt="صورة">';
   else if (kind==='file') body = '<a class="chatfile" href="'+esc(m.media||'')+'" download="'+esc(m.fname||'ملف')+'">\u{1F4CE} '+esc(m.fname||'ملف')+'</a>';
-  else if (kind==='voice') body = voiceHtml(m);
+  else if (kind==='voice') body = m.prayer ? ('<div class="prayframe"><div class="pft">\u{1F54C} تسجيل صلاة '+esc(prayerLabel(m.prayer))+'</div>'+voiceHtml(m)+'</div>') : voiceHtml(m);
   else if (kind==='bless') body = '<div class="txt">'+esc(m.text)+'</div>'+
       (m.prayer ? '<div class="hint" style="font-size:10.5px;margin-top:3px;text-align:center">تسجيل صلاة '+esc(prayerLabel(m.prayer))+'</div>' : '');
   else body = '<div class="txt">'+esc(m.text)+'</div>';
@@ -1290,12 +1300,40 @@ function composerHtml(){
     '<input type="file" id="audFile" accept="audio/*" style="display:none">';
 }
 
+/* زرار تسجيل الصلاة الحالية + فلتر التسجيلات — فوق في الشات */
+var ADH = {times:null, day:''};
+function curPrayerKey(){
+  var t = ADH.times; if (!t) return '';
+  var d=new Date(), hm=('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2), k='isha';
+  ['fajr','dhuhr','asr','maghrib','isha'].forEach(function(x){ if (t[x] && t[x]<=hm) k=x });
+  return k;
+}
+function prayBarHtml(){
+  var ok = (S.view==='chat') || (S.view==='room' && S.room && S.room.kind==='kids');
+  if (!ok) return '';
+  var k=curPrayerKey();
+  var lbl = k ? ('تسجيل صلاة '+prayerLabel(k)) : 'تسجيل صلاة';
+  var staff = myRole()!=='child';
+  return '<div class="praybar" id="prayBar"><button type="button" id="prayRecBtn" data-k="'+k+'">'+esc(lbl)+'</button>'+
+    (staff?'<button type="button" class="ghostb'+(CH.prayerOnly?' on':'')+'" id="prayOnlyBtn">تسجيلات الصلاة فقط</button>':'')+'</div>';
+}
+function loadAdhan(cb){
+  if (ADH.times && ADH.day===todayKeyC()){ if(cb) cb(); return }
+  var tok = CH.token || S.token || S.adminToken;
+  try{ Promise.resolve(API.call('adhanToday',{token:tok})).then(function(r){
+    if (r && r.ok && r.times){ ADH.times=r.times; ADH.day=todayKeyC() }
+    var b=$('prayRecBtn'); if (b){ var k=curPrayerKey(); if (k){ b.setAttribute('data-k',k); b.textContent='تسجيل صلاة '+prayerLabel(k) } }
+    if (cb) cb();
+  }).catch(function(){ if(cb) cb() }) }catch(e){}
+}
+function todayKeyC(){ var d=new Date(); return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2) }
 function chatPageHtml(title, backLabel){
   return '<div class="chatwrap">'+
     '<div class="chathead">'+
       '<button class="cback" id="backBtn" type="button" title="رجوع">\u2039</button>'+
       '<div class="ctitle">'+esc(title)+'</div>'+
     '</div>'+
+    prayBarHtml()+
     '<div class="msgs" id="msgs">'+loadingHtml('بيجيب الرسايل\u2026')+'</div>'+
     '<div class="chatfoot">'+composerHtml()+'</div>'+
   '</div>';
@@ -1824,7 +1862,7 @@ function viewAdminHome(){
     return '<button class="grow" id="'+id+'"><b>'+title+'</b><span>'+sub+'</span></button>';
   };
   var roleTxt = ({owner:'المالك', manager:'مدير', supervisor:'مشرف'}[a.role] || a.role || '');
-  return '<div class="wrap wide">'+brand()+ownerSetupCard()+myDayCard()+
+  return '<div class="wrap wide">'+brand()+ownerSetupCard()+
     '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">لوحة التحكم</h2>'+
       '<button class="link-btn" id="logout">خروج</button></div>'+
     '<div style="text-align:center;font-size:12.5px;color:var(--muted);margin:-4px 0 10px;background:#fff;border:1px solid #e8e2cf;border-radius:12px;padding:7px 10px">'+
@@ -2518,6 +2556,8 @@ document.addEventListener('click', function(e){
     if (t.id==='openPMsgs'){ openPrayerMsgs(); return }
     var edm=near('[data-dm]'); if (edm){ openDM(edm.getAttribute('data-dm'), edm.getAttribute('data-name')); return }
     var e3=near('[data-child]'); if (e3){ openChild(e3.getAttribute('data-child')); return }
+    if (near('#prayRecBtn')){ var kb=near('#prayRecBtn').getAttribute('data-k'); if (!kb){ loadAdhan(function(){ var k2=curPrayerKey(); if (k2) markPrayer(k2); else toast('مش قادر أحدد الصلاة دلوقتي') }); return } markPrayer(kb); return }
+    if (near('#prayOnlyBtn')){ CH.prayerOnly=!CH.prayerOnly; var pb=$('prayOnlyBtn'); if (pb) pb.classList.toggle('on', CH.prayerOnly); paintMsgs(CH.msgs||[]); return }
     var e4=near('[data-room]'); if (e4){ openRoom(e4.getAttribute('data-room'), (S.view==='group'?'group':(S.view==='team'?'team':(S.view==='managers'?'managers':'adminHome')))); return }
     var e5=near('[data-delchild]'); if (e5){ delChild(e5.getAttribute('data-delchild'), e5.getAttribute('data-name')); return }
     var ed1=near('[data-delsup]'); if (ed1){ delSupervisor(ed1.getAttribute('data-delsup'), ed1.getAttribute('data-name')); return }
@@ -3056,7 +3096,9 @@ function chOpen(kind, gid, token, me, peer){
   CH.last = -1; CH.msgs = [];
   REPLY = null; setReplyStrip();
   CH.filter = (S.view==='proom') ? function(m){ return prayerOfMsg(m)===S.prayer } : null;
+  CH.prayerOnly=false;
   chPull(true);
+  loadAdhan(function(){ if (CH.msgs && CH.msgs.length) paintMsgs(CH.msgs) });
   CH.timer = setInterval(function(){ chPull(false) }, 20000);
 }
 
@@ -3147,13 +3189,44 @@ function paintMsgs(list){
   var box=$('msgs'); if (!box) return;
   var arr = (list||[]);
   if (CH.filter) arr = arr.filter(CH.filter);
+  if (CH.prayerOnly) arr = arr.filter(function(m){ return !!m.prayer });
   var tapDm = (CH.kind==='kids' || CH.kind==='dm');
-  box.innerHTML = arr.map(function(m){
+  // فواصل الأذان: كل أذان عدّى النهاردة في مكانه الزمني بين الرسايل
+  var items = arr.map(function(m){ return {ts:m.ts||0, m:m} });
+  var showDiv = (S.view==='chat' || (S.view==='room' && S.room && S.room.kind==='kids')) && ADH.times && ADH.day===todayKeyC();
+  if (showDiv){
+    var nowMs=Date.now(), dd=new Date();
+    [['fajr','الفجر'],['dhuhr','الظهر'],['asr','العصر'],['maghrib','المغرب'],['isha','العشاء']].forEach(function(p){
+      var hm=ADH.times[p[0]]; if (!hm) return;
+      var parts=String(hm).split(':'); var at=new Date(dd.getFullYear(),dd.getMonth(),dd.getDate(),+parts[0],+parts[1],0).getTime();
+      if (at<=nowMs) items.push({ts:at, div:'أذان '+p[1]+' \u00B7 '+hm});
+    });
+    items.sort(function(a,b){ return a.ts-b.ts });
+  }
+  var lastDay='';
+  var DAYN=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+  function dayLabel(ts){
+    var d=new Date(ts), t=new Date(); t.setHours(0,0,0,0);
+    var s=new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime();
+    var diff=Math.round((t.getTime()-s)/86400000);
+    if (diff<=0) return 'اليوم'; if (diff===1) return 'أمس';
+    if (diff<7) return DAYN[d.getDay()];
+    return d.getDate()+'/'+(d.getMonth()+1)+'/'+d.getFullYear();
+  }
+  box.innerHTML = items.map(function(it){
+    var chip='';
+    if (it.ts){ var dk=new Date(it.ts).toDateString(); if (dk!==lastDay){ lastDay=dk; chip='<div class="daychip"><span>'+esc(dayLabel(it.ts))+'</span></div>' } }
+    if (it.div) return chip+'<div class="daychip adh"><span>\u{1F54C} '+esc(it.div)+'</span></div>';
+    var m=it.m; if (chip) return chip+(function(){ return msgOne(m) })();
+    return msgOne(m);
+  }).join('')+'';
+  function msgOne(m){
     // «أنا» بالـuid مش بالاسم — اسمين متطابقين أو تغيير الاسم ميكسروش الشات
     var mine = (m.uid && CH.token) ? (String(m.uid)===String(CH.token)) : (m.name===CH.me);
     var canDelMsg = CH.canDel || !!(m.uid && CH.token && String(m.uid)===String(CH.token));
     return msgHtml(m, mine, canDelMsg ? 'data-delmsg' : null, tapDm && !!(m.uid && m.uid!==CH.token));
-  }).join('') || '<div class="empty">'+((CH.kind==='dm')?'مفيش رسايل بينكم لسه. ابدأ انت.':'مفيش رسايل في الصلاة دي لسه. ابدأ انت.')+'</div>';
+  }
+  if (!arr.length) box.innerHTML = box.innerHTML.replace(/^$/,'') || '<div class="empty">'+((CH.kind==='dm')?'مفيش رسايل بينكم لسه. ابدأ انت.':'مفيش رسايل في الصلاة دي لسه. ابدأ انت.')+'</div>';
   box.scrollTop = box.scrollHeight;
   if (S.view!=='pmsgs') chMarkSeen(list);
 }
@@ -3653,7 +3726,8 @@ function showParsed(){
 }
 
 function markPrayer(prayer){
-  var gid = (S.groupId||(S.group&&S.group.id)||'') || S.myGid || '';
+  REC.gid = ((S.view==='chat'||S.view==='room') && CH.gid) || '';
+  var gid = ((S.view==='chat'||S.view==='room') && CH.gid) || (S.groupId||(S.group&&S.group.id)||'') || S.myGid || '';
   API.call('submitPrayer',{token:S.token, prayer:prayer, groupId:gid}).then(function(r){
     if (!r || !r.ok){ toast((r&&r.error)||'مش اتسجلت، جرب تاني'); return }
     openRecord(prayer);
@@ -4231,6 +4305,13 @@ function askConfirmPrayer(key){
   if (b) b.onclick=function(){ box.innerHTML=''; box.textContent=''; sendAudio(true) };
   $('sendAudio').disabled=false; $('sendAudio').textContent='ابعت';
 }
+// التسجيل يظهر جوه المحادثة بإطار خاص
+function postPrayerVoice(prayer, dataUrl){
+  try{
+    if (!(S.view==='chat' || S.view==='room') || !dataUrl || dataUrl.length>780000) return;
+    chCall(chSendName(), {kind:'voice', media:dataUrl, dur:(REC.sec||0)+'ث', prayer:prayer}).then(function(){ chPull(false) });
+  }catch(e){}
+}
 function sendAudio(confirmed){
   if (!REC.blob) return;
   $('sendAudio').disabled=true; $('sendAudio').textContent='بيبعت…';
@@ -4242,8 +4323,8 @@ function sendAudio(confirmed){
   var reader=new FileReader();
   reader.onloadend=function(){
     var base64=String(reader.result).split(',')[1]||'';
-    API.call('voiceReport',{token:S.token, prayer:REC.prayer, parsedPrayer:parsedPrayer, heard:heard, confirm:!!confirmed, audio:base64, mime:REC.blob.type, text:SPEECH.text||'', groupId:(S.groupId||(S.group&&S.group.id)||'')}).then(function(r){
-      if (r && r.ok){ closeSheet(); toast('اتسجلت صلاة '+prayerLabel(r.prayer)+' — ربنا يتقبل'); loadHome() }
+    API.call('voiceReport',{token:S.token, prayer:REC.prayer, parsedPrayer:parsedPrayer, heard:heard, confirm:!!confirmed, audio:base64, mime:REC.blob.type, text:SPEECH.text||'', groupId:(REC.gid||S.groupId||(S.group&&S.group.id)||'')}).then(function(r){
+      if (r && r.ok){ postPrayerVoice(r.prayer, String(reader.result||'')); closeSheet(); toast('اتسجلت صلاة '+prayerLabel(r.prayer)+' — ربنا يتقبل'); loadHome() }
       else if (r && r.needConfirm){ askConfirmPrayer(r.suggest || parsedPrayer) }
       else { $('sendAudio').disabled=false; $('sendAudio').textContent='ابعت'; recFail((r&&r.error)||'حصلت مشكلة') }
     }).catch(function(e){ $('sendAudio').disabled=false; $('sendAudio').textContent='ابعت'; recFail((e&&e.message)||'حصلت مشكلة') });
