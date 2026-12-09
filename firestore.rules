@@ -132,6 +132,8 @@ service cloud.firestore {
         allow update: if dmUidInPair(pairId)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen']);
         allow delete: if isAdmin();
+        // صاحب الرسالة يقدر يمسح رسالته هو في المحادثة المباشرة
+        allow delete: if dmUidInPair(pairId) && resource.data.get('uid', '') == request.auth.uid;
       }
     }
 
@@ -195,6 +197,9 @@ service cloud.firestore {
         allow update: if (isChildOf(gid) || isSupOf(gid) || isAdmin())
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen']);
         allow delete: if isAdmin() || isSupOf(gid);
+        // صاحب الرسالة يقدر يمسح رسالته هو (لو غلط ويصحح)
+        allow delete: if (isChildOf(gid) || isSupOf(gid) || isAdmin())
+          && resource.data.get('uid', '') == request.auth.uid;
       }
 
       match /supchat/{msgId} {

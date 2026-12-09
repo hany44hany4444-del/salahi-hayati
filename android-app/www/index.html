@@ -420,13 +420,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="139">
-<script>window.APP_VERSION="139";</script>
-<script src="fb-sdk-10.12.2.min.js?v=139"></script>
+<meta name="app-version" content="140">
+<script>window.APP_VERSION="140";</script>
+<script src="fb-sdk-10.12.2.min.js?v=140"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=139"></script>
-<script src="cloud.js?v=139"></script>
-<script src="notify.js?v=139"></script>
+<script src="localdb.js?v=140"></script>
+<script src="cloud.js?v=140"></script>
+<script src="notify.js?v=140"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -3126,7 +3126,8 @@ function paintMsgs(list){
   box.innerHTML = arr.map(function(m){
     // «أنا» بالـuid مش بالاسم — اسمين متطابقين أو تغيير الاسم ميكسروش الشات
     var mine = (m.uid && CH.token) ? (String(m.uid)===String(CH.token)) : (m.name===CH.me);
-    return msgHtml(m, mine, CH.canDel ? 'data-delmsg' : null, tapDm && !!(m.uid && m.uid!==CH.token));
+    var canDelMsg = CH.canDel || !!(m.uid && CH.token && String(m.uid)===String(CH.token));
+    return msgHtml(m, mine, canDelMsg ? 'data-delmsg' : null, tapDm && !!(m.uid && m.uid!==CH.token));
   }).join('') || '<div class="empty">'+((CH.kind==='dm')?'مفيش رسايل بينكم لسه. ابدأ انت.':'مفيش رسايل في الصلاة دي لسه. ابدأ انت.')+'</div>';
   box.scrollTop = box.scrollHeight;
   if (S.view!=='pmsgs') chMarkSeen(list);

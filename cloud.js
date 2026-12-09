@@ -634,11 +634,12 @@
     var uid = arg && arg.token, id = arg && arg.id;
     return requireMember(uid).then(function(m){
       var gid = gidFor(m,arg);
-      if (m.role==='child') throw new Error('مش مسموح');
       var ref = db.collection('groups').doc(gid).collection('chat').doc(id);
       // الحذف على مستند مش موجود بيرجع نجاح من غير ما يمسح حاجة — فبنتأكد الأول
       return ref.get().then(function(snap){
         if (!snap.exists) return {ok:false, error:'الرسالة مش موجودة في الجروب ده'};
+        var mineMsg = String(((snap.data()||{}).uid)||'') === String(uid);
+        if (m.role==='child' && !mineMsg) throw new Error('مش مسموح');
         return ref.delete().then(function(){ return {ok:true} });
       });
     });
@@ -775,13 +776,16 @@
     return signedIn().then(function(u){
       var uid = u && u.uid;
       return requireMember(uid).then(function(m){
-        if (!isAdminRole(m.role)) throw new Error('مسح رسايل المحادثات للمالك والمديرين بس');
         var pair = dmPair(uid, peer);
         if (!pair || !id) throw new Error('مفيش رسالة');
         var ref = db.collection('dms').doc(pair).collection('msgs').doc(String(id));
+        // صاحب الرسالة يقدر يمسح رسالته هو، غير كده المالك والمديرين بس
+        var adminDel = isAdminRole(m.role);
         // الحذف على مستند مش موجود بيرجع نجاح — فبنتأكد الأول
         return ref.get().then(function(snap){
           if (!snap.exists) return {ok:false, error:'الرسالة مش موجودة في المحادثة دي'};
+          var mineMsg = String(((snap.data()||{}).uid)||'') === String(uid);
+          if (!adminDel && !mineMsg) throw new Error('مسح رسايل المحادثات للمالك والمديرين بس');
           return ref.delete().then(function(){ return {ok:true} });
         });
       });
