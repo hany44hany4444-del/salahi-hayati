@@ -28,14 +28,28 @@
     get: function(k){ return run('readonly', function(st){ return st.get(k) }).catch(function(){ return null }) },
     put: function(k, v){ return run('readwrite', function(st){ st.put(v, k) }).catch(function(){ return null }) },
     del: function(k){ return run('readwrite', function(st){ st.delete(k) }).catch(function(){}) },
-    clearPrefix: function(p){
+    clearPrefix: function(p, keep){
       return open().then(function(db){
         return new Promise(function(res){
           var t = db.transaction('kv','readwrite'), st = t.objectStore('kv'), q = st.openKeyCursor();
-          q.onsuccess = function(){ var c=q.result; if (!c) return res(true); if (String(c.key).indexOf(p)===0) st.delete(c.key); c.continue() };
+          q.onsuccess = function(){
+            var c=q.result; if (!c) return res(true);
+            var k=String(c.key);
+            if (k.indexOf(p)===0 && !(keep && k.indexOf(keep)===0)) st.delete(c.key);
+            c.continue();
+          };
           t.oncomplete = function(){ res(true) };
         });
       }).catch(function(){});
+    },
+    keys: function(p){
+      return open().then(function(db){
+        return new Promise(function(res){
+          var out=[], t = db.transaction('kv','readonly'), st = t.objectStore('kv'), q = st.openKeyCursor();
+          q.onsuccess = function(){ var c=q.result; if (!c) return; var k=String(c.key); if (!p || k.indexOf(p)===0) out.push(k); c.continue() };
+          t.oncomplete = function(){ res(out) };
+        });
+      }).catch(function(){ return [] });
     }
   };
 })();
