@@ -2332,6 +2332,9 @@ document.addEventListener('click', function(e){
     if (tp && tp.style.display!=='none' && !inside(tp) && !onBtn('#tplEmojiBtn,#tplStkBtn')) tp.style.display='none';
     var ep=$('emojiPanel');
     if (ep && ep.style.display!=='none' && !inside(ep) && !onBtn('#emojiBtn,#stickerBtn,#stickerBtn2')) ep.style.display='none';
+    document.querySelectorAll('.bmenu').forEach(function(x){
+      if (x.style.display!=='none' && !inside(x) && !onBtn('[data-bmenu]')) x.style.display='none';
+    });
   }catch(err){}
 }, true);
 document.addEventListener('focusin', function(e){
