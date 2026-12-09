@@ -207,6 +207,40 @@
       .catch(function(){ return {ok:false, uid:''} });
   };
 
+  /* ---------- المساعد الآلي: رد على تسجيل الصلاة ---------- */
+  var DEFAULT_BLESS = ['تقبل الله منك يا {name}', 'بارك الله فيك يا {name}', 'ربنا يتقبل منك يا {name}'];
+  function blessPost(gid, m, prayer, uid, at){
+    var day = todayKey();
+    var dayNum = parseInt(String(day).replace(/-/g,''), 10) || 0;
+    return db.collection('groups').doc(gid).get().then(function(d){
+      var b = (d && d.exists && d.data() && d.data().bless) || null;
+      if (b && b.on === false) return 0;
+      var texts = ((b && b.texts) || []).map(function(x){ return String(x||'').trim() }).filter(function(x){ return !!x });
+      if (!texts.length) texts = DEFAULT_BLESS.slice(0);
+      var idx = (dayNum + (PKEYS.indexOf(prayer)+1)) % texts.length;
+      var txt = String(texts[idx]).replace(/\{name\}/g, m.name||'').replace(/\s+/g,' ').trim().slice(0,180);
+      return db.collection('groups').doc(gid).collection('chat')
+        .doc('bless_'+uid+'_'+day+'_'+prayer)
+        .set({uid:'app', bot:true, kind:'bless', name:'المساعد الآلي', text:txt,
+              time: nowHM(), ts: (at || Date.now()), child:uid, childName:m.name||'', prayer:prayer})
+        .then(function(){ return 1 }).catch(function(){ return 0 });
+    }).catch(function(){ return 0 });
+  }
+  Cloud.saveBless = function(arg){
+    return requireMember(arg && arg.token).then(function(m){
+      if (!isAdminRole(m.role)) throw new Error('الرد التلقائي للمالك والمديرين بس');
+      var gid = String((arg&&arg.groupId)||'') || (m.groupIds||[])[0];
+      if (!gid) throw new Error('مفيش مجموعة');
+      var on = !(arg && arg.on === false);
+      var texts = ((arg && arg.texts) || []).map(function(x){ return String(x||'').replace(/\s+/g,' ').trim().slice(0,180) })
+        .filter(function(x){ return !!x }).filter(function(x,i,a){ return a.indexOf(x)===i }).slice(0,8);
+      return db.collection('groups').doc(gid).set({bless:{on:on, texts:texts}}, {merge:true}).then(function(){
+        Cloud.clearCache();
+        return {ok:true, on:on, texts:texts};
+      });
+    });
+  };
+
   Cloud.submitPrayer = function(arg){
     var uid = arg && arg.token, prayer = arg && arg.prayer;
     return requireMember(uid).then(function(m){
@@ -217,7 +251,9 @@
         return db.collection('groups').doc(m.groupId).collection('log').doc(uid+'_'+id).set({
           uid:uid, childId:m.childId, name:m.name, groupId:m.groupId, prayer:prayer,
           time:time, date:todayKey(), status:statusOf(time,t,prayer), audio:null, createdAt:Date.now()
-        }).then(function(){ return {ok:true, time:time} });
+        }).then(function(){
+          return blessPost(m.groupId, m, prayer, uid).then(function(){ return {ok:true, time:time} });
+        });
       });
     });
   };
@@ -253,7 +289,9 @@
           row.voicePrayer = parsed || '';
           row.updatedAt = Date.now();
           return ref.set(row, {merge:true}).then(function(){
-            return {ok:true, prayer:prayer, time:row.time, status:row.status};
+            return blessPost(m.groupId, m, prayer, uid).then(function(){
+              return {ok:true, prayer:prayer, time:row.time, status:row.status};
+            });
           });
         });
       });
@@ -317,7 +355,11 @@
       if (media) d.media = media;
       if (arg && arg.dur) d.dur = String(arg.dur).slice(0,6);
       if (arg && arg.fname) d.fname = String(arg.fname).slice(0,60);
-      return db.collection('groups').doc(gidFor(m,arg)).collection('chat').add(d).then(function(){ return {ok:true} });
+      var gid2 = gidFor(m,arg);
+      return db.collection('groups').doc(gid2).collection('chat').add(d).then(function(){
+        if (d.prayer) return blessPost(gid2, m, d.prayer, uid).then(function(){ return {ok:true} });
+        return {ok:true};
+      });
     });
   };
 
@@ -977,7 +1019,7 @@
         if (sup && !supervisors.length) supervisors.push({id:'me', name:m.name, used:true});
         var moreKids = children.length===KIDS_PAGE;
         var kidsCount = (typeof g.kidsCount==='number') ? g.kidsCount : (moreKids ? null : children.length);
-        return {ok:true, group:{id:gid, name:g.name||'', templates:(g.templates||{})}, children:children,
+        return {ok:true, group:{id:gid, name:g.name||'', templates:(g.templates||{}), bless:(g.bless||null)}, children:children,
                 kidsCount:kidsCount, moreKids:moreKids, pageSize:KIDS_PAGE,
                 supervisors:supervisors, canManage:(m.role==='owner'||m.role==='manager')};
       });

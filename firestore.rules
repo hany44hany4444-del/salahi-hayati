@@ -169,6 +169,13 @@ service cloud.firestore {
           && request.resource.data.uid == 'app'
           && request.resource.data.get('kind', '') == 'adhan'
           && msgId.matches('adhan_(fajr|dhuhr|asr|maghrib|isha)_[0-9]{4}-[0-9]{2}-[0-9]{2}');
+        // رد المساعد الآلي على تسجيل الصلاة: معرّف ثابت لكل طفل/يوم/صلاة (مستحيل يتكرر)
+        allow create: if (isChildOf(gid) || isSupOf(gid) || isAdmin())
+          && request.resource.data.get('bot', false) == true
+          && request.resource.data.uid == 'app'
+          && request.resource.data.get('kind', '') == 'bless'
+          && request.resource.data.get('text', '').size() <= 200
+          && msgId.matches('bless_[A-Za-z0-9]{1,40}_[0-9]{4}-[0-9]{2}-[0-9]{2}_(fajr|dhuhr|asr|maghrib|isha)');
         allow update: if isAdmin() || isSupOf(gid);
         // علامات القراءة: أي عضو في الغرفة يعلّم إنه شاف الرسالة
         allow update: if (isChildOf(gid) || isSupOf(gid) || isAdmin())

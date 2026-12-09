@@ -1114,6 +1114,8 @@ function msgHtml(m, me, delAttr, tapDm){
   else if (kind==='image') body = '<img class="chatimg" loading="lazy" decoding="async" src="'+esc(m.media||'')+'" alt="صورة">';
   else if (kind==='file') body = '<a class="chatfile" href="'+esc(m.media||'')+'" download="'+esc(m.fname||'ملف')+'">\u{1F4CE} '+esc(m.fname||'ملف')+'</a>';
   else if (kind==='voice') body = voiceHtml(m);
+  else if (kind==='bless') body = '<div class="txt">'+esc(m.text)+'</div>'+
+      (m.prayer ? '<div class="hint" style="font-size:10.5px;margin-top:3px;text-align:center">تسجيل صلاة '+esc(prayerLabel(m.prayer))+'</div>' : '');
   else body = '<div class="txt">'+esc(m.text)+'</div>';
   var ticks = '';
   if (me && !bot){
@@ -1135,7 +1137,7 @@ function msgHtml(m, me, delAttr, tapDm){
   return '<div class="msg '+(me?'me':'')+(bot?' bot':'')+(kind==='sticker'?' stkmsg':'')+'" data-mid="'+esc(m.id)+'">'+
     (bot?'':'<div class="av">'+esc(initial)+'</div>')+
     '<div class="bub">'+
-      '<div class="who'+(tapDm?' tapname':'')+'"'+(tapDm?(' data-dm="'+esc(m.uid||'')+'" data-name="'+esc(m.name)+'"'):'')+'>'+esc(m.name)+(bot?' <span class="tag">تطبيق</span>':'')+'</div>'+
+      '<div class="who'+(tapDm?' tapname':'')+'"'+(tapDm?(' data-dm="'+esc(m.uid||'')+'" data-name="'+esc(m.name)+'"'):'')+'>'+esc(m.name)+(bot?' <span class="tag">'+(kind==='bless'?'آلي':'تطبيق')+'</span>':'')+'</div>'+
       fwdq+q+body+
       '<div class="at">'+ticks+'<span>'+esc(m.time)+'</span></div>'+
     '</div>'+
@@ -1834,7 +1836,39 @@ function groupTplPrayerTab(g,k){
     '<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">'+
       '<button class="btn sm ghost" id="tplAdd" type="button" style="width:auto;padding:9px 16px">+ أضف رسالة</button>'+
       '<button class="btn" id="tplSave" type="button" style="width:auto;padding:9px 22px">حفظ</button></div>'+
-    '<div id="tplMsg"></div></div>';
+    '<div id="tplMsg"></div></div>'+
+    blessCard(g);
+}
+
+function blessCard(g){
+  var bl = (g && g.group && g.group.bless) || {};
+  var on = (bl.on === false) ? '' : ' checked';
+  var texts = (Array.isArray(bl.texts) && bl.texts.length) ? bl.texts : ['تقبل الله منك يا {name}', 'بارك الله فيك يا {name}'];
+  var rows = texts.map(function(txt){
+    return '<div class="bless-row"><textarea class="bless-in" rows="2" style="width:100%;box-sizing:border-box;margin-top:8px;border:1px solid #cfe0d6;border-radius:12px;padding:10px;font:inherit;font-size:14px;background:#fff;color:#12332a;text-align:right">'+esc(txt)+'</textarea></div>';
+  }).join('');
+  return '<div class="card" style="margin-top:12px"><h2 style="font-size:19px;color:var(--green);margin-bottom:6px">\u{1F916} الرد التلقائي</h2>'+
+    '<p class="hint" style="margin-bottom:4px">المساعد الآلي بيرد في غرفة الأطفال بعد ما أي طفل يسجّل صلاة (بالضغط أو بالصوت). اكتب <b>{name}</b> في مكان اسم الطفل، وأكتر من رد بيتبدلوا بالتبادل.</p>'+
+    '<label class="chk" style="border:0"><input type="checkbox" id="blessOn"'+on+'><span>الرد شغال</span></label>'+
+    '<div id="blessRows">'+rows+'</div>'+
+    '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">'+
+      '<button class="btn sm ghost" id="blessAdd" type="button" style="width:auto;padding:9px 16px">+ أضف رد</button>'+
+      '<button class="btn" id="blessSave" type="button" style="width:auto;padding:9px 22px">حفظ الرد</button></div>'+
+    '<div id="blessMsg"></div></div>';
+}
+
+function saveBless(){
+  var box=$('blessMsg');
+  var on = !!($('blessOn') && $('blessOn').checked);
+  var vals = [].slice.call(document.querySelectorAll('.bless-in')).map(function(i){ return (i.value||'').trim() }).filter(function(v){ return !!v });
+  if (!vals.length){ if (box) box.innerHTML='<div class="err">اكتب رد واحد على الأقل</div>'; return }
+  if (box) box.innerHTML='<div class="hint">لحظة...</div>';
+  API.call('saveBless',{token:S.adminToken, groupId:S.group.group.id, on:on, texts:vals}).then(function(r){
+    if (r && r.ok){
+      try{ if (S.group && S.group.group) S.group.group.bless = {on:r.on, texts:r.texts||[]} }catch(e){}
+      var b2=$('blessMsg'); if (b2) b2.innerHTML='<div class="ok">اتحفظ · '+(r.texts||[]).length+' رد</div>';
+    } else if (box) box.innerHTML='<div class="err">'+esc((r&&r.error)||'مش اتحفظ')+'</div>';
+  }).catch(function(e){ if (box) box.innerHTML='<div class="err">'+esc(e.message)+'</div>' });
 }
 
 function groupRoomsTab(g){
@@ -2053,6 +2087,8 @@ document.addEventListener('click', function(e){
     var e0=near('[data-tpl-prayer]'); if (e0){ var tp=e0.getAttribute('data-tpl-prayer'); TPLD[tp]=null; S.gtab='tpl'+tp; S.view='group'; render(); return }
     if (t.id==='tplAdd'){ tplDraftCollect(); var dk=tplKey(); var dd=TPLD[dk]||tplListOf((S.group&&S.group.group&&S.group.group.templates)||{},dk); if(!dd.length) dd=['']; dd.push(''); TPLD[dk]=dd; render(); return }
     if (t.id==='tplSave'){ saveTplPrayer(); return }
+    if (t.id==='blessSave'){ saveBless(); return }
+    if (t.id==='blessAdd'){ var hr=$('blessRows'); if (hr){ var dv=document.createElement('div'); dv.className='bless-row'; dv.innerHTML='<textarea class="bless-in" rows="2" style="width:100%;box-sizing:border-box;margin-top:8px;border:1px solid #cfe0d6;border-radius:12px;padding:10px;font:inherit;font-size:14px;background:#fff;color:#12332a;text-align:right" placeholder="رد جديد"></textarea>'; hr.appendChild(dv) } return }
     if (t.id==='tplEmojiBtn'){ tplPickRender('emo'); return }
     if (t.id==='tplStkBtn'){ tplPickRender('stk'); return }
     var etp=near('[data-tplemo]'); if (etp){ tplInsert(etp.getAttribute('data-tplemo')); return }
