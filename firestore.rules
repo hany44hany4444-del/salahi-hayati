@@ -211,10 +211,8 @@ service cloud.firestore {
         // علامات القراءة: أي عضو في الغرفة يعلّم إنه شاف الرسالة
         allow update: if (isChildOf(gid) || isSupOf(gid) || isAdmin())
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen']);
+        // قاعدة هاني: الطفل ما يمسحش رسايله خالص. الحذف موديريشن للمشرف/المدير/المالك بس.
         allow delete: if isAdmin() || isSupOf(gid);
-        // صاحب الرسالة يقدر يمسح رسالته هو (لو غلط ويصحح)
-        allow delete: if (isChildOf(gid) || isSupOf(gid) || isAdmin())
-          && resource.data.get('uid', '') == request.auth.uid;
       }
 
       match /supchat/{msgId} {

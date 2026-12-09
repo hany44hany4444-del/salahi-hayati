@@ -3668,7 +3668,8 @@ function paintMsgs(list){
   function msgOne(m){
     // «أنا» بالـuid مش بالاسم — اسمين متطابقين أو تغيير الاسم ميكسروش الشات
     var mine = (m.uid && CH.token) ? (String(m.uid)===String(CH.token)) : (m.name===CH.me);
-    var canDelMsg = CH.canDel || !!(m.uid && CH.token && String(m.uid)===String(CH.token));
+    // قاعدة هاني: الطفل ما يمسحش رسايله. الموديريشن للمشرف/المدير/المالك بس.
+    var canDelMsg = !!CH.canDel;
     return msgHtml(m, mine, canDelMsg ? 'data-delmsg' : null, tapDm && !!(m.uid && m.uid!==CH.token));
   }
   if (!arr.length) box.innerHTML = box.innerHTML.replace(/^$/,'') || '<div class="empty">'+((CH.kind==='dm')?'مفيش رسايل بينكم لسه. ابدأ انت.':'مفيش رسايل في الصلاة دي لسه. ابدأ انت.')+'</div>';
