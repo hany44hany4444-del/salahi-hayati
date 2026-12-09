@@ -35,6 +35,9 @@
   .prof-chip{display:inline-flex;align-items:center;gap:8px;flex:0 0 auto;border:1px solid #cfe0d6;background:#fff;
     border-radius:999px;padding:4px 12px 4px 5px;box-shadow:0 3px 10px rgba(13,79,60,.12);cursor:pointer;font-family:inherit}
   .prof-chip:active{transform:scale(.98);background:#f4faf5}
+  .pback{flex:0 0 auto;width:40px;height:40px;border-radius:50%;border:1px solid #cfe0d6;background:#fff;color:#0b6b4f;
+    font-size:24px;line-height:1;font-weight:900;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0}
+  .pback:active{transform:scale(.96);background:#f4faf5}
   .prof-chip .pc-name{font-size:15.5px;font-weight:900;color:#0b6b4f;max-width:36vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   @media (max-width:400px){ .prof-chip .pc-name{font-size:14.5px;max-width:32vw} }
   @media (max-width:400px){
@@ -1014,14 +1017,15 @@ function bellBtnHtml(){
   if (S.view==='login') return '';
   return '<button class="bellbtn" id="bellBtn" type="button" title="الوارد" aria-label="الوارد">'+BELL_SVG+'<span class="bellbadge" id="bellBadge" style="display:none">0</span></button>';
 }
-function brand(){
+function brand(back){
   var me = myUid();
+  var pback = back ? ('<button class="pback" id="backBtn" type="button" title="رجوع" aria-label="رجوع">\u2039</button>') : '';
   var myName = txt(S.adminName) || txt(S.name) || '';
   var chip = me ? ('<button class="prof-chip" id="whoTap" type="button" title="ملفي" aria-label="ملفي">'+
       profAvatar(PHOTOS[me]||'', myName, 34)+
       '<span class="pc-name">'+esc(myName || 'ملفي')+'</span></button>') : '';
   return '<div class="topbar">'+
-    chip+
+    pback+chip+
     '<div class="brand">'+
       '<div class="mark"><svg viewBox="0 0 24 24" fill="none"><path d="M16.5 3.5a8.5 8.5 0 1 0 0 17 9.5 9.5 0 0 1 0-17z" fill="#e8c766"/>'+
       '<path d="M19.5 8.5l.7 1.6 1.6.7-1.6.7-.7 1.6-.7-1.6-1.6-.7 1.6-.7z" fill="#e8c766"/></svg></div>'+
@@ -1482,9 +1486,9 @@ function openProfile(){
 }
 function closeProfile(){
   var back = S.profFrom || (S.adminToken?'adminHome':'home');
-  if (back==='adminHome'){ S.view='adminHome'; loadAdminHome(); return }
-  if (back==='home'){ S.view='home'; loadHome(); return }
-  S.view=back; render();
+  S.profFrom = null;
+  if (back==='profile' || !back) back = (S.adminToken?'adminHome':'home');
+  try{ goBackTo(back) }catch(e){ S.view=back; render() }
 }
 function profAvatar(photo, name, size){
   var sz = size||56;
@@ -1493,7 +1497,7 @@ function profAvatar(photo, name, size){
 }
 function viewProfile(){
   var p = S.profile;
-  if (!p) return '<div class="wrap">'+brand()+'<div class="card"><div class="hint">بجيب بياناتك…</div></div></div>';
+  if (!p) return '<div class="wrap">'+brand(true)+'<div class="card"><div class="hint">بجيب بياناتك…</div></div></div>';
   var owner = (p.role==='owner');
   var hasCred = !!(p.hasCred || owner || (p.username && p.username.length));
   var cred = hasCred
@@ -1503,7 +1507,7 @@ function viewProfile(){
        '<div style="margin-top:8px"><button class="btn" id="pwSave" type="button">تغيير كلمة السر</button></div>')
     : ('<p class="hint">لسه مفيش اسم مستخدم وكلمة سر للحساب ده — اعملهم عشان تدخل من أي جهاز.</p>'+
        '<div style="margin-top:8px"><button class="btn" id="credBtn2" type="button">اعمل اسم مستخدم وكلمة سر</button></div>');
-  return '<div class="wrap">'+brand()+
+  return '<div class="wrap">'+brand(true)+
     '<div class="card"><div style="display:flex;gap:12px;align-items:center">'+profAvatar(p.photo, p.name, 64)+
       '<div><b style="font-size:17px">'+esc(p.name||'')+'</b><div class="hint">'+esc(ROLE_AR3[p.role]||p.role||'')+'</div></div></div>'+
       '<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">'+
@@ -2250,6 +2254,7 @@ function goBackTo(v){
   if (v==='group'){ S.view='group'; render(); return }
   if (v==='team'){ S.view='team'; render(); return }
   if (v==='managers'){ S.view='managers'; render(); return }
+  if (v==='child'){ S.view='child'; render(); return }
   var h = roleHome(); S.view=h; render(); if (h==='adminHome') loadAdminHome();
 }
 
