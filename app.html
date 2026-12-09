@@ -1575,6 +1575,7 @@ function doCredLogin(){
   API.call('signInWithCredentials',{username:un, password:pw}).then(function(r){
     if (!r || !r.ok){ if(box) box.innerHTML='<div class="err">'+esc((r&&r.error)||'مش قادر أدخل')+'</div>'; return }
     if (r.role==='child'){
+      dropAdminIdentity();
       S.token=r.token; S.name=txt(r.name);
       try{ localStorage.setItem('salah_token', r.token); localStorage.setItem('salah_name', r.name||'') }catch(e){}
       loadHome();
@@ -2053,6 +2054,16 @@ function viewManagers(){
 }
 
 function viewGroup(){
+  if (S.groupErr && !(S.group && S.group.group)){
+    var e0 = S.groupErr;
+    return '<div class="wrap">'+brand()+
+      '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">الجروب</h2>'+
+        '<button class="link-btn" id="backBtn">رجوع</button></div>'+
+      '<div class="card"><div style="color:var(--miss);font-weight:800;margin-bottom:10px">'+esc(e0.msg)+'</div>'+
+      '<div class="row" style="gap:8px"><button class="btn" id="retryGroup" data-gid="'+esc(e0.gid)+'" style="flex:0 0 auto;width:auto;padding:10px 22px">حاول تاني</button>'+
+      '<button class="btn ghost" id="backBtn2" style="flex:0 0 auto;width:auto;padding:10px 22px">رجوع للجروبات</button></div>'+
+      '<p class="hint" style="margin-top:10px;direction:ltr;text-align:left;font-size:11px;word-break:break-all">v'+(window.APP_VERSION||'')+' | '+esc(String(e0.msg).slice(0,120))+'</p></div></div>';
+  }
   var g = S.group || {group:{name:''}, children:[], log:[], chat:[], supervisors:[]};
   var gname = esc(g.group.name||'الجروب');
   var tab = S.gtab || null;
@@ -2487,6 +2498,8 @@ document.addEventListener('click', function(e){
   if (t.id==='lmHave'){ S.loginMode='have'; render(); return }
   if (t.id==='doLogin'){ doLogin(); return }
   if (t.id==='bootRetry'){ S.sessionNote=null; location.reload(); return }
+  if (t.id==='retryGroup'){ var rg=t.getAttribute('data-gid'); S.groupErr=null; S.group=null; openGroup(rg); return }
+  if (t.id==='backBtn2'){ S.groupErr=null; S.view='groups'; S.gtab=null; render(); return }
   if (t.getAttribute && t.getAttribute('data-role')){
     S.loginRole = t.getAttribute('data-role'); S.loginMsg='';
     S.loginMode = 'new';
@@ -2809,6 +2822,9 @@ function doAdminLogin(){
 
 function enterAdmin(r){
   S.loginMsg = '';
+  // أي أثر لجلسة طالب على نفس الجهاز لازم يتشال قبل ما نفتح لوحة الإدارة
+  S.token=null; S.name=''; S.session=null; S.group=null; S.groupId=null; S.myDay=null; S.myGid='';
+  try{ localStorage.removeItem('salah_token'); localStorage.removeItem('salah_name') }catch(e){}
   S.adminToken=r.token; S.role=r.role; S.adminName=r.name||'';
   S.groupIds=(r&&r.groupIds)||S.groupIds||[];
   localStorage.setItem('salah_admin', JSON.stringify({token:r.token, role:r.role, name:r.name||''}));
@@ -2940,11 +2956,13 @@ function openGroup(gid){
   API.call('groupData',{token:S.adminToken, groupId:gid}).then(function(r){
     if (!r||!r.ok){
       try{ LDB.del(ck) }catch(e){}
-      S.group=null;
-      if (painted){ S.view='groups'; S.gtab=null; render() }
-      toast((r&&r.error)||'مش قادر أفتح المجموعة');
+      var _m=(r&&r.error)||'مش قادر أفتح المجموعة';
+      S.groupErr = {gid:gid, msg:_m};
+      S.view='group'; render();
+      toast(_m);
       return;
     }
+    S.groupErr=null;
     try{ cacheWrite(ck, r) }catch(e){}
     if (S.groupId!==gid) return;
     S.group=r; render(); perfMark('group:paint(server)');
@@ -4616,10 +4634,24 @@ function stopRoomTimers(){ chStop(); }
       return;
     }
     if (adm){
-      if (live) adm.token = live;
-      S.adminToken=adm.token; S.role=adm.role; S.adminName=adm.name||'';
-      if (live) localStorage.setItem('salah_admin', JSON.stringify(adm));
-      perfMark('boot:admin-session'); loadAdminHome(); return;
+      var openAdmin = function(){
+        if (live) adm.token = live;
+        S.adminToken=adm.token; S.role=adm.role; S.adminName=adm.name||'';
+        if (live) localStorage.setItem('salah_admin', JSON.stringify(adm));
+        perfMark('boot:admin-session'); loadAdminHome();
+      };
+      if (!live){ openAdmin(); return }
+      // نتأكد إن الجلسة اللي على الجهاز فعلًا جلسة إدارة، مش جلسة طالب من تجربة سابقة
+      API.call('whoAmI',{}).then(function(w){
+        if (w && w.ok && (!w.exists || w.role==='child')){
+          forceRelogin(w.exists
+            ? 'الحساب اللي على الجهاز بقى حساب طالب — ادخل بحساب المالك تاني.'
+            : 'الجلسة اللي على الجهاز مش مربوطة بعضوية — ادخل تاني.');
+          return;
+        }
+        openAdmin();
+      }).catch(function(){ openAdmin() });
+      return;
     }
     S.token = live || tok; S.name=localStorage.getItem('salah_name')||'';
     if (live) localStorage.setItem('salah_token', live);
