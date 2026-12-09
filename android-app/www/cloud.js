@@ -504,11 +504,18 @@
       return adhanTimes().then(function(t){
         var time = nowHM();
         var id = todayKey()+'_'+prayer;
-        return db.collection('groups').doc(m.groupId).collection('log').doc(uid+'_'+id).set({
-          uid:uid, childId:m.childId, name:m.name, groupId:m.groupId, prayer:prayer,
-          time:time, date:todayKey(), status:statusOf(time,t,prayer), audio:null, createdAt:Date.now()
-        }).then(function(){
-          return blessPost(m.groupId, m, prayer, uid).then(function(){ return {ok:true, time:time} });
+        var ref = db.collection('groups').doc(m.groupId).collection('log').doc(uid+'_'+id);
+        // الدوسة التانية على التسجيل مكانت بتمسح التسجيل الصوتي وتغيّر الوقت.
+        // لو السجل فيه صوت خلاص، منلمسش حاجة.
+        return ref.get().then(function(snap){
+          var ex = snap.exists ? (snap.data()||{}) : null;
+          if (ex && ex.audio) return {ok:true, time:ex.time||time, kept:true};
+          var data = {uid:uid, childId:m.childId, name:m.name, groupId:m.groupId, prayer:prayer,
+                      time:time, date:todayKey(), status:statusOf(time,t,prayer),
+                      createdAt:(ex&&ex.createdAt)||Date.now()};
+          return ref.set(data, {merge:true}).then(function(){
+            return blessPost(m.groupId, m, prayer, uid).then(function(){ return {ok:true, time:time} });
+          });
         });
       });
     });
