@@ -59,10 +59,31 @@
   function memberOf(uid){
     return db.collection('members').doc(uid).get().then(function(d){ return d.exists ? d.data() : null });
   }
+  // جلسة ميتة (حساب اتمسح أو توكن بايظ) بترجّع permission-denied على أي قراءة،
+  // والتطبيق كان بيفضل ماسكها فالدخول بكود يفشل برسالة «مش مسموح».
+  // بنتأكد إن الجلسة شغالة، ولو مرفوضة بنعمل جلسة مجهولة جديدة ونجرب تاني.
+  function isPermErr(e){
+    var c = String((e && (e.code || e.message)) || '');
+    return c.indexOf('permission') > -1 || c.indexOf('insufficient') > -1;
+  }
+  function freshAnon(){
+    return auth.signOut().catch(function(){}).then(function(){ AUTH_READY = null; return signedIn() });
+  }
+  function liveSession(){
+    return signedIn().then(function(u){
+      if (!u || !u.uid) return u;
+      return Promise.resolve().then(function(){ return memberOf(u.uid) })
+        .then(function(){ return u })
+        .catch(function(e){
+          if (!isPermErr(e)) return u;
+          return freshAnon();
+        });
+    });
+  }
   // الهوية دايماً من جلسة فايربيز نفسها (request.auth.uid في القواعد)،
   // مش من توكن مخزّن ممكن يكون قديم بعد تغيير الحساب على نفس الجهاز.
   function requireMemberRaw(token){
-    return signedIn().then(function(u){
+    return liveSession().then(function(u){
       var uid = (u && u.uid) || '';
       if (!uid) throw new Error('الجلسة انتهت');
       return memberOf(uid).then(function(m){ if (!m) throw new Error('الجلسة انتهت'); return m });
@@ -129,7 +150,7 @@
   /* ---------- دخول الطفل ---------- */
   Cloud.loginWithCode = function(arg){
     var code = String((arg&&arg.code)||'').trim();
-    return signedIn().then(function(u){
+    return liveSession().then(function(u){
       return memberOf(u.uid).then(function(ex){
         if (ex && ex.role!=='child') return freshAuth();
         return u;
@@ -679,7 +700,7 @@
         });
       });
     }
-    return signedIn().then(function(u){
+    return liveSession().then(function(u){
       return memberOf(u.uid).then(function(existing){
         var reuse = existing && existing.role!=='child' &&
           (!expect || existing.role===expect || (expect==='manager' && existing.role==='owner'));

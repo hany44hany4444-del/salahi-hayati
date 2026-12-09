@@ -2302,7 +2302,7 @@ function doLogin(){
       return;
     }
     box.innerHTML='<div class="err">'+esc((r&&r.error)||'الكود مش صح')+'</div>';
-  });
+  }).catch(function(e){ box.innerHTML='<div class="err">'+esc((e&&e.message)||'مش قادر أدخل')+'</div>' });
 }
 
 function doAdminLogin(){
