@@ -3955,6 +3955,9 @@ function micPrayer(){
     if (S.view==='proom' && S.prayer && PKEYS.indexOf(S.prayer)>=0) return S.prayer;
     var t = (S.session && S.session.today) || [];
     for (var i=0;i<t.length;i++){ if (t[i] && t[i].status==='pending') return t[i].key }
+    // قاعدة هاني: الصلاة صاحبة الوقت — لو مفيش حاجة مفتوحة، ناخد صلاة الوقت الحالي
+    var cur = currentPrayerNow();
+    if (cur) return cur;
   }catch(e){}
   return '';
 }
@@ -3990,6 +3993,11 @@ function chatMic(){
         if (!prayer) return;
         var big = b64.length>320000;
         var writeLog=function(txt){
+        // النص المفرّغ ينزل رسالة في نفس الشات مع الصوت (طلب هاني)
+        if (txt && chatOk){
+          try{ chCall(chSendName(), {kind:'text', text:String(txt).slice(0,300)})
+                 .then(function(){ try{ chPull(true) }catch(e){} }).catch(function(){}) }catch(e){}
+        }
         // لو الصوت كبير، السجل بيتكتب من غير صوت والمشرف يشوف إن الصوت في المحادثة
         var note = (txt||'') + (big ? ' (الصوت في المحادثة)' : '');
         API.call('voiceReport',{token:S.token, prayer:prayer, parsedPrayer:prayer, heard:'', confirm:true,
@@ -4322,7 +4330,15 @@ function fetchServerAudio(prayer){
     catch(e){ toast(playFail(e)) }
   }).catch(function(e){ toast((e&&e.message)||'مش قادر أجيب التسجيل') });
 }
-function editRecord(prayer){ REC.edit=true; REC.prayer=prayer; openRecord(prayer) }
+// تعديل تسجيل قديم: نفس المايك بتاع الشات، ومفيش كارت تسجيل خالص
+function editRecord(prayer){
+  REC.edit=true; REC.prayer=prayer; S.lastPrayer=prayer;
+  if (!isChatView()){
+    toast('روح للشات ودوس المايك عشان تسجل '+prayerLabel(prayer));
+    return;
+  }
+  chatMic();
+}
 // الصلاة الحالية بس هي اللي تتسجل — الباقي مقفول
 function prayerStatusNow(key){
   var raw = S.session && S.session.today;
@@ -4342,7 +4358,7 @@ function markPrayer(prayer){
   var gid = (isChatView() && CH.gid) || (S.groupId||(S.group&&S.group.id)||'') || S.myGid || '';
   API.call('submitPrayer',{token:S.token, prayer:prayer, groupId:gid}).then(function(r){
     if (!r || !r.ok){ toast((r&&r.error)||'مش اتسجلت، جرب تاني'); return }
-    openRecord(prayer);
+    toast('اتسجلت صلاة '+prayerLabel(prayer)+' — ربنا يتقبل');
     // لو التسجيل جاي من جوه الشات، الشات يفضل مفتوح زي ما هو
     if (S.view==='adminHome'){ loadMyDay() }
     else if (isChatView()){ loadHome(true) }
@@ -4350,26 +4366,6 @@ function markPrayer(prayer){
   }).catch(function(e){ toast(e.message) });
 }
 
-function openRecord(prayer){
-  REC.prayer = prayer; S.lastPrayer = prayer; REC.blob=null; SPEECH.text='';
-  $('sheetIn').innerHTML =
-    '<h3>'+esc(prayerLabel(prayer))+(REC.edit?' — تعديل على التسجيل':' — اتسجلت ✓')+'</h3>'+
-    (REC.edit?'<p class="rec-note" style="margin-top:6px">التسجيل الجديد بيستبدل القديم، والسجل واحد زي ما هو.</p>':'')+
-    '<p class="rec-note" style="margin-top:6px">دوس «قول صلاتك بالكلام» وقول صليت إيه عشان يتكتب في السجل (اختياري)، وبعدها سجّل صوتك بالمايك</p>'+
-    (isChatView()
-      ? '<p class="hint" style="margin-top:10px">سجّل من المايك اللي جنب مربع الكتابة \u2014 بيتحفظ في السجل وبيتبعت رسالة صوتية في المحادثة.</p>'
-      : ('<div class="mic-wrap"><button class="mic" id="micBtn"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round">'+
-         '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg></button></div>'+
-         '<div class="timer" id="recTimer"></div>'))+
-    '<div class="row" style="justify-content:center;margin-top:6px"><button class="btn sm ghost" id="sayBtn" type="button">قول صلاتك بالكلام</button></div>'+
-    '<div class="hint" id="recText"></div>'+
-    '<div id="recParsed"></div>'+
-    '<div id="recPreview"></div>'+
-    '<div class="row" style="margin-top:14px"><button class="btn ghost" id="skipAudio">خلصت</button>'+
-    '<button class="btn" id="sendAudio" disabled>ابعت</button></div>';
-  $('sheet').classList.add('open');
-  var _sb=$('sayBtn'); if (_sb) _sb.onclick=sayStart;
-}
 
 // التفريغ لوحده من غير تسجيل صوت — أندرويد مش بيدي المايك للاتنين في نفس الوقت
 var SAY={timer:null};
