@@ -1500,8 +1500,8 @@ function closeProfile(){
 }
 function profAvatar(photo, name, size){
   var sz = size||56;
-  if (photo) return '<img class="prof-img" style="width:'+sz+'px;height:'+sz+'px" src="'+esc(photo)+'" alt="">';
-  return '<div class="prof-img ph" style="width:'+sz+'px;height:'+sz+'px;font-size:'+Math.round(sz/2.4)+'px">'+esc(String(name||'?').trim().charAt(0))+'</div>';
+  if (!photo) return '';
+  return '<img class="prof-img" style="width:'+sz+'px;height:'+sz+'px" src="'+esc(photo)+'" alt="">';
 }
 function viewProfile(){
   var p = S.profile;
