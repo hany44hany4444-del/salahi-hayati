@@ -678,6 +678,29 @@
       return {prayed:p};
     });
   }
+  // ملخص الشيت: الموديل بياخد فورمة الشيت الحقيقية ويرجّع صفوف بنفس الأعمدة
+  // (الطفل / الصلاة / الوقت / الحالة) + سطر ملخص — مش نص حر.
+  var SHEET_COLS = ['child','prayer','time','status','note'];
+  function aiSheetSummary(rows){
+    var sys = 'أنت مساعد تطبيق متابعة صلوات. هتاخد صفوف شيت اليوم وترجّع تحليل في نفس الفورمة بالظبط. '+
+      'الأعمدة: child (اسم الطفل) / prayer (الفجر|الظهر|العصر|المغرب|العشاء) / time (HH:MM أو فاضي) / '+
+      'status (لسه|صلّى|فاتت) / note (جملة قصيرة ٦ كلمات بحد أقصى). '+
+      'ممنوع تغيّر أسماء الأطفال أو عدد الصفوف أو الحالات — انسخهم زي ما هما. '+
+      'note بس هي اللي تكتبها من عندك. وممنوع أي فتوى أو كلام ديني أو موضوع برة المتابعة. '+
+      'رجّع JSON فقط بالشكل: {"rows":[{"child":"","prayer":"","time":"","status":"","note":""}],"summary":"جملة واحدة"}';
+    var body = 'الأعمدة: '+SHEET_COLS.join(',')+'\nالصفوف:\n' + (rows||[]).slice(0,40).map(function(r){
+      return [r.child||r.name||'', r.prayer||'', r.time||'', r.status||''].join(' | ');
+    }).join('\n');
+    return aiJSON(sys, body, 900).then(function(j){
+      if (!j || !Array.isArray(j.rows)) return null;
+      var out = j.rows.slice(0,40).map(function(r){
+        return {child:String(r.child||''), prayer:String(r.prayer||''), time:String(r.time||''),
+                status:String(r.status||''), note:String(r.note||'').slice(0,80)};
+      }).filter(function(r){ return !!r.child });
+      return {columns:SHEET_COLS.slice(0), rows:out, summary:String(j.summary||'').slice(0,200)};
+    }).catch(function(){ return null });
+  }
+
   function aiReply(m, prayer, status, said){
     var sys = 'أنت «المساعد الآلي» في تطبيق متابعة صلوات للأطفال. نطاقك الوحيد: (١) تسأل الطفل هل صلّى، '+
       '(٢) تشجعه، (٣) تقوله يفتح سجله، (٤) تقول إنك هتبلّغ المشرف لو ما سجّلش. '+
@@ -1928,6 +1951,37 @@
           }).catch(function(){ out.sheet = daySheet(kids, rows, null, rg.to); out.rows = out.sheet; return out });
         }
         return out;
+      });
+    });
+  };
+  // ملخص الشيت للمشرف/المدير: نفس صفوف الشيت، والموديل بيرجّعها بنفس الأعمدة
+  Cloud.sheetSummary = function(arg){
+    var uid=arg&&arg.token, gid=arg&&arg.groupId;
+    return requireMember(uid).then(function(m){
+      if (m.role==='child') throw new Error('مش مسموح');
+      groupAccess(m, gid);
+      return adhanTimes().then(function(t){
+        return Promise.all([
+          db.collection('groups').doc(gid).collection('log').where('date','>=',todayKey()).limit(2000).get(),
+          db.collection('groups').doc(gid).collection('children').get()
+        ]).then(function(res){
+          var rows=[], kids=[];
+          res[0].forEach(function(d){ var r=d.data(); rows.push({childId:r.childId||'', uid:r.uid||'', name:r.name||'',
+            prayer:r.prayer||'', time:r.time||'', status:r.status||'', date:r.date||'', hasAudio:!!r.audio}) });
+          res[1].forEach(function(d){ kids.push({id:d.id, name:d.data().name, gid:gid, uid:d.data().uid||''}) });
+          var sheet = daySheet(kids, rows, t, todayKey());
+          var flat = sheet.map(function(r){
+            return {child:r.name, prayer:prayerAr(r.prayer), time:r.time||'',
+                    status:(r.status==='ontime'||r.status==='late')?'صلّى':(r.status==='past'||r.status==='missed'?'فاتت':'لسه')};
+          });
+          return aiSheetSummary(flat).then(function(ai){
+            // لو الموديل وقع: نفس الصفوف من غير ملاحظات — الشكل ما بيتغيرش
+            if (!ai) return {ok:true, columns:['child','prayer','time','status','note'],
+              rows:flat.map(function(r){ return {child:r.child, prayer:r.prayer, time:r.time, status:r.status, note:''} }),
+              summary:'', ai:false};
+            return {ok:true, columns:ai.columns, rows:ai.rows, summary:ai.summary, ai:true};
+          });
+        });
       });
     });
   };
