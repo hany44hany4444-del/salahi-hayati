@@ -210,7 +210,11 @@
   // قايمة الصلوات محلية هنا عشان cloud.js مايعتمدش على متغيرات من app.html
   var PRAYER_LIST = [{key:'fajr',label:'الفجر'},{key:'dhuhr',label:'الظهر'},{key:'asr',label:'العصر'},
                      {key:'maghrib',label:'المغرب'},{key:'isha',label:'العشاء'}];
-  var MEMB={id:null, at:0, p:null};  // كاش سجل العضو
+  var MEMB={id:null, at:0, p:null};
+  function prayerAr(k){
+    for (var i=0;i<PRAYER_LIST.length;i++) if (PRAYER_LIST[i].key===k) return PRAYER_LIST[i].label;
+    return '';
+  }  // كاش سجل العضو
 
   /* ---------- دخول الطفل ---------- */
   // دخول الطالب بكود: بيشيل أي حساب أدمن محفوظ على الجهاز (الطالب مش أدمن)،
@@ -556,6 +560,9 @@
       var gid = gidFor(m, arg);
       return adhanTimes().then(function(t){
         var time = nowHM();
+        // قاعدة هاني: مينفعش تسجل صلاة لسه ما جاءش وقتها
+        if (PKEYS.indexOf(prayer)>=0 && t && t[prayer] && time < t[prayer])
+          return {ok:false, error:'وقت '+prayerAr(prayer)+' لسه مجاش ('+t[prayer]+')'};
         var id = todayKey()+'_'+prayer;
         var ref = db.collection('groups').doc(gid).collection('log').doc(uid+'_'+id);
         // الدوسة التانية على التسجيل مكانت بتمسح التسجيل الصوتي وتغيّر الوقت.

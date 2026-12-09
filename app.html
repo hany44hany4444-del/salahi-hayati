@@ -1179,8 +1179,8 @@ function viewHome(){
     var btn = p.recordedAt
       ? '<span class="chip '+st.cls+'">'+st.text+'</span>'+
         '<button class="pray-btn" data-edit-pray="'+p.key+'" style="margin-top:6px;background:#fff;color:#0b6b4f;border:1px solid #0b6b4f">تعديل التسجيل</button>'
-      : (p.status==='notyet' ? '<button class="pray-btn" disabled>لم يحن</button>'
-                             : '<button class="pray-btn" data-pray="'+p.key+'">صلّيت</button>');
+      : (p.status==='pending' ? '<button class="pray-btn" data-pray="'+p.key+'">صلّيت</button>'
+                              : '<button class="pray-btn" disabled>'+(p.status==='notyet'?'لم يحن':'فات وقته')+'</button>');
     return '<div class="prayer '+(p.recordedAt?'done':'')+'">'+
       '<div><h3>'+esc(p.label)+'</h3><div class="t">الأذان '+esc(p.adhan)+(p.recordedAt?' · سجلت '+esc(p.recordedAt):'')+'</div></div>'+
       '<div class="act">'+btn+'</div></div>';
@@ -1895,8 +1895,8 @@ function myDayCard(){
     var st = STATUS[p.status] || STATUS.pending;
     var btn = p.recordedAt ? ('<span class="chip '+st.cls+'">'+st.text+'</span>'+
         '<button class="pray-btn" data-edit-pray="'+p.key+'" style="margin-top:6px;background:#fff;color:#0b6b4f;border:1px solid #0b6b4f">تعديل التسجيل</button>')
-      : (p.status==='notyet' ? '<button class="pray-btn" disabled>لم يحن</button>'
-                             : '<button class="pray-btn" data-pray="'+p.key+'">صلّيت</button>');
+      : (p.status==='pending' ? '<button class="pray-btn" data-pray="'+p.key+'">صلّيت</button>'
+                              : '<button class="pray-btn" disabled>'+(p.status==='notyet'?'لم يحن':'فات وقته')+'</button>');
     return '<div class="prayer '+(p.recordedAt?'done':'')+'">'+
       '<div><h3>'+esc(p.label)+'</h3><div class="t">الأذان '+esc(p.adhan)+(p.recordedAt?' \u00B7 سجلت '+esc(p.recordedAt):'')+'</div></div>'+
       '<div class="act">'+btn+'</div></div>';
@@ -3868,8 +3868,20 @@ function prayerDoneAt(key){
 }
 // تعديل على تسجيل موجود: نفس السجل ونفس الصلاة، والتسجيل الجديد بيستبدل القديم
 function editRecord(prayer){ REC.edit=true; REC.prayer=prayer; openRecord(prayer) }
+// الصلاة الحالية بس هي اللي تتسجل — الباقي مقفول
+function prayerStatusNow(key){
+  var raw = S.session && S.session.today;
+  var list = Array.isArray(raw) ? raw : ((raw && raw.prayers) || []);
+  for (var i=0;i<list.length;i++){ var p=list[i]; if (p && p.key===key) return p.status||'' }
+  return '';
+}
 function markPrayer(prayer){
   if (prayerDoneAt(prayer)){ editRecord(prayer); return }
+  var st = prayerStatusNow(prayer);
+  if (st && st!=='pending'){
+    toast(st==='notyet' ? 'وقت '+prayerLabel(prayer)+' لسه مجاش' : 'وقت '+prayerLabel(prayer)+' فات — تقدر تسجل الصلاة الحالية بس');
+    return;
+  }
   REC.edit=false;
   REC.gid = ((S.view==='chat'||S.view==='room') && CH.gid) || '';
   var gid = ((S.view==='chat'||S.view==='room') && CH.gid) || (S.groupId||(S.group&&S.group.id)||'') || S.myGid || '';
