@@ -446,13 +446,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="166">
-<script>window.APP_VERSION="166";</script>
-<script src="fb-sdk-10.12.2.min.js?v=166"></script>
+<meta name="app-version" content="167">
+<script>window.APP_VERSION="167";</script>
+<script src="fb-sdk-10.12.2.min.js?v=167"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=166"></script>
-<script src="cloud.js?v=166"></script>
-<script src="notify.js?v=166"></script>
+<script src="localdb.js?v=167"></script>
+<script src="cloud.js?v=167"></script>
+<script src="notify.js?v=167"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -2418,6 +2418,7 @@ function openChild(id){ S.childId=id; S.view='child'; render(); }
 function viewChild(){
   var c = childById(S.childId);
   if (!c){ S.view='group'; S.gtab='kids'; render(); return ''; }
+  var isAdm = (S.role==='owner' || S.role==='manager');
   var log = ((S.group&&S.group.log)||[]).filter(function(r){
     return (c.uid && r.uid) ? r.uid===c.uid : r.name===c.name;
   });
@@ -2437,19 +2438,55 @@ function viewChild(){
     '<div class="card"><div class="admin-head" style="margin-bottom:8px">'+
         '<div><div style="font-size:12px;color:var(--muted);font-weight:800">كود الدخول</div>'+
           '<div class="code" style="font-size:18px">'+esc(c.code)+'</div></div>'+
-        '<div style="display:flex;gap:8px">'+
+        '<div style="display:flex;gap:8px;flex-wrap:wrap">'+
           '<button class="btn sm" data-dm="'+esc(c.uid||'')+'" data-name="'+esc(c.name)+'">محادثة</button>'+
           '<button class="btn sm ghost" data-newcode="'+esc(c.id)+'" data-name="'+esc(c.name)+'">كود جديد</button>'+
+          (isAdm?'<button class="btn sm ghost" data-movechild="'+esc(c.id)+'" data-name="'+esc(c.name)+'">نقل لجروب تاني</button>':'')+
           '<button class="btn sm danger" data-delchild="'+esc(c.id)+'" data-name="'+esc(c.name)+'">حذف</button>'+
         '</div></div>'+
       '<div class="hint">'+(c.used?'الكود اتستخدم.':'لسه ما دخلش بالكود.')+(c.last?' \u00B7 آخر تسجيل '+esc(c.last):'')+'</div>'+
       '<div id="newCodeBox">'+codeBoxHtml()+'</div>'+
     '</div>'+
+    moveCardHtml(c)+
     '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:10px">صلوات النهارده</h2>'+
       '<div style="overflow:auto"><table class="table"><thead><tr><th>الصلاة</th><th>الوقت</th><th>الحالة</th><th>النص</th><th>الصوت</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
       '<p class="hint">«مفيش تسجيل» معناها إنه ما سجلش، مش إنه ما صلاش.</p>'+
     '</div>'+
   '</div>';
+}
+
+function moveCardHtml(c){
+  if (S.moveFor !== c.id) return '';
+  var cur = (S.group && S.group.group) ? S.group.group.id : '';
+  var all = (S.home && S.home.groups) || [];
+  var others = all.filter(function(x){ return x.id !== cur });
+  var list = others.length ? others.map(function(g){
+    return '<button class="grow" data-moveto="'+esc(g.id)+'" data-name="'+esc(c.name)+'" data-gname="'+esc(g.name)+'" type="button"><b>'+esc(g.name)+'</b><span>'+((typeof g.kids==='number')?(g.kids+' طفل'):'')+'</span></button>';
+  }).join('') : '<div class="empty">مفيش مجموعة تانية.</div>';
+  return '<div class="card" style="margin-top:12px;border:2px solid #d9b44a">'+
+    '<h2 style="font-size:18px;color:var(--green);margin-bottom:6px">نقل '+esc(c.name)+' لمجموعة تانية</h2>'+
+    '<p class="hint" style="margin-bottom:8px">النقل بياخد كل سجلات صلواته معاه للمجموعة الجديدة، وتتشال من المجموعة دي. الكود بتاعه بيفضل زي ما هو.</p>'+
+    '<div class="glist">'+list+'</div>'+
+    '<div style="margin-top:10px"><button class="btn sm ghost" id="moveCancel" type="button">إلغاء</button></div>'+
+  '</div>';
+}
+function moveChildStart(cid){
+  S.moveFor = (S.moveFor===cid) ? null : cid;
+  render();
+}
+function moveChildTo(gid, name, gname){
+  var cur = (S.group && S.group.group) ? S.group.group.id : '';
+  if (!cur || !gid || !S.childId) return;
+  var msg = 'نقل «'+(name||'الطفل')+'» لمجموعة «'+(gname||'')+'»؟\n\nنقل مش نسخ: كل سجلات صلواته هتتنقل معاه للمجموعة الجديدة وتتشال من المجموعة دي، والكود بتاعه بيفضل زي ما هو.\n\nالطفل لازم يقفل البرنامج ويفتحه تاني عشان يشوف المجموعة الجديدة.';
+  if (!window.confirm(msg)) return;
+  toast('جاري النقل...');
+  API.call('moveChild',{token:S.adminToken, fromGroupId:cur, toGroupId:gid, childId:S.childId}).then(function(r){
+    if (!r || !r.ok){ toast((r&&r.error)||'مش اتنقل'); return }
+    S.moveFor=null; S.childId=null; S.view='group'; S.gtab='kids';
+    toast('اتنقل '+r.name+' \u00B7 '+(r.moved||0)+' تسجيل معاه');
+    API.call('adminHome',{token:S.adminToken}).then(function(h){ if (h&&h.ok) S.home=h }).catch(function(){});
+    reloadGroup();
+  }).catch(function(e){ toast((e&&e.message)||'مش اتنقل') });
 }
 
 function openRoom(kind, from){
@@ -2666,6 +2703,9 @@ document.addEventListener('click', function(e){
     if (near('#callBtn')){ startCall(S.dmPeer, S.dmName); return }
     var e4=near('[data-room]'); if (e4){ openRoom(e4.getAttribute('data-room'), (S.view==='group'?'group':(S.view==='team'?'team':(S.view==='managers'?'managers':'adminHome')))); return }
     var e5=near('[data-delchild]'); if (e5){ delChild(e5.getAttribute('data-delchild'), e5.getAttribute('data-name')); return }
+    var emv=near('[data-movechild]'); if (emv){ moveChildStart(emv.getAttribute('data-movechild')); return }
+    var emt=near('[data-moveto]'); if (emt){ moveChildTo(emt.getAttribute('data-moveto'), emt.getAttribute('data-name'), emt.getAttribute('data-gname')); return }
+    var emc=near('#moveCancel'); if (emc){ S.moveFor=null; render(); return }
     var ed1=near('[data-delsup]'); if (ed1){ delSupervisor(ed1.getAttribute('data-delsup'), ed1.getAttribute('data-name')); return }
     var ed2=near('[data-delmanager]'); if (ed2){ delManager(ed2.getAttribute('data-delmanager'), ed2.getAttribute('data-name')); return }
     var e6=near('[data-newcode]'); if (e6){ newChildCode(e6.getAttribute('data-newcode'), e6.getAttribute('data-name')); return }

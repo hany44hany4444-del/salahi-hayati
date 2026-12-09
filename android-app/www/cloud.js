@@ -1956,6 +1956,82 @@
     });
   };
 
+  /* نقل الطفل لمجموعة تانية — نقل مش نسخ (قرار هاني):
+     مستند الطفل + الكود + العضوية + عدّاد المجموعتين في دفعة واحدة،
+     وبعدها كل سجلات صلواته بتتنقل للمجموعة الجديدة وتتشال من القديمة،
+     عشان تقرير المشرف القديم متبقاش فيه سجلات مكررة.
+     المدير والمالك بس — المشرف شايف جروبه هو بس. */
+  Cloud.moveChild = function(arg){
+    var uid = arg && arg.token, fromGid = arg && arg.fromGroupId,
+        toGid = arg && arg.toGroupId, childId = arg && arg.childId;
+    if (!childId) return Promise.resolve({ok:false, error:'الطفل مش محدد'});
+    if (!fromGid || !toGid) return Promise.resolve({ok:false, error:'اختار المجموعة الجديدة'});
+    if (fromGid === toGid) return Promise.resolve({ok:false, error:'الطفل في المجموعة دي خلاص'});
+    return requireMember(uid).then(function(m){
+      if (m.role === 'child') throw new Error('مش مسموح');
+      if (!isAdminRole(m.role)) throw new Error('نقل الطفل بين المجموعات للمدير والمالك بس');
+      var srcRef = db.collection('groups').doc(fromGid).collection('children').doc(childId);
+      return Promise.all([srcRef.get(), db.collection('groups').doc(toGid).get()]).then(function(res){
+        var d = res[0], gd = res[1];
+        if (!d.exists) throw new Error('الطفل مش موجود في المجموعة دي');
+        if (!gd.exists) throw new Error('المجموعة الجديدة مش موجودة');
+        var c = d.data() || {};
+        var nmx = nm(c.name);
+        var dstRef = db.collection('groups').doc(toGid).collection('children').doc(childId);
+        var inc = firebase.firestore.FieldValue.increment;
+        var b = db.batch();
+        b.set(dstRef, {name:nmx, code:c.code||'', used:!!c.used, uid:c.uid||null,
+                       createdAt:c.createdAt||Date.now(), by:uid, movedFrom:fromGid, movedAt:Date.now()});
+        b.delete(d.ref);
+        if (c.code) b.set(db.collection('codes').doc(String(c.code)),
+          {role:'child', name:nmx, groupId:toGid, childId:childId, used:!!c.used,
+           createdAt:c.createdAt||Date.now(), by:uid}, {merge:true});
+        if (c.uid) b.set(db.collection('members').doc(c.uid), {groupId:toGid, childId:childId}, {merge:true});
+        b.update(db.collection('groups').doc(fromGid), {kidsCount: inc(-1)});
+        b.update(db.collection('groups').doc(toGid), {kidsCount: inc(1)});
+        return b.commit().then(function(){
+          if (!c.uid) return {moved:0, days:0};
+          // دليل الأشخاص: لو الطفل مسجل في المجموعة القديمة، ننقله كمان (أفضل محاولة)
+          try{
+            db.collection('groups').doc(fromGid).collection('people').doc(c.uid).get().then(function(pd){
+              if (!pd.exists) return null;
+              var pdata = pd.data() || {}; pdata.groupId = toGid;
+              return db.collection('groups').doc(toGid).collection('people').doc(c.uid).set(pdata,{merge:true})
+                .then(function(){ return pd.ref.delete() });
+            }).catch(function(){});
+          }catch(e){}
+          return db.collection('groups').doc(fromGid).collection('log').where('uid','==',c.uid).get().then(function(q){
+            var rows = [];
+            q.forEach(function(x){
+              var data = (typeof x.data === 'function') ? (x.data() || {}) : (x.d || {});
+              rows.push({id:x.id, data:data});
+            });
+            var moved = 0, days = {};
+            var seq = Promise.resolve();
+            for (var i=0;i<rows.length;i+=400){
+              (function(chunk){
+                seq = seq.then(function(){
+                  var bb = db.batch();
+                  chunk.forEach(function(x){
+                    var data = x.data;
+                    data.groupId = toGid;
+                    bb.set(db.collection('groups').doc(toGid).collection('log').doc(x.id), data);
+                    bb.delete(db.collection('groups').doc(fromGid).collection('log').doc(x.id));
+                    moved++; if (data.date) days[data.date]=1;
+                  });
+                  return bb.commit();
+                });
+              })(rows.slice(i, i+400));
+            }
+            return seq.then(function(){ return {moved:moved, days:Object.keys(days).length} });
+          });
+        }).then(function(r){
+          return {ok:true, name:nmx, code:c.code||'', moved:r.moved||0, days:r.days||0};
+        });
+      });
+    });
+  };
+
   window.Cloud = Cloud;
   /* ===== كاش في الميموري: التنقل جوه البرنامج من غير قراءة سيرفر كل مرة ===== */
   var CACHE = {};
@@ -1974,7 +2050,7 @@
     Cloud.groupData = function(a){ return memoCall('group:'+((a&&a.groupId)||''), 300000, function(){ return _group(a) }) };
     Cloud.groupLog = function(a){ return memoCall('log:'+((a&&a.groupId)||'')+':'+((a&&a.range)||'day'), 60000, function(){ return _log(a) }) };
     Cloud.rank = function(a){ return memoCall('rank:'+((a&&a.token)||'')+':'+((a&&a.range)||'month'), 60000, function(){ return _rank(a) }) };
-    var WRITES = ['addGroup','addChild','delChild','newChildCode','addSupervisor','assignSupervisor','addManager','markPrayer','saveTemplates','chatSend','dmSend','inboxPull','supChatSend','staffSend','adminChatSend','chatDelete','supChatDelete','staffDelete','adminChatDelete','postAdhan','exportSheet'];
+    var WRITES = ['addGroup','addChild','delChild','moveChild','newChildCode','addSupervisor','assignSupervisor','addManager','markPrayer','saveTemplates','chatSend','dmSend','inboxPull','supChatSend','staffSend','adminChatSend','chatDelete','supChatDelete','staffDelete','adminChatDelete','postAdhan','exportSheet'];
     WRITES.forEach(function(n){
       var f = Cloud[n]; if (typeof f !== 'function') return;
       Cloud[n] = function(a){ Cloud.clearCache(); return f(a) };
