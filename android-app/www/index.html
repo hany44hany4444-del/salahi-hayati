@@ -348,6 +348,28 @@
 .sheet-b:active{background:#f4f1e6}
 .sheet-b.danger{color:#a3282c;border-color:#f0d3d4}
 .sheet-b.ghost{background:none;border-color:transparent;color:#6b7b74;font-weight:600}
+  .stkph{font-size:11.5px;font-weight:900;color:#0b6b4f;margin:7px 2px 4px;text-align:right}
+  .stkgrid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+  .stkt{display:flex;flex-direction:column;align-items:center;gap:1px;background:#f7faf8;border:1px solid rgba(13,79,60,.10);border-radius:12px;padding:6px 2px;cursor:pointer;line-height:1}
+  .stkt .e{font-size:25px}
+  .stkt .n{font-size:9px;font-weight:800;color:#3d5a4d;white-space:nowrap;overflow:hidden;max-width:100%}
+  .stkt:active{transform:scale(.94)}
+  .emoji-panel[data-mode="stk"]{display:block;max-height:250px}
+  .msg .stk .stkn{display:block;font-size:11.5px;font-weight:900;color:#0b6b4f;text-align:center;margin-top:3px}
+  .msg .fwdq{margin-bottom:4px}
+  .msg .fwdq .qn{font-size:11px;font-weight:900;color:#0b6b4f}
+  .fwdov{position:fixed;inset:0;background:rgba(8,30,22,.45);z-index:9999;display:flex;align-items:flex-end;justify-content:center}
+  .fwdsheet{background:#fff;width:100%;max-width:520px;border-radius:18px 18px 0 0;padding:12px 12px 18px;max-height:80vh;display:flex;flex-direction:column}
+  .fwdhead{display:flex;align-items:center;justify-content:space-between;font-size:15px;color:#0b6b4f;font-weight:900;margin-bottom:6px}
+  .fwd-x{border:none;background:#eef4f0;color:#0b6b4f;width:30px;height:30px;border-radius:50%;font-size:14px;cursor:pointer}
+  .fwdprev{font-size:12px;color:#5b6b63;background:#f4f7f5;border-radius:10px;padding:7px 9px;margin-bottom:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:rtl}
+  .fwdlist{overflow:auto}
+  .fwdrow{display:flex;align-items:center;gap:9px;width:100%;background:#fff;border:none;border-bottom:1px solid #eef2ef;padding:9px 4px;cursor:pointer;text-align:right}
+  .fwdrow .fa{width:34px;height:34px;border-radius:50%;background:#0b6b4f;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:14px;flex:0 0 34px}
+  .fwdrow .fb{display:flex;flex-direction:column;line-height:1.25}
+  .fwdrow .fb b{font-size:13.5px;color:#12261d}
+  .fwdrow .fb i{font-size:10.5px;color:#7d8c84;font-style:normal}
+  .fwdempty{font-size:12px;color:#7d8c84;padding:10px 4px;text-align:center}
 </style>
 </head>
 <body>
@@ -358,13 +380,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="101">
-<script>window.APP_VERSION="101";</script>
-<script src="fb-sdk-10.12.2.min.js?v=101"></script>
+<meta name="app-version" content="102">
+<script>window.APP_VERSION="102";</script>
+<script src="fb-sdk-10.12.2.min.js?v=102"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=101"></script>
-<script src="cloud.js?v=101"></script>
-<script src="notify.js?v=101"></script>
+<script src="localdb.js?v=102"></script>
+<script src="cloud.js?v=102"></script>
+<script src="notify.js?v=102"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -1092,7 +1114,7 @@ function qText(o){
 function msgHtml(m, me, delAttr, tapDm){
   var bot = !!m.bot, kind = m.kind || 'text';
   var body;
-  if (kind==='sticker') body = '<div class="stk" data-a="'+stkAnim(m.text)+'">'+esc(m.text)+'</div>';
+  if (kind==='sticker') body = '<div class="stk" data-a="'+stkAnim(m.text)+'">'+esc(m.text)+(stkLabel(m.text)?('<span class="stkn">'+esc(stkLabel(m.text))+'</span>'):'')+'</div>';
   else if (kind==='image') body = '<img class="chatimg" loading="lazy" decoding="async" src="'+esc(m.media||'')+'" alt="صورة">';
   else if (kind==='file') body = '<a class="chatfile" href="'+esc(m.media||'')+'" download="'+esc(m.fname||'ملف')+'">\u{1F4CE} '+esc(m.fname||'ملف')+'</a>';
   else if (kind==='voice') body = voiceHtml(m);
@@ -1106,8 +1128,10 @@ function msgHtml(m, me, delAttr, tapDm){
       '<div class="bmenu">'+
         '<button type="button" data-reply="'+esc(m.id)+'">\u21A9\uFE0F رد</button>'+
         '<button type="button" data-copy="'+esc(m.id)+'">\u{1F4CB} نسخ</button>'+
+        '<button type="button" data-fwd="'+esc(m.id)+'">\u21AA\uFE0F تحويل</button>'+
         (delAttr ? '<button type="button" class="danger" '+delAttr+'="'+esc(m.id)+'">\u{1F5D1}\uFE0F مسح</button>' : '')+
       '</div>';
+  var fwdq = (m.fwd && (m.fwd.n || m.fwd.g)) ? ('<div class="q fwdq"><span class="qn">\u21AA\uFE0F محوّلة'+(m.fwd.n?(' من '+esc(m.fwd.n)):'')+(m.fwd.g?(' \u00b7 '+esc(m.fwd.g)):'')+'</span></div>') : '';
   var q = (m.reply && (m.reply.text || m.reply.name))
     ? '<div class="q" data-qid="'+esc(m.reply.id||'')+'"><span class="qn">'+esc(m.reply.name||'')+'</span><span class="qt">'+esc(qText(m.reply))+'</span></div>'
     : '';
@@ -1116,7 +1140,7 @@ function msgHtml(m, me, delAttr, tapDm){
     (bot?'':'<div class="av">'+esc(initial)+'</div>')+
     '<div class="bub">'+
       '<div class="who'+(tapDm?' tapname':'')+'"'+(tapDm?(' data-dm="'+esc(m.uid||'')+'" data-name="'+esc(m.name)+'"'):'')+'>'+esc(m.name)+(bot?' <span class="tag">تطبيق</span>':'')+'</div>'+
-      q+body+
+      fwdq+q+body+
       '<div class="at">'+ticks+'<span>'+esc(m.time)+'</span></div>'+
     '</div>'+
     menu+
@@ -1141,6 +1165,7 @@ function composerHtml(){
     '<div class="attachrow" id="attachRow">'+
       '<button class="chip" id="attachBtn" type="button">\u{1F5BC}\uFE0F صورة</button>'+
       '<button class="chip" id="fileBtn" type="button">\u{1F4CE} ملف</button>'+
+      ((S.adminToken && CH.token && S.adminToken===CH.token) ? '<button class="chip" id="audBtn" type="button">\u{1F3A4} ملف صوتي</button>' : '')+
       '<button class="chip" id="stickerBtn2" type="button">\u2B50 ستيكر</button>'+
     '</div>'+
     '<div class="replystrip" id="replyStrip">'+
@@ -1156,7 +1181,8 @@ function composerHtml(){
       '<button class="sendbtn" id="sendMsg" type="button">\u27A4</button>'+
     '</div>'+
     '<input type="file" id="imgFile" accept="image/*" style="display:none">'+
-    '<input type="file" id="docFile" style="display:none">';
+    '<input type="file" id="docFile" style="display:none">'+
+    '<input type="file" id="audFile" accept="audio/*" style="display:none">';
 }
 
 function chatPageHtml(title, backLabel){
@@ -1953,6 +1979,7 @@ document.addEventListener('click', function(e){
   if (t.id==='attachBtn'){ pickImage(); return }
   if (t.id==='micChat'){ chatMic(); return }
   if (t.id==='stickerBtn' || t.id==='stickerBtn2'){ toggleStickers(); return }
+  if (t.id==='fwdClose'){ closeFwd(); return }
   if (t.id==='fileBtn'){ pickFile(); return }
   if (t.id==='micBtn'){ toggleRec(); return }
   if (t.id==='sendAudio'){ sendAudio(); return }
@@ -2015,6 +2042,8 @@ document.addEventListener('click', function(e){
     var es=near('[data-sup]'); if (es && es.tagName==='BUTTON'){ var sid=es.getAttribute('data-sup'); S.expandSup = (S.expandSup===sid? null : sid); render(); return }
     var ec=near('[data-supclear]'); if (ec){ clearSupGroups(ec.getAttribute('data-supclear')); return }
     var eap=near('[data-supapply]'); if (eap){ applySupGroups(eap.getAttribute('data-supapply')); return }
+    var efw=near('[data-fwd]'); if (efw){ startFwd(efw.getAttribute('data-fwd')); return }
+    var efg=near('[data-fwtgt]'); if (efg){ doFwd(efg.getAttribute('data-fwtgt')); return }
     var e9=near('[data-emo]'); if (e9){ insertEmoji(e9.getAttribute('data-emo')); return }
     var ea=near('[data-stk]'); if (ea){ sendSticker(ea.getAttribute('data-stk')); return }
     var ecp=near('[data-copy]'); if (ecp){ copyMsgById(ecp.getAttribute('data-copy')); return }
@@ -2045,6 +2074,8 @@ document.addEventListener('change', function(e){
   if (t.getAttribute && t.getAttribute('data-supg')){ toggleSupGroup(t.getAttribute('data-sup'), t.getAttribute('data-supg'), t.checked) }
   if (t.id==='imgFile'){ onImagePicked(e); return }
   if (t.id==='docFile'){ onFilePicked(e); return }
+  if (t.id==='audBtn'){ pickAudio(); return }
+  if (t.id==='audFile'){ onAudioPicked(e); return }
 });
 
 document.addEventListener('keydown', function(e){
@@ -2627,7 +2658,24 @@ function sendMsg(){
 }
 
 var EMOJIS=['\u{1F600}','\u{1F604}','\u{1F601}','\u{1F605}','\u{1F602}','\u{1F642}','\u{1F60A}','\u{1F60D}','\u{1F618}','\u{1F60E}','\u{1F917}','\u{1F932}','\u{1F54C}','\u{1F4D6}','\u{1F319}','\u2B50\uFE0F','\u2728','\u2764\uFE0F','\u{1F49A}','\u{1F44D}','\u{1F44F}','\u{1F64F}','\u{1F525}','\u{1F389}','\u{1F339}','\u2600\uFE0F','\u{1F326}','\u{1F327}','\u{1F970}','\u{1F634}','\u{1F607}','\u{1F90D}','\u{1F49B}','\u{1F9E1}','\u{1F499}','\u{1F49C}','\u{1F90E}','\u{1F5A4}','\u{1F622}','\u{1F62D}','\u{1F621}','\u{1F914}','\u{1F633}','\u{1F92D}','\u{1F609}','\u{1F60C}','\u{1F973}','\u{1F929}','\u{1F60B}','\u{1F36C}'];
-var STICKERS=['\u{1F54C}','\u{1F932}','\u{1F4D6}','\u{1F319}','\u2B50\uFE0F','\u2764\uFE0F','\u{1F44D}','\u{1F389}'];
+var STKPACKS=[
+ {id:'salah', name:'\u{1F54C} الصلاة', items:[
+  ['\u{1F54C}','مسجد'],['\u{1F4E2}','الأذان'],['\u{1F55B}','وقت الصلاة'],
+  ['\u{1F305}','الفجر'],['\u2600\uFE0F','الظهر'],['\u{1F324}\uFE0F','العصر'],
+  ['\u{1F307}','المغرب'],['\u{1F319}','العشاء'],['\u{1F932}','صلّيت'],
+  ['\u{1F64F}','دعاء'],['\u{1F4D6}','قرآن'],['\u2728','تمام']
+ ]},
+ {id:'ach', name:'\u{1F3C6} إنجازات', items:[
+  ['\u{1F3C6}','كأس'],['\u{1F3C5}','ميدالية'],['\u{1F947}','الأول'],
+  ['\u{1F948}','التاني'],['\u{1F949}','التالت'],['\u{1F31F}','نجم'],
+  ['\u{1F525}','مواظب'],['\u{1F4AA}','قوي'],['\u{1F451}','بطل'],
+  ['\u{1F389}','مبروك'],['\u2B50\uFE0F','ممتاز'],['\u2764\uFE0F','بحبك'],
+  ['\u{1F44D}','شاطر']
+ ]}
+];
+var STKLAB={}, STICKERS=[];
+STKPACKS.forEach(function(pk){ (pk.items||[]).forEach(function(it){ if(!STKLAB[it[0]]){ STKLAB[it[0]]=it[1]; STICKERS.push(it[0]) } }) });
+function stkLabel(e){ return STKLAB[String(e||'')] || '' }
 
 function buildEmojiPanel(){
   var p=$('emojiPanel'); if(!p) return;
@@ -2680,8 +2728,14 @@ function toggleStickers(){
   if (p.style.display!=='none' && p.getAttribute('data-mode')==='stk'){ p.style.display='none'; return }
   hideKeyboard();
   var h='';
-  STICKERS.forEach(function(e){ h+='<span class="stk" data-stk="'+e+'" data-a="'+stkAnim(e)+'">'+e+'</span>' });
-  p.setAttribute('data-mode','stk'); p.innerHTML=h; p.style.display='grid';
+  STKPACKS.forEach(function(pk){
+    h+='<div class="stkph">'+esc(pk.name)+'</div><div class="stkgrid">';
+    (pk.items||[]).forEach(function(it){
+      h+='<button type="button" class="stkt" data-stk="'+it[0]+'" data-a="'+stkAnim(it[0])+'"><span class="e">'+it[0]+'</span><span class="n">'+esc(it[1])+'</span></button>';
+    });
+    h+='</div>';
+  });
+  p.setAttribute('data-mode','stk'); p.innerHTML=h; p.style.display='block';
   try{ p.scrollIntoView({block:'nearest'}) }catch(e){}
 }
 function sendSticker(e){
@@ -2692,8 +2746,100 @@ function sendSticker(e){
     if(!r||!r.ok){ toast((r&&r.error)||'مبعتتش'); return } chPull(true);
   }).catch(function(er){ toast(er.message) });
 }
+var FWD=null;
+function startFwd(id){
+  var list=(CH&&CH.msgs)||[], m=null;
+  for (var i=0;i<list.length;i++){ if (String(list[i].id)===String(id)){ m=list[i]; break } }
+  if (!m){ toast('الرسالة مش موجودة'); return }
+  FWD=m; openFwdPicker();
+}
+function closeFwd(){ var o=$('fwdOv'); if(o&&o.parentNode) o.parentNode.removeChild(o); FWD=null }
+function fwdTargetsHtml(){
+  var gs=((S.home&&S.home.groups)||[]);
+  var pe=(S.people||[]).filter(function(p){ return p && p.uid && String(p.uid)!==String(myUid()) });
+  var h='';
+  if (gs.length){
+    h+='<div class="stkph">\u{1F465} جروبات</div>';
+    gs.forEach(function(g){ h+='<button type="button" class="fwdrow" data-fwtgt="g:'+esc(g.id)+'"><span class="fa">\u{1F4AC}</span><span class="fb"><b>'+esc(g.name||'جروب')+'</b><i>غرفة الجروب</i></span></button>' });
+  }
+  h+='<div class="stkph">\u{1F4E8} رسايل مباشرة</div>';
+  if (pe.length){
+    pe.forEach(function(p){ h+='<button type="button" class="fwdrow" data-fwtgt="d:'+esc(p.uid)+'"><span class="fa">'+esc(String(p.name||'?').trim().charAt(0))+'</span><span class="fb"><b>'+esc(p.name||'بدون اسم')+'</b><i>رسالة مباشرة</i></span></button>' });
+  } else {
+    h+='<div class="fwdempty">'+(S.peopleLoading?'بجيب الأسماء\u2026':'مفيش أسماء لسه')+'</div>';
+  }
+  return h;
+}
+function openFwdPicker(){
+  closeFwd();
+  var o=document.createElement('div'); o.id='fwdOv'; o.className='fwdov';
+  o.innerHTML='<div class="fwdsheet"><div class="fwdhead"><b>تحويل الرسالة</b><button type="button" id="fwdClose" class="fwd-x">\u2715</button></div>'+
+    '<div class="fwdprev">'+esc(qText(FWD).slice(0,80))+'</div>'+
+    '<div id="fwdList" class="fwdlist">'+fwdTargetsHtml()+'</div></div>';
+  o.addEventListener('click', function(ev){ if (ev.target===o) closeFwd() });
+  document.body.appendChild(o);
+  var tok=S.adminToken||S.token;
+  if (tok){
+    API.call('dmPeople',{token:tok}).then(function(r){
+      if (r&&r.ok){ S.people=r.people||[]; var l=$('fwdList'); if (l) l.innerHTML=fwdTargetsHtml() }
+    }).catch(function(){});
+  }
+}
+function fwdSrcName(){
+  if (CH.kind==='dm') return S.dmName || 'رسالة مباشرة';
+  if (CH.kind==='staff') return 'شات المشرفين';
+  if (CH.kind==='admin') return 'محادثة المديرين';
+  if (CH.kind==='sup') return 'غرفة المشرفين';
+  var gn=(S.group&&S.group.group&&S.group.group.name)||'';
+  return gn || 'غرفة المجموعة';
+}
+function doFwd(tgt){
+  var m=FWD; if (!m){ closeFwd(); return }
+  var mine = String(m.uid||'')===String(myUid());
+  var p = {token:(S.adminToken||S.token), kind:(m.kind||'text'), text:(m.text||'')};
+  if (m.media) p.media=m.media;
+  if (m.dur) p.dur=m.dur;
+  if (m.fname) p.fname=m.fname;
+  p.fwd={g:fwdSrcName()}; if (!mine && m.name) p.fwd.n=m.name;
+  var call;
+  if (String(tgt).indexOf('g:')===0){ p.groupId=String(tgt).slice(2); call=API.call('chatSend',p) }
+  else { p.peer=String(tgt).slice(2); call=API.call('dmSend',p) }
+  Promise.resolve(call).then(function(r){
+    if (!r||!r.ok){ toast((r&&r.error)||'التحويل مبعتش'); return }
+    closeFwd(); toast('اتحوّلت \u2713');
+    try{ chPull(true) }catch(e){}
+  }).catch(function(e){ toast((e&&e.message)||'التحويل مبعتش') });
+}
 function pickImage(){ var f=$('imgFile'); if(f){ f.value=''; f.click() } }
 function pickFile(){ var f=$('docFile'); if(f){ f.value=''; f.click() } }
+function pickAudio(){ var f=$('audFile'); if(f){ f.value=''; f.click() } }
+function onAudioPicked(ev){
+  var file = ev.target.files && ev.target.files[0];
+  if (!file) return;
+  if (file.size > 500000){ toast('الملف الصوتي كبير \u2014 خليه أقل من ٥٠٠ كيلو'); return }
+  var fr=new FileReader();
+  fr.onload=function(){
+    var data=String(fr.result);
+    if (data.length>780000){ toast('الملف الصوتي كبير'); return }
+    var done=false;
+    var send=function(sec){
+      if (done) return; done=true;
+      var dur = (sec && isFinite(sec) && sec>0) ? (Math.round(sec)+'ث') : '';
+      toast('بيبعت الرسالة الصوتية...');
+      chCall(chSendName(), {kind:'voice', media:data, dur:dur}).then(function(r){
+        if(!r||!r.ok){ toast((r&&r.error)||'الصوت مبعتش'); return }
+        chPull(true); toast('اتبعتت');
+      }).catch(function(er){ toast(er.message) });
+    };
+    try{
+      var a=new Audio(data);
+      a.onloadedmetadata=function(){ send(a.duration) };
+      a.onerror=function(){ send(0) };
+      setTimeout(function(){ send(0) }, 2500);
+    }catch(e){ send(0) }
+  };
+  fr.readAsDataURL(file);
+}
 function onFilePicked(ev){
   var file = ev.target.files && ev.target.files[0];
   if (!file) return;
@@ -2768,8 +2914,13 @@ function chatMic(){
 
 function delMsg(id){
   chCall(chDelName(), {id:id}).then(function(r){
-    if (r&&r.ok){ toast('اتمسحت'); chPull(true) } else { toast('مش اتمسحت') }
-  }).catch(function(e){ toast(e.message) });
+    if (!r || !r.ok){ toast((r&&r.error)||'مش اتمسحت'); return }
+    chPull(true);
+    setTimeout(function(){
+      var still = (CH.msgs||[]).some(function(m){ return m.id===id });
+      toast(still ? 'مش اتمسحت — جرّب تاني' : 'اتمسحت');
+    }, 1200);
+  }).catch(function(e){ toast((e&&e.message)||'مش اتمسحت') });
 }
 
 function tplKey(){ return (S.gtab && S.gtab.length>3) ? S.gtab.slice(3) : '' }
