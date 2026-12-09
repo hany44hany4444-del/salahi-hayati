@@ -408,6 +408,39 @@
     });
     });
   };
+  // المحادثات المباشرة: تعليم مقروء + مسح (المسح للمالك والمديرين، زي القواعد)
+  Cloud.dmSeen = function(arg){
+    var peer = String((arg&&arg.peer)||''), ids = (arg&&arg.ids)||[];
+    if (!ids.length) return Promise.resolve({ok:true});
+    return signedIn().then(function(u){
+      var uid = u && u.uid;
+      return requireMember(uid).then(function(){
+        var pair = dmPair(uid, peer);
+        if (!pair) throw new Error('مفيش شخص');
+        var col = db.collection('dms').doc(pair).collection('msgs');
+        return Promise.all(ids.slice(0,30).map(function(id){
+          return col.doc(id).update({seen: firebase.firestore.FieldValue.arrayUnion(uid)}).catch(function(){});
+        })).then(function(){ return {ok:true} });
+      });
+    });
+  };
+  Cloud.dmDelete = function(arg){
+    var peer = String((arg&&arg.peer)||''), id = (arg&&arg.id)||'';
+    return signedIn().then(function(u){
+      var uid = u && u.uid;
+      return requireMember(uid).then(function(m){
+        if (!isAdminRole(m.role)) throw new Error('مسح رسايل المحادثات للمالك والمديرين بس');
+        var pair = dmPair(uid, peer);
+        if (!pair || !id) throw new Error('مفيش رسالة');
+        var ref = db.collection('dms').doc(pair).collection('msgs').doc(String(id));
+        // الحذف على مستند مش موجود بيرجع نجاح — فبنتأكد الأول
+        return ref.get().then(function(snap){
+          if (!snap.exists) return {ok:false, error:'الرسالة مش موجودة في المحادثة دي'};
+          return ref.delete().then(function(){ return {ok:true} });
+        });
+      });
+    });
+  };
   // وارد المحادثات المباشرة: كل واحد بيقرا الوارد بتاعه هو بس
   Cloud.inboxPull = function(arg){
     return signedIn().then(function(u){ var uid = u && u.uid;

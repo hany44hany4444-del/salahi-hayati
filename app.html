@@ -2029,16 +2029,16 @@ document.addEventListener('click', function(e){
     var eq=near('[data-qid]'); if (eq){ jumpToMsg(eq.getAttribute('data-qid')); return }
     if (t.id==='replyCancel'){ REPLY=null; setReplyStrip(); return }
     var ep=near('[data-play]'); if (ep){ var au=ep.parentNode.querySelector('audio'); if(au){ if(au.paused){ au.play(); ep.textContent='\u275A\u275A' } else { au.pause(); ep.textContent='\u25B6' } } return }
-    var e7=near('[data-delmsg]'); if (e7){ delMsg(e7.getAttribute('data-delmsg')); return }
+    var e7=near('[data-delmsg]'); if (e7){ closeMenus(); delMsg(e7.getAttribute('data-delmsg')); return }
     var e8=near('[data-pray]'); if (e8){ markPrayer(e8.getAttribute('data-pray')); return }
     var es=near('[data-sup]'); if (es && es.tagName==='BUTTON'){ var sid=es.getAttribute('data-sup'); S.expandSup = (S.expandSup===sid? null : sid); render(); return }
     var ec=near('[data-supclear]'); if (ec){ clearSupGroups(ec.getAttribute('data-supclear')); return }
     var eap=near('[data-supapply]'); if (eap){ applySupGroups(eap.getAttribute('data-supapply')); return }
-    var efw=near('[data-fwd]'); if (efw){ startFwd(efw.getAttribute('data-fwd')); return }
+    var efw=near('[data-fwd]'); if (efw){ closeMenus(); startFwd(efw.getAttribute('data-fwd')); return }
     var efg=near('[data-fwtgt]'); if (efg){ doFwd(efg.getAttribute('data-fwtgt')); return }
     var e9=near('[data-emo]'); if (e9){ insertEmoji(e9.getAttribute('data-emo')); return }
     var ea=near('[data-stk]'); if (ea){ sendSticker(ea.getAttribute('data-stk')); return }
-    var ecp=near('[data-copy]'); if (ecp){ copyMsgById(ecp.getAttribute('data-copy')); return }
+    var ecp=near('[data-copy]'); if (ecp){ closeMenus(); copyMsgById(ecp.getAttribute('data-copy')); return }
     var ae=t.getAttribute('data-eye');
     if (ae){ var inp=$(ae); if (inp){ var show=(inp.type==='password'); inp.type=show?'text':'password'; t.textContent=show?'🙈':'👁' } return }
   }
@@ -2494,8 +2494,8 @@ function jumpToMsg(id){
 
 function chListName(){ return CH.kind==='dm' ? 'dmList' : (CH.kind==='sup' ? 'supChatList' : (CH.kind==='staff' ? 'staffList' : (CH.kind==='admin' ? 'adminChatList' : 'chatList'))); }
 function chSendName(){ return CH.kind==='dm' ? 'dmSend' : (CH.kind==='sup' ? 'supChatSend' : (CH.kind==='staff' ? 'staffSend' : (CH.kind==='admin' ? 'adminChatSend' : 'chatSend'))); }
-function chDelName(){ return CH.kind==='sup' ? 'supChatDelete' : (CH.kind==='staff' ? 'staffDelete' : (CH.kind==='admin' ? 'adminChatDelete' : 'chatDelete')); }
-function chSeenName(){ return CH.kind==='sup' ? 'supChatSeen' : (CH.kind==='staff' ? 'staffSeen' : (CH.kind==='admin' ? 'adminChatSeen' : 'chatSeen')); }
+function chDelName(){ return CH.kind==='dm' ? 'dmDelete' : (CH.kind==='sup' ? 'supChatDelete' : (CH.kind==='staff' ? 'staffDelete' : (CH.kind==='admin' ? 'adminChatDelete' : 'chatDelete'))); }
+function chSeenName(){ return CH.kind==='dm' ? 'dmSeen' : (CH.kind==='sup' ? 'supChatSeen' : (CH.kind==='staff' ? 'staffSeen' : (CH.kind==='admin' ? 'adminChatSeen' : 'chatSeen'))); }
 
 function chCall(name, arg){
   arg = arg || {};
@@ -2510,6 +2510,7 @@ function chCall(name, arg){
 }
 
 function chStop(){ if (CH.timer){ clearInterval(CH.timer); CH.timer=null } }
+function closeMenus(){ try{ document.querySelectorAll('.bmenu').forEach(function(x){ x.style.display='none' }) }catch(e){} }
 
 function chOpen(kind, gid, token, me, peer){
   chStop();
