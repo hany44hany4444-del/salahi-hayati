@@ -3420,7 +3420,8 @@ function chPull(first){
       var b0=$('msgs');
       if (b0){
         var msg = String((r&&r.error)||'مش مسموح');
-        if (msg==='session-mismatch'){ forceRelogin('الجلسة على الجهاز خلصت — دخل بالاسم وكلمة السر تاني.'); return }
+        // منعملش خروج تلقائي — بنعرض كارت فيه زرار «خروج ودخول تاني» والطفل يقرر
+        if (msg==='session-mismatch'){ chatDenied(b0, {ok:true, exists:false}, CH.gid); return }
         if (msg.indexOf('permission') > -1 || msg.indexOf('insufficient') > -1){
           b0.innerHTML = loadingHtml('بنتأكد من صلاحية حسابك\u2026');
           API.call('whoAmI', {token: CH.token}).then(function(w){ chatDenied(b0, w, CH.gid) })

@@ -140,13 +140,14 @@
           return memberOf(uid);
         }).then(function(m2){
           if (m2) return m2;
-          // سجل العضو مش موجود للجلسة دي: لو الجلسة مجهولة أو مش حساب حقيقي
-          // يبقى الهوية المحفوظة على الجهاز بايظة — بنمسحها والتطبيق يروح للدخول.
-          if (u && (u.isAnonymous || !(u.email || (u.providerData && u.providerData.length)))){
-            try{ ['salah_admin','salah_token','salah_name'].forEach(function(k){ localStorage.removeItem(k) }) }catch(e){}
+          // سجل العضو مش موجود للجلسة دي. قاعدة هاني: قراءة فاشلة مش معناها خروج.
+          // بنحاول تالتة بعد لحظة، ومبنمسحش الهوية من الجهاز — الشاشة بتعرض زرار «دخل تاني» بنفسه.
+          return new Promise(function(res){ setTimeout(res, 1200) }).then(function(){
+            return memberOf(uid);
+          }).then(function(m3){
+            if (m3) return m3;
             var er = new Error('session-mismatch'); er.code = 'session-mismatch'; throw er;
-          }
-          throw new Error('الجلسة انتهت');
+          });
         });
       });
     });
