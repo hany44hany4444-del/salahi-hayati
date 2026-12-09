@@ -477,13 +477,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="189">
-<script>window.APP_VERSION="189";</script>
-<script src="fb-sdk-10.12.2.min.js?v=189"></script>
+<meta name="app-version" content="190">
+<script>window.APP_VERSION="190";</script>
+<script src="fb-sdk-10.12.2.min.js?v=190"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=189"></script>
-<script src="cloud.js?v=189"></script>
-<script src="notify.js?v=189"></script>
+<script src="localdb.js?v=190"></script>
+<script src="cloud.js?v=190"></script>
+<script src="notify.js?v=190"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -1065,10 +1065,71 @@ function pbarLoad(){
   var d=new Date(); var key=d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate();
   if (PBAR.t && PBAR.day===key){ pbarRefresh(); return }
   API.call('prayerTimes',{}).then(function(r){
-    if (r && r.ok){ PBAR.t=r.times; PBAR.day=key; pbarRefresh() }
+    if (r && r.ok){ PBAR.t=r.times; PBAR.day=key; pbarRefresh(); try{ notifSync() }catch(e){} }
   }).catch(function(){});
 }
-setInterval(function(){ pbarLoad(); pbarRefresh() }, 60000);
+setInterval(function(){ pbarLoad(); pbarRefresh(); notifSync() }, 60000);
+
+/* ---------- v190: إشعار محلي على تليفون الطفل وقت كل صلاة ---------- */
+var NOTIF = { ids:[], last:0, busy:false };
+var NOTIF_K = 'salah_notif_ids';
+function notifPl(){
+  try{
+    if (window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.LocalNotifications)
+      return Capacitor.Plugins.LocalNotifications;
+  }catch(e){}
+  return null;
+}
+function notifCancelAll(){
+  var pl = notifPl(); if (!pl) return;
+  var ids = [];
+  try{ ids = JSON.parse(localStorage.getItem(NOTIF_K)||'[]') }catch(e){}
+  if (!ids.length) return;
+  try{ pl.cancel({notifications: ids.map(function(n){ return {id:n} })}).catch(function(){}) }catch(e){}
+  try{ localStorage.removeItem(NOTIF_K) }catch(e){}
+}
+function notifSync(){
+  var pl = notifPl(); if (!pl) return;
+  if (!S.token || (S.role!=='child')) return;
+  if (NOTIF.busy) return;
+  if (NOTIF.last && (Date.now()-NOTIF.last) < 30*60*1000) return;
+  NOTIF.busy = true;
+  var finish = function(){ NOTIF.busy = false };
+  pl.checkPermissions().then(function(p){
+    if (p && p.display === 'granted') return p;
+    return pl.requestPermissions();
+  }).then(function(p){
+    if (!p || p.display !== 'granted'){ finish(); return }
+    return API.call('prayerTimes',{}).then(function(r){
+      if (!r || !r.ok || !r.times){ finish(); return }
+      var plan = [], now = Date.now(), today = new Date();
+      var AR = {fajr:'الفجر', dhuhr:'الظهر', asr:'العصر', maghrib:'المغرب', isha:'العشاء'};
+      var add = function(dayOffset, times, base){
+        if (!times) return;
+        ['fajr','dhuhr','asr','maghrib','isha'].forEach(function(k, i){
+          var hm = String(times[k]||''); if (hm.length<5) return;
+          var d = new Date(today.getFullYear(), today.getMonth(), today.getDate()+dayOffset,
+                           parseInt(hm.slice(0,2),10), parseInt(hm.slice(3,5),10), 0, 0);
+          if (d.getTime() <= now + 60000) return;
+          plan.push({ id: base + i, title:'صلاتي حياتي', body:'حان وقت '+AR[k]+'، صلّيت؟',
+                      schedule:{ at: d.getTime(), allowWhileIdle:true },
+                      channelId:'prayer' });
+        });
+      };
+      add(0, r.times, 7100);
+      add(1, r.tomorrow, 7200);
+      if (!plan.length){ finish(); return }
+      try{ pl.createChannel({ id:'prayer', name:'مواقيت الصلاة', importance:4, visibility:1, vibration:true }).catch(function(){}) }catch(e){}
+      notifCancelAll();
+      return pl.schedule({notifications: plan}).then(function(){
+        NOTIF.last = Date.now();
+        try{ localStorage.setItem(NOTIF_K, JSON.stringify(plan.map(function(n){ return n.id }))) }catch(e){}
+        finish();
+      }).catch(function(){ finish() });
+    });
+  }).catch(function(){ finish() });
+}
+
 
 function idSub(){
   var rr = S.role || (S.home && S.home.role) || '';
@@ -3301,6 +3362,7 @@ function doLogout(){
   try { if (window.LDB) LDB.clearPrefix('', 'rec_') } catch(e){}
   try { localStorage.removeItem(OUTBOX.k); } catch(e){}
   chReset();
+  try { notifCancelAll() } catch(e){}
   try { API.call('signOutOwner',{}).catch(function(){}) } catch(e){}
   S.token=null; S.adminToken=null; S.home=null; S.group=null; S.role=null; S.adminName=null; S.homeStale=false;
   S.people=null; S.peopleLoading=false; S.peopleErr=null; S.sheet=null; try{ closeSheet() }catch(e){}

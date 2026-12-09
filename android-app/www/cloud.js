@@ -677,9 +677,25 @@
 
   Cloud.prayerTimes = function(){
     return adhanTimes().then(function(t){
-      return {ok:true, times:{fajr:t.fajr, dhuhr:t.dhuhr, asr:t.asr, maghrib:t.maghrib, isha:t.isha}, now:nowHM()};
+      var out={ok:true, times:{fajr:t.fajr, dhuhr:t.dhuhr, asr:t.asr, maghrib:t.maghrib, isha:t.isha}, now:nowHM()};
+      // v190: مواقيت بكرة كمان — عشان إشعارات التليفون تتظبط ليومين قدام
+      return tomorrowTimes().then(function(t2){ if (t2) out.tomorrow=t2; return out })
+        .catch(function(){ return out });
     });
   };
+  var TOM={cache:null, day:''};
+  function tomorrowTimes(){
+    var d=new Date(Date.now()+86400000);
+    var key=d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();
+    if (TOM.cache && TOM.day===key) return Promise.resolve(TOM.cache);
+    var ds=('0'+d.getDate()).slice(-2)+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+d.getFullYear();
+    var url='https://api.aladhan.com/v1/timingsByCity?city=Cairo&country=Egypt&method=5&date='+ds;
+    return fetch(url).then(function(r){ return r.json() }).then(function(j){
+      var t=j.data.timings;
+      var m={fajr:cut(t.Fajr), dhuhr:cut(t.Dhuhr), asr:cut(t.Asr), maghrib:cut(t.Maghrib), isha:cut(t.Isha)};
+      TOM.cache=m; TOM.day=key; return m;
+    });
+  }
 
   /* ---------- الغرف ---------- */
   function cleanReply(rp){
