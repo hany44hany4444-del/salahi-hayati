@@ -255,7 +255,14 @@
   .msg .stk[data-a="2"]{animation-name:stkPulse}
   .msg .stk[data-a="3"]{animation-name:stkWiggle}
   .msg .stk[data-a="4"]{animation-name:stkSpin}
-  .vcap{font:600 13px/1.5 system-ui,-apple-system,'Segoe UI',sans-serif;margin-top:6px;color:#123a2c;white-space:pre-wrap;word-break:break-word;text-align:start}
+  .aiT{table-layout:fixed;width:100%}
+.aiT th,.aiT td{padding:5px 3px;font-size:11px;white-space:normal;word-break:break-word}
+.aiT th:nth-child(1),.aiT td:nth-child(1){width:32%}
+.aiT th:nth-child(2),.aiT td:nth-child(2){width:23%}
+.aiT th:nth-child(3),.aiT td:nth-child(3){width:19%;white-space:nowrap}
+.aiT th:nth-child(4),.aiT td:nth-child(4){width:26%}
+.aiT .ain{font-size:10.5px;color:#5a6b64;margin-top:3px}
+.vcap{font:600 13px/1.5 system-ui,-apple-system,'Segoe UI',sans-serif;margin-top:6px;color:#123a2c;white-space:pre-wrap;word-break:break-word;text-align:start}
 .voice{display:flex;align-items:center;gap:8px;min-width:170px;padding:2px 0}
   .voice .play{width:32px;height:32px;border-radius:50%;border:none;background:#0b6b4f;color:#fff;font-size:12px;cursor:pointer;flex:0 0 auto;line-height:1}
   .wave{display:flex;align-items:center;gap:2px;height:22px;flex:1}
@@ -2472,11 +2479,12 @@ function aiSheetCard(){
     '<button class="btn sm ghost" id="aiSheetClose" style="margin-top:8px">إغلاق</button></div>';
   var rows = (d.rows||[]).map(function(r){
     return '<tr><td>'+esc(r.child||'')+'</td><td>'+esc(r.prayer||'')+'</td><td class="code">'+esc(r.time||'')+'</td>'+
-      '<td>'+esc(r.status||'')+'</td><td style="max-width:180px;font-size:12px;color:#5a6b64">'+esc(r.note||'')+'</td></tr>';
+      '<td><span class="chip '+(r.status==='صلّى'?'ok':(r.status==='فاتت'?'miss':'wait'))+'">'+esc(r.status||'')+'</span>'+
+        (r.note?'<div class="ain">'+esc(r.note)+'</div>':'')+'</td></tr>';
   }).join('') || '<tr><td colspan="5" class="empty">مفيش صفوف</td></tr>';
   return '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:6px">ملخص جروك</h2>'+
     (d.summary ? '<p style="font-size:13px;color:#3c4f47;margin:0 0 8px">'+esc(d.summary)+'</p>' : '')+
-    '<div class="tscroll"><table class="table"><thead><tr><th>الطفل</th><th>الصلاة</th><th>الوقت</th><th>الحالة</th><th>ملاحظة</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+    '<div><table class="table aiT"><thead><tr><th>الطفل</th><th>الصلاة</th><th>الوقت</th><th>الحالة</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
     (d.ai===false ? '<p class="hint">الموديل مش متاح دلوقتي — دي نفس صفوف الشيت من غير ملاحظات.</p>' : '')+
     '<button class="btn sm ghost" id="aiSheetClose" style="margin-top:8px;width:auto">إغلاق</button></div>';
 }
