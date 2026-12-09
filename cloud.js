@@ -38,15 +38,36 @@
     });
     return AUTH_READY;
   }
+  // الجهاز ده كان عليه حساب قبل كده؟
+  function hadSavedAccount(){
+    try{
+      for (var i=0;i<localStorage.length;i++){
+        if (String(localStorage.key(i)||'').indexOf('salah_')===0) return true;
+      }
+    }catch(e){}
+    return false;
+  }
   function signedIn(){
     // الجلسة الحالية الأول: لو المستخدم دخل بعد ما التطبيق فتح، الكاش
     // بتاع أول تحميل (اللي ممكن يكون فاضي) مينفعش يلغيه ويدخل مجهول من جديد
     var cur = auth.currentUser;
     if (cur) return Promise.resolve(cur);
+    var saved = hadSavedAccount();
     return authReady().then(function(u){
       if (u) return u;
       var c2 = auth.currentUser;
       if (c2) return c2;
+      // **مهم**: على جهاز عليه حساب، الدخول المجهول بيدوس على الجلسة الحقيقية
+      // اللي لسه بترجع من التخزين (بيحصل على تليفون بطيء أول ما التطبيق يفتح)،
+      // وبعدها كل قراءة بتبقى بهوية مجهولة ملهاش سجل عضو = «الجلسة انتهت».
+      // فبنسيب الجلسة الحقيقية تيجي بدل ما نعمل مجهولة.
+      if (saved){
+        return new Promise(function(res){ setTimeout(res, 2500) }).then(function(){
+          if (auth.currentUser) return auth.currentUser;
+          AUTH_READY = null;
+          return authReady().then(function(u3){ return u3 || null });
+        });
+      }
       return auth.signInAnonymously().then(function(c){ return c.user });
     });
   }
