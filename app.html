@@ -1451,7 +1451,8 @@ function viewProfile(){
   var p = S.profile;
   if (!p) return '<div class="wrap">'+brand()+'<div class="card"><div class="hint">بجيب بياناتك…</div></div></div>';
   var owner = (p.role==='owner');
-  var cred = p.hasCred
+  var hasCred = !!(p.hasCred || owner || (p.username && p.username.length));
+  var cred = hasCred
     ? ('<div class="pw" style="margin-bottom:8px"><input id="pwOld" type="password" placeholder="كلمة السر الحالية" autocomplete="current-password"><button class="eye" type="button" data-eye="pwOld">\u{1F441}</button></div>'+
        '<div class="pw"><input id="pwNew" type="password" placeholder="كلمة السر الجديدة" autocomplete="new-password"><button class="eye" type="button" data-eye="pwNew">\u{1F441}</button></div>'+
        '<div id="pwMsg" class="hint" style="margin-top:6px;min-height:14px"></div>'+

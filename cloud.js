@@ -250,10 +250,12 @@
   /* ---------- البروفايل: صورة + كلمة سر ---------- */
   Cloud.profileGet = function(arg){
     return requireMember(arg && arg.token).then(function(m){
-      var u = auth.currentUser;
-      var has = hasPassword(u);
-      return {ok:true, uid:(u&&u.uid)||'', name:nm(m.name), role:m.role||'',
-              photo:String(m.photo||''), hasCred:has, email:String((u&&u.email)||'')};
+      // بنستنى الجلسة تبقى جاهزة، وبعدين نشوف هل فيه كلمة سر (من الحساب نفسه أو من اسم مستخدم محفوظ)
+      return signedIn().then(function(u){
+        var has = hasPassword(u) || !!(m && m.username) || (m && m.role==='owner');
+        return {ok:true, uid:(u&&u.uid)||'', name:nm(m.name), role:m.role||'',
+                photo:String(m.photo||''), hasCred:!!has, email:String((u&&u.email)||'')};
+      });
     });
   };
   Cloud.setPhoto = function(arg){
