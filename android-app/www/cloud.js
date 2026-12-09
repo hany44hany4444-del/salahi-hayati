@@ -663,6 +663,18 @@
     });
   };
 
+  // إعدادات التفريغ (المفتاح) — الأعضاء بس يقرأوها، والإدارة بس تعدلها
+  Cloud.transcribeCfg = function(arg){
+    var uid = arg && arg.token;
+    return requireMember(uid).then(function(){
+      return db.collection('config').doc('transcribe').get().then(function(d){
+        if (!d.exists) return {ok:false, error:'إعدادات التفريغ مش موجودة'};
+        var c = d.data()||{};
+        return {ok:true, key:String(c.key||''), model:String(c.model||'whisper-large-v3-turbo')};
+      }).catch(function(e){ return {ok:false, error:String((e&&e.message)||'مش قادر أقرا إعدادات التفريغ')} });
+    });
+  };
+
   Cloud.prayerTimes = function(){
     return adhanTimes().then(function(t){
       return {ok:true, times:{fajr:t.fajr, dhuhr:t.dhuhr, asr:t.asr, maghrib:t.maghrib, isha:t.isha}, now:nowHM()};

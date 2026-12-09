@@ -477,13 +477,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="187">
-<script>window.APP_VERSION="187";</script>
-<script src="fb-sdk-10.12.2.min.js?v=187"></script>
+<meta name="app-version" content="188">
+<script>window.APP_VERSION="188";</script>
+<script src="fb-sdk-10.12.2.min.js?v=188"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=187"></script>
-<script src="cloud.js?v=187"></script>
-<script src="notify.js?v=187"></script>
+<script src="localdb.js?v=188"></script>
+<script src="cloud.js?v=188"></script>
+<script src="notify.js?v=188"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -3936,8 +3936,9 @@ function chatMic(){
         var afterChat=function(){
         if (!prayer) return;
         var big = b64.length>320000;
+        var writeLog=function(txt){
         // لو الصوت كبير، السجل بيتكتب من غير صوت والمشرف يشوف إن الصوت في المحادثة
-        var note = (SPEECH.text||'') + (big ? ' (الصوت في المحادثة)' : '');
+        var note = (txt||'') + (big ? ' (الصوت في المحادثة)' : '');
         API.call('voiceReport',{token:S.token, prayer:prayer, parsedPrayer:prayer, heard:'', confirm:true,
             audio:(big?'':b64), mime:mime, text:note, noBless:!!chatOk, keepAudio:true, groupId:gid}).then(function(vr){
           if (vr && vr.ok){
@@ -3952,6 +3953,12 @@ function chatMic(){
             toast('التسجيل اتحفظ على الجهاز وهيترفع لوحده: '+String((vr&&vr.error)||''));
           }
         }).catch(function(){ toast('التسجيل اتحفظ على الجهاز وهيترفع لوحده') });
+        };
+        if (SPEECH.text){ writeLog(SPEECH.text) }
+        else {
+          toast('بيتفّرغ الكلام…');
+          transcribeBlob(blob, function(txt){ writeLog(txt) }, function(m){ toast(m) });
+        }
         };
         if (data.length<=780000){
           chCall(chSendName(), {kind:'voice', media:data, dur:sec+'ث', prayer:prayer||undefined}).then(function(r){
@@ -4083,6 +4090,56 @@ function startSpeech(){
     r.start();
     SPEECH.rec = r; SPEECH.supported = true;
   } catch(e){ SPEECH.supported = false }
+}
+// تفريغ المقطع بعد التسجيل على Groq Whisper (الخطة المجانية: 8 ساعات صوت/يوم)
+// المفتاح مش في الكود: بيتقري من إعدادات محفوظة في قاعدة البيانات (الإدارة بس تعدلها)
+var GROQ_CFG = {key:'', at:0, busy:false, waiters:[]};
+function groqKey(cb){
+  try{
+    if (GROQ_CFG.key && (Date.now()-GROQ_CFG.at) < 3600000){ cb(GROQ_CFG.key); return }
+    GROQ_CFG.waiters.push(cb);
+    if (GROQ_CFG.busy) return;
+    GROQ_CFG.busy = true;
+    API.call('transcribeCfg',{token:S.token}).then(function(r){
+      GROQ_CFG.busy=false;
+      if (r && r.ok && r.key){ GROQ_CFG.key=r.key; GROQ_CFG.at=Date.now() }
+      var ws=GROQ_CFG.waiters; GROQ_CFG.waiters=[];
+      ws.forEach(function(f){ try{ f(GROQ_CFG.key) }catch(e){} });
+    }).catch(function(){
+      GROQ_CFG.busy=false;
+      var ws=GROQ_CFG.waiters; GROQ_CFG.waiters=[];
+      ws.forEach(function(f){ try{ f('') }catch(e){} });
+    });
+  }catch(e){ cb('') }
+}
+function transcribeBlob(blob, done, onErr){
+  done = done || function(){};
+  try{
+    if (!blob || !blob.size){ done(''); return }
+    groqKey(function(k){ transcribeWith(blob, k, done, onErr) });
+  }catch(e){ done('') }
+}
+function transcribeWith(blob, GROQ_KEY, done, onErr){
+  try{
+    if (!GROQ_KEY){ if (onErr) onErr('التفريغ مش متظبط على السيرفر'); done(''); return }
+    if (blob.size > 25*1024*1024){ if (onErr) onErr('التسجيل أكبر من 25 ميجا'); done(''); return }
+    var fd = new FormData();
+    var ext = (String(blob.type).indexOf('ogg')>-1) ? 'ogg' : ((String(blob.type).indexOf('mp4')>-1 || String(blob.type).indexOf('m4a')>-1) ? 'm4a' : 'webm');
+    fd.append('file', blob, 'rec.'+ext);
+    fd.append('model','whisper-large-v3-turbo');
+    fd.append('language','ar');
+    fd.append('response_format','json');
+    var finished=false;
+    var fin=function(t){ if (finished) return; finished=true; done(String(t||'').replace(/\s+/g,' ').trim()) };
+    var to=setTimeout(function(){ fin('') }, 25000);
+    fetch('https://api.groq.com/openai/v1/audio/transcriptions',{method:'POST',headers:{Authorization:'Bearer '+GROQ_KEY},body:fd})
+      .then(function(r){ return r.json().then(function(j){ return {ok:r.ok, j:j} }) })
+      .then(function(x){
+        clearTimeout(to);
+        if (!x.ok){ if (onErr) onErr('التفريغ مش متاح دلوقتي: '+String((x.j&&x.j.error&&x.j.error.message)||'')); fin(''); return }
+        fin(x.j && x.j.text);
+      }).catch(function(e){ clearTimeout(to); if (onErr) onErr('النت مش راضي يفرّغ التسجيل'); fin('') });
+  }catch(e){ done('') }
 }
 function stopSpeech(){
   if (SPEECH.native){
@@ -4917,7 +4974,8 @@ function sendAudio(confirmed){
   var reader=new FileReader();
   reader.onloadend=function(){
     var base64=String(reader.result).split(',')[1]||'';
-    API.call('voiceReport',{token:S.token, prayer:REC.prayer, parsedPrayer:parsedPrayer, heard:heard, confirm:!!confirmed, audio:base64, mime:REC.blob.type, text:SPEECH.text||'', noBless:(S.view==='chat'||S.view==='room'||S.view==='proom'), groupId:(REC.gid||S.groupId||(S.group&&S.group.id)||'')}).then(function(r){
+    var go=function(txt){
+    API.call('voiceReport',{token:S.token, prayer:REC.prayer, parsedPrayer:parsedPrayer, heard:heard, confirm:!!confirmed, audio:base64, mime:REC.blob.type, text:(txt||''), noBless:(S.view==='chat'||S.view==='room'||S.view==='proom'), groupId:(REC.gid||S.groupId||(S.group&&S.group.id)||'')}).then(function(r){
       if (r && r.ok){
         try{ if (REC.outboxId){ obRemove(REC.outboxId); REC.outboxId=null } }catch(e){}
         var inChat = isChatView();
@@ -4931,6 +4989,10 @@ function sendAudio(confirmed){
       else if (r && r.needConfirm){ askConfirmPrayer(r.suggest || parsedPrayer) }
       else { saState(false,'ابعت'); recFail((r&&r.error)||'حصلت مشكلة') }
     }).catch(function(e){ saState(false,'ابعت'); recFail((e&&e.message)||'حصلت مشكلة') });
+    };
+    // مفيش نص من محرك الجهاز؟ نفرّغ المقطع بعد التسجيل
+    if (SPEECH.text){ go(SPEECH.text) }
+    else { saState(true,'بيتفّرغ…'); transcribeBlob(REC.blob, function(t){ saState(true,'بيبعت…'); go(t) }, function(m){ recFail(m) }) }
   };
   reader.readAsDataURL(REC.blob);
 }

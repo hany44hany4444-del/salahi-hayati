@@ -15,6 +15,12 @@ service cloud.firestore {
         && request.auth.token.get('email', '') == 'hany44hany4444@gmail.com';
     }
 
+    // إعدادات عامة للقراءة (زي إعدادات التفريغ)، والتعديل للإدارة بس
+    match /config/{docId} {
+      allow get: if signedIn();
+      allow write: if isAdmin();
+    }
+
     // أكواد الدعوة: القراءة بالكود نفسه بس (مفيش list)، والتحديد إنه استُخدم مرة واحدة
     match /codes/{code} {
       // الكود اللي لسه ما استخدمش أي حد مسجل يقراه عشان يدخل بيه.
