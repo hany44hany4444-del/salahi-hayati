@@ -3425,6 +3425,7 @@ function chatMic(){
     rec.ondataavailable=function(e){ if (e.data && e.data.size) CREC.chunks.push(e.data) };
     setTimeout(function(){ try{ if (rec.state==='recording') rec.stop() }catch(e){} }, 45000);
     rec.onstop=function(){
+      try{ setMicUI(false) }catch(e){}
       stream.getTracks().forEach(function(t){ t.stop() });
       var sec=Math.max(1, Math.round((Date.now()-CREC.t0)/1000));
       var blob=new Blob(CREC.chunks,{type:'audio/webm'});
@@ -4122,6 +4123,9 @@ function initBackButton(){
 
 function stopRec(){
   if (REC.timer){ clearInterval(REC.timer); REC.timer=null }
+  // زر التسجيل لازم يرجع شكله العادي مهما حصل (كان بيفضل عليه علامة التوقف)
+  try{ var mb=$('micBtn'); if (mb) mb.classList.remove('rec') }catch(e){}
+  try{ var rt=$('recTimer'); if (rt && !REC.blob) rt.textContent='' }catch(e){}
   if (REC.recorder && REC.recorder.state!=='inactive'){ try{ REC.recorder.stop() }catch(e){} }
   if (REC.stream){ REC.stream.getTracks().forEach(function(t){t.stop()}); REC.stream=null }
 }
@@ -4154,6 +4158,7 @@ function toggleRec(){
     startSpeech();
     $('micBtn').classList.add('rec');
     REC.timer = setInterval(function(){
+      if (REC.recorder && REC.recorder.state !== 'recording'){ try{ $('micBtn').classList.remove('rec') }catch(e){} }
       REC.sec++;
       $('recTimer').textContent='بيسجل… '+REC.sec+' ثانية';
       if (REC.sec>=30){ try{ REC.recorder.stop() }catch(e){} }

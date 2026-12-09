@@ -420,13 +420,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="137">
-<script>window.APP_VERSION="137";</script>
-<script src="fb-sdk-10.12.2.min.js?v=137"></script>
+<meta name="app-version" content="138">
+<script>window.APP_VERSION="138";</script>
+<script src="fb-sdk-10.12.2.min.js?v=138"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=137"></script>
-<script src="cloud.js?v=137"></script>
-<script src="notify.js?v=137"></script>
+<script src="localdb.js?v=138"></script>
+<script src="cloud.js?v=138"></script>
+<script src="notify.js?v=138"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -3435,6 +3435,7 @@ function chatMic(){
     rec.ondataavailable=function(e){ if (e.data && e.data.size) CREC.chunks.push(e.data) };
     setTimeout(function(){ try{ if (rec.state==='recording') rec.stop() }catch(e){} }, 45000);
     rec.onstop=function(){
+      try{ setMicUI(false) }catch(e){}
       stream.getTracks().forEach(function(t){ t.stop() });
       var sec=Math.max(1, Math.round((Date.now()-CREC.t0)/1000));
       var blob=new Blob(CREC.chunks,{type:'audio/webm'});
@@ -4132,6 +4133,9 @@ function initBackButton(){
 
 function stopRec(){
   if (REC.timer){ clearInterval(REC.timer); REC.timer=null }
+  // زر التسجيل لازم يرجع شكله العادي مهما حصل (كان بيفضل عليه علامة التوقف)
+  try{ var mb=$('micBtn'); if (mb) mb.classList.remove('rec') }catch(e){}
+  try{ var rt=$('recTimer'); if (rt && !REC.blob) rt.textContent='' }catch(e){}
   if (REC.recorder && REC.recorder.state!=='inactive'){ try{ REC.recorder.stop() }catch(e){} }
   if (REC.stream){ REC.stream.getTracks().forEach(function(t){t.stop()}); REC.stream=null }
 }
@@ -4164,6 +4168,7 @@ function toggleRec(){
     startSpeech();
     $('micBtn').classList.add('rec');
     REC.timer = setInterval(function(){
+      if (REC.recorder && REC.recorder.state !== 'recording'){ try{ $('micBtn').classList.remove('rec') }catch(e){} }
       REC.sec++;
       $('recTimer').textContent='بيسجل… '+REC.sec+' ثانية';
       if (REC.sec>=30){ try{ REC.recorder.stop() }catch(e){} }
