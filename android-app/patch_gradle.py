@@ -55,6 +55,18 @@ if kts:
 else:
     src = re.sub(r'(?m)^([ \t]*)minifyEnabled[ \t]+\w+[ \t]*$', r'\1minifyEnabled false', src, count=1)
 
+# versionCode = رقم النسخة (بيزيد مع كل بناء) — التحديث فوق القديم بنفس التوقيع بيحافظ على البيانات
+import json, os
+try:
+    vc = int(json.load(io.open(os.path.join('..', 'version.json'), encoding='utf-8'))['v'])
+except Exception:
+    vc = 0
+if vc > 0:
+    src, n1 = re.subn(r'versionCode(\s*=)?\s+\d+', lambda m: 'versionCode' + (m.group(1) or '') + ' ' + str(vc), src, count=1)
+    src, n2 = re.subn(r'versionName(\s*=)?\s+"[^"]*"', lambda m: 'versionName' + (m.group(1) or '') + ' "' + str(vc) + '"', src, count=1)
+    print('versionCode set to', vc, 'replaced', n1, n2)
+    if n1 == 0:
+        print('WARNING: versionCode line not found, left unchanged')
 io.open(p, 'w', encoding='utf-8').write(src)
 print('patched', p)
 i = src.find('buildTypes')
