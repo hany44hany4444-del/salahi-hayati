@@ -32,6 +32,11 @@
   .brand-txt b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .brand-txt .link-btn{display:block;padding:0;text-align:right;font:inherit;color:inherit;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .brand-actions{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+  .prof-chip{display:inline-flex;align-items:center;gap:8px;flex:0 0 auto;border:1px solid #cfe0d6;background:#fff;
+    border-radius:999px;padding:4px 12px 4px 5px;box-shadow:0 3px 10px rgba(13,79,60,.12);cursor:pointer;font-family:inherit}
+  .prof-chip:active{transform:scale(.98);background:#f4faf5}
+  .prof-chip .pc-name{font-size:15.5px;font-weight:900;color:#0b6b4f;max-width:36vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  @media (max-width:400px){ .prof-chip .pc-name{font-size:14.5px;max-width:32vw} }
   @media (max-width:400px){
     .brand-txt b{font-size:16.5px}
     .brand-txt .link-btn span{font-size:11.5px}
@@ -404,13 +409,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="120">
-<script>window.APP_VERSION="120";</script>
-<script src="fb-sdk-10.12.2.min.js?v=120"></script>
+<meta name="app-version" content="121">
+<script>window.APP_VERSION="121";</script>
+<script src="fb-sdk-10.12.2.min.js?v=121"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=120"></script>
-<script src="cloud.js?v=120"></script>
-<script src="notify.js?v=120"></script>
+<script src="localdb.js?v=121"></script>
+<script src="cloud.js?v=121"></script>
+<script src="notify.js?v=121"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -979,6 +984,11 @@ function pbarLoad(){
 }
 setInterval(function(){ pbarLoad(); pbarRefresh() }, 60000);
 
+function idSub(){
+  var rr = S.role || (S.home && S.home.role) || '';
+  var r = rr ? ({owner:'المالك',manager:'مدير مشرفين',supervisor:'مشرف',child:'طالب'}[rr]||rr) : '';
+  return r || 'سجل صلوات الأطفال';
+}
 function idLine(){
   var rr = S.role || (S.home && S.home.role) || '';
   var r = rr ? ({owner:'المالك',manager:'مدير',supervisor:'مشرف',child:'طفل'}[rr]||rr) : '';
@@ -1008,12 +1018,17 @@ function bellBtnHtml(){
   return '<button class="bellbtn" id="bellBtn" type="button" title="الوارد" aria-label="الوارد">'+BELL_SVG+'<span class="bellbadge" id="bellBadge">0</span></button>';
 }
 function brand(){
-  return '<div class="topbar"><div class="brand">'+
-    '<div class="mark"><svg viewBox="0 0 24 24" fill="none"><path d="M16.5 3.5a8.5 8.5 0 1 0 0 17 9.5 9.5 0 0 1 0-17z" fill="#e8c766"/>'+
-    '<path d="M19.5 8.5l.7 1.6 1.6.7-1.6.7-.7 1.6-.7-1.6-1.6-.7 1.6-.7z" fill="#e8c766"/></svg></div>'+
-    '<div class="brand-txt"><b>صلاتي حياتي</b>'+
-      (myUid()?'<button class="link-btn" id="whoTap" type="button" title="ملفي"><span id="whoLine">'+esc(idLine())+'</span></button>':'<span id="whoLine">'+esc(idLine())+'</span>')+
-    '</div>'+
+  var me = myUid();
+  var myName = txt(S.adminName) || txt(S.name) || '';
+  var chip = me ? ('<button class="prof-chip" id="whoTap" type="button" title="ملفي" aria-label="ملفي">'+
+      profAvatar(PHOTOS[me]||'', myName, 34)+
+      '<span class="pc-name">'+esc(myName || 'ملفي')+'</span></button>') : '';
+  return '<div class="topbar">'+
+    chip+
+    '<div class="brand">'+
+      '<div class="mark"><svg viewBox="0 0 24 24" fill="none"><path d="M16.5 3.5a8.5 8.5 0 1 0 0 17 9.5 9.5 0 0 1 0-17z" fill="#e8c766"/>'+
+      '<path d="M19.5 8.5l.7 1.6 1.6.7-1.6.7-.7 1.6-.7-1.6-1.6-.7 1.6-.7z" fill="#e8c766"/></svg></div>'+
+      '<div class="brand-txt"><b>صلاتي حياتي</b><span id="whoLine">'+esc(idSub())+'</span></div>'+
     '</div>'+
     '<div class="brand-actions">'+bellBtnHtml()+'</div>'+
     pbarNow()+'</div>';
