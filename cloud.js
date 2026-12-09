@@ -1994,7 +1994,14 @@
         b.update(db.collection('groups').doc(fromGid), {kidsCount: inc(-1)});
         b.update(db.collection('groups').doc(toGid), {kidsCount: inc(1)});
         return b.commit().then(function(){
-          if (!c.uid) return {moved:0, days:0};
+          // تنظيف: أي عضوية قديمة لنفس الطفل (جهاز/كود قديم بuid تاني) تتشال،
+          // عشان الجلسة القديمة متبقاش قادرة تقرا أو تكتب في الجروب القديم.
+          var cleanP = db.collection('members').where('childId','==',childId).get().then(function(q){
+            var bb = db.batch(), n = 0;
+            q.forEach(function(d){ if (c.uid && d.id === c.uid) return; bb.delete(db.collection('members').doc(d.id)); n++ });
+            return n ? bb.commit() : null;
+          }).catch(function(){});
+          if (!c.uid) return cleanP.then(function(){ return {moved:0, days:0} });
           // دليل الأشخاص: لو الطفل مسجل في المجموعة القديمة، ننقله كمان (أفضل محاولة)
           try{
             db.collection('groups').doc(fromGid).collection('people').doc(c.uid).get().then(function(pd){
@@ -2004,11 +2011,19 @@
                 .then(function(){ return pd.ref.delete() });
             }).catch(function(){});
           }catch(e){}
-          return db.collection('groups').doc(fromGid).collection('log').where('uid','==',c.uid).get().then(function(q){
-            var rows = [];
-            q.forEach(function(x){
-              var data = (typeof x.data === 'function') ? (x.data() || {}) : (x.d || {});
-              rows.push({id:x.id, data:data});
+          // بنجيب سجلات الطفل بطريقتين: بالـchildId (بتلقط السجلات اللي اتكتبت بأي uid قديم
+          // لو الطفل خد كود جديد، وبالـuid بتاعه الحالي) — من غير تكرار.
+          var logCol = db.collection('groups').doc(fromGid).collection('log');
+          var qs = [logCol.where('childId','==',childId).get()];
+          if (c.uid) qs.push(logCol.where('uid','==',c.uid).get());
+          return cleanP.then(function(){ return Promise.all(qs) }).then(function(snaps){
+            var rows = [], seenIds = {};
+            snaps.forEach(function(q){
+              q.forEach(function(x){
+                if (seenIds[x.id]) return; seenIds[x.id]=1;
+                var data = (typeof x.data === 'function') ? (x.data() || {}) : (x.d || {});
+                rows.push({id:x.id, data:data});
+              });
             });
             var moved = 0, days = {};
             var seq = Promise.resolve();
