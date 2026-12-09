@@ -239,8 +239,8 @@
       }).then(function(u2){
         if (u2 && u2.ok === false) return u2;
         if (!u2 || !u2.uid) return {ok:false, error:'مقدرتش أفتح جلسة — جرّب تاني'};
-        return db.collection('codes').doc(code).get().then(function(snap){
-          if (!snap.exists) return {ok:false, error:'الكود مش صح.'};
+        return db.collection('codes').doc(code).get().catch(function(){ return {exists:false, denied:true} }).then(function(snap){
+          if (!snap.exists) return {ok:false, error: snap.denied ? 'الكود ده مستخدم بالفعل — اطلب كود جديد من المشرف.' : 'الكود مش صح.'};
           var c = snap.data();
           if (c.role !== 'child') return {ok:false, error:'الكود ده مش كود طالب.'};
           if (c.used) return {ok:false, error:'الكود ده اتستخدم قبل كده.'};
@@ -1166,8 +1166,8 @@
   Cloud.inviteLogin = function(arg){
     var code = String((arg&&arg.code)||'').trim(), expect = arg && arg.expect;
     function consume(u){
-      return db.collection('codes').doc(code).get().then(function(snap){
-        if (!snap.exists) return {ok:false, error:'كود الدعوة مش صح.'};
+      return db.collection('codes').doc(code).get().catch(function(){ return {exists:false, denied:true} }).then(function(snap){
+        if (!snap.exists) return {ok:false, error: snap.denied ? 'كود الدعوة ده اتستخدم قبل كده أو مش صح.' : 'كود الدعوة مش صح.'};
         var c = snap.data();
         if (c.role === 'child') return {ok:false, error:'الكود ده كود طالب.'};
         if (c.used) return {ok:false, error:'كود الدعوة ده اتستخدم قبل كده.'};
@@ -1680,17 +1680,32 @@
     kids.forEach(function(k){ byKid[k.id]={id:k.id, name:k.name, group:k.group||'', gid:k.gid||'', total:0, ontime:0, late:0, days:{}} });
     var byName={}, byUid={};
     kids.forEach(function(k){ byName[k.name]=byKid[k.id]; if (k.uid) byUid[k.uid]=byKid[k.id] });
-    rows.forEach(function(r){
+    var kidOf=function(r){
       // المواظبة بتاعة الأطفال بس: صفوف المالك/المشرف (تجربة النظام) مش بتتحسب
-      var k = byKid[r.childId] || byUid[r.uid] || (r.uid ? null : byName[r.name]);
-      if (!k) return;
+      return byKid[r.childId] || byUid[r.uid] || (r.uid ? null : byName[r.name]) || null;
+    };
+    // صلاة واحدة لكل طفل في اليوم: لو فيه أكتر من سطر لنفس الصلاة بناخد الأحدث بس
+    var seen={}, clean=[];
+    rows.forEach(function(r){
+      var k=kidOf(r); if (!k) return;
+      var key=k.id+'|'+(r.date||'')+'|'+(r.prayer||'');
+      var prev=seen[key];
+      if (!prev){ seen[key]=r; clean.push(r); return }
+      if (String(r.time||'') >= String(prev.time||'')){
+        var ix=clean.indexOf(prev); if (ix>=0) clean[ix]=r;
+        seen[key]=r;
+      }
+    });
+    clean.forEach(function(r){
+      var k=kidOf(r); if (!k) return;
       k.total++; if (r.status==='ontime') k.ontime++; else k.late++;
       k.days[r.date]=1;
     });
     var list=Object.keys(byKid).map(function(id){
       var k=byKid[id], dd=Object.keys(k.days).length;
+      var rate=Math.min(100, Math.round((k.total/(5*daysTotal))*100));
       return {id:k.id, name:k.name, group:k.group, gid:k.gid, total:k.total, ontime:k.ontime, late:k.late,
-              days:dd, missed:Math.max(0, daysTotal-dd), rate:Math.round((k.total/(5*daysTotal))*100)};
+              days:dd, missed:Math.max(0, daysTotal-dd), rate:rate};
     });
     list.sort(function(a,b){ return (b.rate-a.rate) || (b.total-a.total) || (a.name<b.name?-1:1) });
     return {list:list, daysTotal:daysTotal};
@@ -1707,7 +1722,7 @@
       groupAccess(m, gid);
       var rg=logRangeDates(range);
       return Promise.all([
-        db.collection('groups').doc(gid).collection('log').where('date','>=',rg.from).limit(400).get(),
+        db.collection('groups').doc(gid).collection('log').where('date','>=',rg.from).limit(2000).get(),
         db.collection('groups').doc(gid).collection('children').get()
       ]).then(function(res){
         var rows=[], kids=[];
@@ -1745,13 +1760,13 @@
         var rg=logRangeDates(range);
         return Promise.all(ids.map(function(gid){
           return Promise.all([
-            db.collection('groups').doc(gid).collection('log').where('date','>=',rg.from).limit(400).get(),
+            db.collection('groups').doc(gid).collection('log').where('date','>=',rg.from).limit(2000).get(),
             db.collection('groups').doc(gid).collection('children').get(),
             db.collection('groups').doc(gid).get()
           ]).then(function(res){
             var gname = res[2].exists ? (res[2].data().name||'') : '';
             var kids=[]; res[1].forEach(function(d){ kids.push({id:d.id, name:d.data().name, gid:gid, group:gname}) });
-            var rows=[]; res[0].forEach(function(d){ var r=d.data(); rows.push({childId:r.childId||'', name:r.name, status:r.status, date:r.date, uid:r.uid||''}) });
+            var rows=[]; res[0].forEach(function(d){ var r=d.data(); rows.push({childId:r.childId||'', name:r.name, status:r.status, date:r.date, uid:r.uid||'', prayer:r.prayer||'', time:r.time||''}) });
             return {kids:kids, rows:rows};
           }).catch(function(){ return {kids:[], rows:[]} });
         })).then(function(parts){

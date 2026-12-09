@@ -17,7 +17,11 @@ service cloud.firestore {
 
     // أكواد الدعوة: القراءة بالكود نفسه بس (مفيش list)، والتحديد إنه استُخدم مرة واحدة
     match /codes/{code} {
-      allow get: if signedIn();
+      // الكود اللي لسه ما استخدمش أي حد مسجل يقراه عشان يدخل بيه.
+      // الكود المستخدم: صاحبه أو الإدارة بس (مايتقريش عشان ما يتسرّبش دوره/مجموعته)
+      // resource == null معناها الكود لسه مش موجود (فحص إن الكود الجديد فاضي)
+      allow get: if signedIn() && (resource == null || resource.data.get('used', false) == false
+        || isAdmin() || resource.data.get('usedBy', '') == request.auth.uid);
       allow list: if isAdmin();
       // المالك ينشئ أي كود، المدير ينشئ أطفال ومشرفين، المشرف أطفال مجموعته بس
       allow create: if (role() == 'owner' && request.resource.data.role != 'owner')
@@ -26,6 +30,7 @@ service cloud.firestore {
       allow update: if signedIn()
         && resource.data.get('used', false) == false
         && request.resource.data.used == true
+        && request.resource.data.get('usedBy', '') == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used','usedBy','usedAt','groupIds']);
       allow update: if isAdmin();
       // المالك والمديرين يحذفوا أي كود، وصاحب الكود يقدر يحذف كوده هو (حذف حسابي)

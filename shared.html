@@ -477,13 +477,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="182">
-<script>window.APP_VERSION="182";</script>
-<script src="fb-sdk-10.12.2.min.js?v=182"></script>
+<meta name="app-version" content="183">
+<script>window.APP_VERSION="183";</script>
+<script src="fb-sdk-10.12.2.min.js?v=183"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=182"></script>
-<script src="cloud.js?v=182"></script>
-<script src="notify.js?v=182"></script>
+<script src="localdb.js?v=183"></script>
+<script src="cloud.js?v=183"></script>
+<script src="notify.js?v=183"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -3866,7 +3866,6 @@ function setMicUI(on){
 function micPrayer(){
   try{
     if (S.prayer && PKEYS.indexOf(S.prayer)>=0) return S.prayer;
-    if (S.lastPrayer && PKEYS.indexOf(S.lastPrayer)>=0) return S.lastPrayer;
     var t = (S.session && S.session.today) || [];
     for (var i=0;i<t.length;i++){ if (t[i] && t[i].status==='pending') return t[i].key }
   }catch(e){}
@@ -3876,40 +3875,49 @@ function chatMic(){
   if (CREC.rec && CREC.rec.state==='recording'){ CREC.rec.stop(); return }
   if (!navigator.mediaDevices || !window.MediaRecorder){ toast('التسجيل مش متاح على الجهاز ده'); return }
   navigator.mediaDevices.getUserMedia({audio:true}).catch(function(e){ toast(micErr(e)); throw e }).then(function(stream){
-    var rec=new MediaRecorder(stream);
+    // جودة منخفضة = ملف صغير (الحد ٣٢٠ ألف حرف للصوت في السجل)
+    var rec;
+    try{ rec=new MediaRecorder(stream, {audioBitsPerSecond:24000}) }catch(e){ rec=new MediaRecorder(stream) }
     CREC.rec=rec; CREC.chunks=[]; CREC.t0=Date.now();
     rec.ondataavailable=function(e){ if (e.data && e.data.size) CREC.chunks.push(e.data) };
-    setTimeout(function(){ try{ if (rec.state==='recording') rec.stop() }catch(e){} }, 45000);
+    var stopT=setTimeout(function(){ try{ if (rec.state==='recording') rec.stop() }catch(e){} }, 40000);
     rec.onstop=function(){
+      clearTimeout(stopT);
       try{ setMicUI(false) }catch(e){}
-      stream.getTracks().forEach(function(t){ t.stop() });
+      try{ stream.getTracks().forEach(function(t){ t.stop() }) }catch(e){}
       var sec=Math.max(1, Math.round((Date.now()-CREC.t0)/1000));
-      var blob=new Blob(CREC.chunks,{type:'audio/webm'});
+      var mime = rec.mimeType || (CREC.chunks[0]&&CREC.chunks[0].type) || 'audio/webm';
+      var blob=new Blob(CREC.chunks,{type:mime});
+      var prayer = micPrayer();
+      var gid = CH.gid || S.groupId || ((S.group&&S.group.group)?S.group.group.id:'') || S.myGid || '';
       var fr=new FileReader();
       fr.onload=function(){
         var data=String(fr.result);
-        if (data.length>320000){ toast('التسجيل طويل \u2014 خليه أقصر'); setMicUI(false); return }
         var b64 = data.split(',')[1] || '';
-        var mime = blob.type || 'audio/webm';
-        var prayer = micPrayer();
-        // الأول: يتكتب في السجل (لو عارفين الصلاة)، وبعدها: رسالة صوتية في المحادثة
-        var save = prayer ? API.call('voiceReport',{token:S.token, prayer:prayer, parsedPrayer:prayer,
-            heard:'', confirm:true, audio:b64, mime:mime, text:(SPEECH.text||''), noBless:true,
-            groupId:(CH.gid||S.groupId||'')}).catch(function(){ return {ok:false} })
-          : Promise.resolve({ok:false, skipped:true});
-        save.then(function(vr){
+        // نسخة محلية الأول: التسجيل مايضيعش لو السجل أو النت فشل
+        var obId='';
+        if (prayer){ try{ obId=obAdd({prayer:prayer, text:(SPEECH.text||''), mime:mime, gid:gid, blob:blob}) }catch(e){} }
+        // ١) الشات — مستقل تمامًا عن السجل
+        if (data.length<=780000){
           chCall(chSendName(), {kind:'voice', media:data, dur:sec+'ث', prayer:prayer||undefined}).then(function(r){
-            if(!r||!r.ok){ toast((r&&r.error)||'الصوت مبعتش'); return }
-            chPull(true);
-            if (vr && vr.ok){
-              toast('اتسجلت صلاة '+prayerLabel(vr.prayer||prayer)+' \u2014 ربنا يتقبل');
-              setTimeout(function(){ try{ loadHome(true) }catch(e){} }, 500);
-            }
-          }).catch(function(er){ toast(er.message) });
-        });
+            if(!r||!r.ok){ toast((r&&r.error)||'الصوت مبعتش') } else { chPull(true) }
+          }).catch(function(er){ toast((er&&er.message)||'الصوت مبعتش') });
+        } else { toast('التسجيل طويل للشات — بيتحفظ في السجل بس') }
+        // ٢) السجل — مستقل عن الشات، ولو الصوت كبير بيتكتب السجل من غير صوت
+        if (!prayer) return;
+        var big = b64.length>320000;
+        API.call('voiceReport',{token:S.token, prayer:prayer, parsedPrayer:prayer, heard:'', confirm:true,
+            audio:(big?'':b64), mime:mime, text:(SPEECH.text||''), noBless:true, groupId:gid}).then(function(vr){
+          if (vr && vr.ok){
+            if (obId){ try{ obRemove(obId) }catch(e){} }
+            toast('اتسجلت صلاة '+prayerLabel(vr.prayer||prayer)+(big?' (من غير صوت \u2014 التسجيل كبير)':'')+' \u2014 ربنا يتقبل');
+            setTimeout(function(){ try{ loadHome(true) }catch(e){} }, 500);
+          } else {
+            toast('التسجيل محفوظ على الجهاز وهيترفع لوحده: '+String((vr&&vr.error)||''));
+          }
+        }).catch(function(){ toast('التسجيل محفوظ على الجهاز وهيترفع لوحده') });
       };
       fr.readAsDataURL(blob);
-      setMicUI(false);
     };
     rec.start(); setMicUI(true);
   }).catch(function(){ toast('محتاج إذن المايك') });
@@ -4779,27 +4787,37 @@ function obFlush(){
   if (!S.token) return;
   OUTBOX.busy=true;
   var done=function(){ OUTBOX.busy=false; if (S.view==='home'){ try{ render() }catch(e){} } };
-  var item=a[0];
-  try{
-    if (!window.LDB){ OUTBOX.busy=false; return }
-    LDB.get('rec_'+item.id).then(function(rec){
-      if (!rec || !rec.blob){ obRemove(item.id); done(); return }
-      var fr=new FileReader();
-      fr.onloadend=function(){
-        var b64=String(fr.result||'').split(',')[1]||'';
-        API.call('voiceReport',{token:S.token, prayer:item.prayer, confirm:true, audio:b64,
-          mime:item.mime||'audio/webm', text:item.text||'', groupId:item.gid||''}).then(function(r){
-          if (r && r.ok){
-            obRemove(item.id); done();
-            try{ toast('اترفع تسجيل محفوظ — ربنا يتقبل') }catch(e){}
-            if (S.view==='home'){ loadHome() } else if (isChatView()){ loadHome(true) }
-            setTimeout(obFlush, 900);
-          } else { done() }
-        }).catch(function(){ done() });
-      };
-      fr.readAsDataURL(rec.blob);
-    }).catch(function(){ done() });
-  }catch(e){ OUTBOX.busy=false }
+  // بنمشي على الطابور كله: عنصر فاشل مايعلّقش الباقي، وبعد ٥ محاولات بنسيبه
+  var bump=function(id){
+    try{ obWrite(obRead().map(function(x){ if (x && x.id===id) x.tries=(x.tries||0)+1; return x })) }catch(e){}
+  };
+  var i=0, moved=0;
+  var next=function(){
+    if (i>=a.length){
+      if (moved){ try{ toast('اترفع '+moved+' تسجيل محفوظ — ربنا يتقبل') }catch(e){} ; if (isChatView()){ try{ loadHome(true) }catch(e){} } }
+      done(); return;
+    }
+    var item=a[i++];
+    if (!item || (item.tries||0)>=5){ next(); return }
+    try{
+      if (!window.LDB){ done(); return }
+      LDB.get('rec_'+item.id).then(function(rec){
+        if (!rec || !rec.blob){ obRemove(item.id); next(); return }
+        var fr=new FileReader();
+        fr.onloadend=function(){
+          var b64=String(fr.result||'').split(',')[1]||'';
+          var big = b64.length>320000;
+          API.call('voiceReport',{token:S.token, prayer:item.prayer, confirm:true, audio:(big?'':b64),
+            mime:item.mime||'audio/webm', text:item.text||'', groupId:item.gid||''}).then(function(r){
+            if (r && r.ok){ obRemove(item.id); moved++; next() }
+            else { bump(item.id); next() }
+          }).catch(function(){ bump(item.id); next() });
+        };
+        fr.readAsDataURL(rec.blob);
+      }).catch(function(){ bump(item.id); next() });
+    }catch(e){ next() }
+  };
+  next();
 }
 // سبب فشل رفع التسجيل يظهر مكتوب في الشيت نفسه، مش توست بيعدّي
 function recFail(msg){
@@ -4821,9 +4839,11 @@ function askConfirmPrayer(key){
 // التسجيل يظهر جوه المحادثة بإطار خاص
 function postPrayerVoice(prayer, dataUrl){
   try{
-    if (!isChatView() || !dataUrl) return;
+    if (!dataUrl) return;
     if (dataUrl.length>780000){ toast('التسجيل طويل للشات — اتحفظ في السجل بس'); return }
-    chCall(chSendName(), {kind:'voice', media:dataUrl, dur:(REC.sec||0)+'ث', prayer:prayer}).then(function(r){
+    // الرسالة الصوتية تروح شات الجروب حتى لو التسجيل اتعمل من بره شاشة الشات
+    var _gid = CH.gid || S.groupId || ((S.group&&S.group.group)?S.group.group.id:'') || S.myGid || '';
+    chCall(isChatView() ? chSendName() : 'chatSend', {kind:'voice', media:dataUrl, dur:(REC.sec||0)+'ث', prayer:prayer, groupId:_gid}).then(function(r){
       if (!r || !r.ok){ toast('الرسالة الصوتية مبعتتش: '+String((r&&r.error)||'')); return }
       chPull(false);
     }).catch(function(e){ toast('الرسالة الصوتية مبعتتش: '+String((e&&e.message)||'')) });
