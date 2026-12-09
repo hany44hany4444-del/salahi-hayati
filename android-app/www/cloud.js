@@ -1726,4 +1726,23 @@
       };
     });
   })();
+  // مسار واحد لكل شاشات الشات (غرفة المجموعة والمحادثة المباشرة وشات المشرفين):
+  // لو أول قراءة اترفضت والجلسة لسه بتستقر، بنستنى لحظة ونعيدها مرة واحدة
+  // بدل ما نقول للمستخدم «الجلسة انتهت» على طول. ومبنلمسش الجلسة الحقيقية.
+  (function(){
+    function retryable(e){
+      var s = String((e && (e.code || e.message)) || '');
+      return /permission|denied|انتهت|unavailable|network|offline|timeout/i.test(s);
+    }
+    function retryRead(fn){
+      return Promise.resolve().then(fn).catch(function(e){
+        if (!retryable(e)) throw e;
+        return new Promise(function(res){ setTimeout(res, 900) }).then(fn);
+      });
+    }
+    ['chatList','dmList','supChatList','adminChatList','staffList'].forEach(function(k){
+      var f = Cloud[k]; if (typeof f !== 'function') return;
+      Cloud[k] = function(a){ return retryRead(function(){ return f(a) }) };
+    });
+  })();
 })();
