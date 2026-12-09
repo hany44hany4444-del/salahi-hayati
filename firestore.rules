@@ -154,7 +154,7 @@ service cloud.firestore {
 
       match /children/{cid} {
         // الطفل يقرا سطره هو بس (مش كل سطور المجموعة)
-        allow get: if isAdmin() || isSupOf(gid) || (isChildOf(gid) && resource.data.uid == request.auth.uid);
+        allow get: if isAdmin() || isSupOf(gid) || (isChildOf(gid) && (resource == null || resource.data.uid == request.auth.uid));
         allow list: if isAdmin() || isSupOf(gid);
         allow create, delete: if isAdmin() || isSupOf(gid);
         // الطفل يعلّم سطره هو بس إنه اتفتح
@@ -165,8 +165,10 @@ service cloud.firestore {
       }
 
       match /log/{logId} {
+        // الطفل يقرا سطره هو. resource == null معناها السطر لسه مش موجود —
+        // من غيرها أول قراءة لسطر جديد بترفض وكل تسجيل جديد بيفشل.
         allow read: if isAdmin() || isSupOf(gid)
-          || (isChildOf(gid) && resource.data.uid == request.auth.uid);
+          || (isChildOf(gid) && (resource == null || resource.data.uid == request.auth.uid));
         // المالك/المدير يقدر يكتب سطر أي طفل — لازم لنقل الطفل بسجلاته بين الجروبات
         allow create: if isAdmin()
           || ((isChildOf(gid) || isSupOf(gid)) && request.resource.data.uid == request.auth.uid);

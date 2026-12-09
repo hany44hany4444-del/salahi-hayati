@@ -457,6 +457,9 @@
   .msg.bot .av.botav{background:rgba(255,255,255,.16);color:#ffe9a8;border:1px solid rgba(232,199,102,.8);
     box-shadow:0 0 14px rgba(232,199,102,.35)}
   .msg.bot .mtime{color:#a9c6b9}
+/* v173: سطر اسم المساعد الآلي أبيض */
+.msg.bot .bothead,.msg.bot .bothead b,.msg.bot .bothead span,.msg.bot .bothead .botchip{color:#fff !important}
+.msg.bot .botchip{background:rgba(255,255,255,.16) !important;border:1px solid rgba(255,255,255,.45) !important}
 </style>
 </head>
 <body>
@@ -467,13 +470,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="172">
-<script>window.APP_VERSION="172";</script>
-<script src="fb-sdk-10.12.2.min.js?v=172"></script>
+<meta name="app-version" content="173">
+<script>window.APP_VERSION="173";</script>
+<script src="fb-sdk-10.12.2.min.js?v=173"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=172"></script>
-<script src="cloud.js?v=172"></script>
-<script src="notify.js?v=172"></script>
+<script src="localdb.js?v=173"></script>
+<script src="cloud.js?v=173"></script>
+<script src="notify.js?v=173"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -3939,18 +3942,18 @@ function startSpeech(){
     try {
       NP.requestPermissions().then(function(pr){
         var ok = !!(pr && (pr.speechRecognition==='granted' || pr.speechRecognition===true));
-        if (!ok) return;
+        if (!ok){ var _e0=$('recText'); if (_e0) _e0.textContent='محتاج إذن الكلام من إعدادات الجهاز — التسجيل هيتم بدون تفريغ'; return; }
         NP.addListener('partialResults', function(d){
           var t = (d && d.matches && d.matches.length) ? d.matches[0] : '';
           if (t){ SPEECH.text = t; var el=$('recText'); if (el) el.textContent = 'اتفرّغ: '+t }
         });
         return NP.start({ language:'ar-EG', maxResults:1, partialResults:true, popup:false, prompt:'' });
-      }).catch(function(){});
+      }).catch(function(e){ var _e1=$('recText'); if (_e1) _e1.textContent='محرك الكلام مش شغال على الجهاز — التسجيل هيتم بدون تفريغ'; });
     } catch(e){}
     return;
   }
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) return;
+  if (!SR){ var _e3=$('recText'); if (_e3) _e3.textContent='التفريغ النصي مش متاح على الجهاز ده — التسجيل هيتم بدون نص'; return; }
   try {
     var r = new SR();
     r.lang = SPEECH.lang; r.continuous = true; r.interimResults = true;
@@ -3960,7 +3963,7 @@ function startSpeech(){
       SPEECH.text = t.replace(/\s+/g,' ').trim();
       var el=$('recText'); if (el) el.textContent = SPEECH.text ? ('اتفرّغ: '+SPEECH.text) : 'بيفرّغ الكلام…';
     };
-    r.onerror = function(){};
+    r.onerror = function(ev){ var _e2=$('recText'); if (_e2) _e2.textContent='التفريغ مش متاح دلوقتي ('+String((ev&&ev.error)||'')+') — التسجيل هيتم بدون نص' };
     r.start();
     SPEECH.rec = r; SPEECH.supported = true;
   } catch(e){ SPEECH.supported = false }

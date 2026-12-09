@@ -582,8 +582,8 @@
         var ref = db.collection('groups').doc(gid).collection('log').doc(uid+'_'+id);
         // الدوسة التانية على التسجيل مكانت بتمسح التسجيل الصوتي وتغيّر الوقت.
         // لو السجل فيه صوت خلاص، منلمسش حاجة.
-        return ref.get().then(function(snap){
-          var ex = snap.exists ? (snap.data()||{}) : null;
+        return ref.get().catch(function(){ return {exists:false, data:function(){ return null }} }).then(function(snap){
+          var ex = (snap && snap.exists) ? (snap.data()||{}) : null;
           if (ex && ex.audio) return {ok:true, time:ex.time||time, kept:true};
           var data = {uid:uid, childId:m.childId||'', name:m.name, groupId:gid, prayer:prayer,
                       time:time, date:todayKey(), status:statusOf(time,t,prayer),
@@ -602,8 +602,8 @@
       // نفس القاعدة: السطر في المجموعة المفتوحة على الشاشة (المالك مش عنده groupId)
       var gid = gidFor(m, arg);
       var ref = db.collection('groups').doc(gid).collection('log').doc(uid+'_'+todayKey()+'_'+prayer);
-      return ref.get().then(function(d){
-        if (!d.exists) return {ok:false, error:'سجّل الصلاة الأول'};
+      return ref.get().catch(function(){ return {exists:false} }).then(function(d){
+        if (!d || !d.exists) return {ok:false, error:'سجّل الصلاة الأول'};
         return ref.update({audio:arg.audio||'', mime:arg.mime||'', text:arg.text||''}).then(function(){ return {ok:true} });
       });
     });

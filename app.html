@@ -457,6 +457,9 @@
   .msg.bot .av.botav{background:rgba(255,255,255,.16);color:#ffe9a8;border:1px solid rgba(232,199,102,.8);
     box-shadow:0 0 14px rgba(232,199,102,.35)}
   .msg.bot .mtime{color:#a9c6b9}
+/* v173: سطر اسم المساعد الآلي أبيض */
+.msg.bot .bothead,.msg.bot .bothead b,.msg.bot .bothead span,.msg.bot .bothead .botchip{color:#fff !important}
+.msg.bot .botchip{background:rgba(255,255,255,.16) !important;border:1px solid rgba(255,255,255,.45) !important}
 </style>
 </head>
 <body>
@@ -3929,18 +3932,18 @@ function startSpeech(){
     try {
       NP.requestPermissions().then(function(pr){
         var ok = !!(pr && (pr.speechRecognition==='granted' || pr.speechRecognition===true));
-        if (!ok) return;
+        if (!ok){ var _e0=$('recText'); if (_e0) _e0.textContent='محتاج إذن الكلام من إعدادات الجهاز — التسجيل هيتم بدون تفريغ'; return; }
         NP.addListener('partialResults', function(d){
           var t = (d && d.matches && d.matches.length) ? d.matches[0] : '';
           if (t){ SPEECH.text = t; var el=$('recText'); if (el) el.textContent = 'اتفرّغ: '+t }
         });
         return NP.start({ language:'ar-EG', maxResults:1, partialResults:true, popup:false, prompt:'' });
-      }).catch(function(){});
+      }).catch(function(e){ var _e1=$('recText'); if (_e1) _e1.textContent='محرك الكلام مش شغال على الجهاز — التسجيل هيتم بدون تفريغ'; });
     } catch(e){}
     return;
   }
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) return;
+  if (!SR){ var _e3=$('recText'); if (_e3) _e3.textContent='التفريغ النصي مش متاح على الجهاز ده — التسجيل هيتم بدون نص'; return; }
   try {
     var r = new SR();
     r.lang = SPEECH.lang; r.continuous = true; r.interimResults = true;
@@ -3950,7 +3953,7 @@ function startSpeech(){
       SPEECH.text = t.replace(/\s+/g,' ').trim();
       var el=$('recText'); if (el) el.textContent = SPEECH.text ? ('اتفرّغ: '+SPEECH.text) : 'بيفرّغ الكلام…';
     };
-    r.onerror = function(){};
+    r.onerror = function(ev){ var _e2=$('recText'); if (_e2) _e2.textContent='التفريغ مش متاح دلوقتي ('+String((ev&&ev.error)||'')+') — التسجيل هيتم بدون نص' };
     r.start();
     SPEECH.rec = r; SPEECH.supported = true;
   } catch(e){ SPEECH.supported = false }
