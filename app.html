@@ -441,6 +441,22 @@
   .outbtn{margin-inline-start:6px;background:#fff;border:1px solid #d9cdb0;color:#0b6b4f;font-weight:800;
     font-size:13px;padding:7px 13px;border-radius:999px;font-family:inherit;cursor:pointer;white-space:nowrap}
   .outbtn:active{background:#f1ece0}
+  /* v171: فقاعة المساعد — الستايل الزجاجي الأخضر (اختيار هاني · مقترح 3) */
+  .msg.bot{background:transparent;border:0;box-shadow:none}
+  .msg.bot .bub{
+    background:linear-gradient(150deg,#0f4433 0%,#12513d 45%,#0a2f25 100%);
+    border:1.5px solid rgba(232,199,102,.75);
+    border-radius:22px;padding:12px 14px 11px;position:relative;overflow:hidden;
+    box-shadow:0 12px 30px rgba(6,30,22,.35),inset 0 1px 0 rgba(255,255,255,.30);
+  }
+  .msg.bot .bub::before{content:"";position:absolute;inset:0 0 auto 0;height:46%;
+    background:linear-gradient(180deg,rgba(255,255,255,.18),rgba(255,255,255,0));pointer-events:none}
+  .msg.bot .bothead{color:#ffe9a8}
+  .msg.bot .botchip{background:rgba(232,199,102,.22);color:#ffe9a8;border:1px solid rgba(232,199,102,.6)}
+  .msg.bot .botbody{color:#eef7f2}
+  .msg.bot .av.botav{background:rgba(255,255,255,.16);color:#ffe9a8;border:1px solid rgba(232,199,102,.8);
+    box-shadow:0 0 14px rgba(232,199,102,.35)}
+  .msg.bot .mtime{color:#a9c6b9}
 </style>
 </head>
 <body>
