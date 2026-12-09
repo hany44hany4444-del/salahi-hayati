@@ -1186,8 +1186,10 @@ function viewLogin(){
       '<div style="margin-top:10px;text-align:center"><button class="link-btn" id="forgotPass">نسيت كلمة السر؟</button></div>'+
       '<p class="hint">الاسترجاع بيتبعت على جيميل '+esc(OWNER_MAIL)+' بس.</p>';
   } else {
-    var mode = S.loginMode || 'new';
-    var seg = '<div class="seg2">'+
+    // الطالب مالوش اسم مستخدم ولا كلمة سر: الدخول بكود المشرف بس
+    var isStudent = (S.loginRole==='student');
+    var mode = isStudent ? 'new' : (S.loginMode || 'new');
+    var seg = isStudent ? '' : '<div class="seg2">'+
       '<button class="seg-b'+(mode==='new'?' on':'')+'" id="lmNew" type="button">حساب جديد</button>'+
       '<button class="seg-b'+(mode==='have'?' on':'')+'" id="lmHave" type="button">عندي حساب</button>'+
     '</div>';
@@ -1199,12 +1201,16 @@ function viewLogin(){
         '<div id="credMsg"></div>'+
         '<div style="margin-top:14px"><button class="btn" id="doCredLogin" type="button">دخول</button></div>';
     } else {
-      body = seg+'<h2 style="font-size:20px;color:var(--green)">حساب جديد</h2>'+
-        '<p class="lead">اكتب كود الدخول اللي جالك، وبعده هتعمل اسم مستخدم وكلمة سر بتوعك.</p>'+
+      body = seg+'<h2 style="font-size:20px;color:var(--green)">'+(isStudent?'دخول الطالب':'حساب جديد')+'</h2>'+
+        '<p class="lead">'+(isStudent
+          ? 'اكتب كود الدخول اللي جالك من المشرف، وهتدخل على حسابك على طول.'
+          : 'اكتب كود الدخول اللي جالك، وبعده هتعمل اسم مستخدم وكلمة سر بتوعك.')+'</p>'+
         '<input id="code" class="code-input" type="tel" inputmode="numeric" maxlength="6" placeholder="——————" autocomplete="one-time-code">'+
         '<div id="loginMsg"></div>'+
         '<div style="margin-top:14px"><button class="btn" id="doLogin">دخول</button></div>'+
-        '<p class="hint">الكود بيجي من المشرف أو المدير، وبيتستخدم مرة واحدة بس.</p>';
+        '<p class="hint">'+(isStudent
+          ? 'الكود بييجي من المشرف، وبيتستخدم مرة واحدة بس.'
+          : 'الكود بييجي من المشرف أو المدير، وبيتستخدم مرة واحدة بس.')+'</p>';
     }
   }
   return '<div class="wrap">'+brand()+
