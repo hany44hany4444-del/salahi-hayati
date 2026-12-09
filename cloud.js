@@ -50,10 +50,6 @@
       return auth.signOut().then(function(){ AUTH_READY=null; return signedIn() });
     });
   }
-  Cloud.authReady = function(){
-    return authReady().then(function(u){ return {ok:true, uid:(u&&u.uid)||''} })
-      .catch(function(){ return {ok:false, uid:''} });
-  };
   function memberOf(uid){
     return db.collection('members').doc(uid).get().then(function(d){ return d.exists ? d.data() : null });
   }
@@ -196,6 +192,10 @@
     }).catch(function(e){ return {ok:false, error:String((e&&e.message)||e)} });
   };
   // الهوية الحقيقية للجهاز — العميل بيزامن التوكن المخزّن عليها
+  Cloud.authReady = function(){
+    return authReady().then(function(u){ return {ok:true, uid:(u&&u.uid)||''} })
+      .catch(function(){ return {ok:false, uid:''} });
+  };
   Cloud.myUid = function(){
     return signedIn().then(function(u){ return {ok:true, uid:(u&&u.uid)||''} })
       .catch(function(){ return {ok:false, uid:''} });
