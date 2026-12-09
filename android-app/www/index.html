@@ -430,13 +430,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="148">
-<script>window.APP_VERSION="148";</script>
-<script src="fb-sdk-10.12.2.min.js?v=148"></script>
+<meta name="app-version" content="149">
+<script>window.APP_VERSION="149";</script>
+<script src="fb-sdk-10.12.2.min.js?v=149"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=148"></script>
-<script src="cloud.js?v=148"></script>
-<script src="notify.js?v=148"></script>
+<script src="localdb.js?v=149"></script>
+<script src="cloud.js?v=149"></script>
+<script src="notify.js?v=149"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -1311,7 +1311,17 @@ function composerHtml(){
 }
 
 /* زرار تسجيل الصلاة الحالية + فلتر التسجيلات — فوق في الشات */
-var ADH = {times:null, day:''};
+var ADH = {times:null, day:'', byDay:{}, tried:{}, loading:false};
+function loadOldAdhan(days){
+  var tok = CH.token || S.token || S.adminToken, left=days.length;
+  days.forEach(function(dk){
+    try{ Promise.resolve(API.call('adhanDay',{token:tok, date:dk})).then(function(r){
+      ADH.tried[dk]=1; if (r && r.ok && r.times) ADH.byDay[dk]=r.times;
+    }).catch(function(){ ADH.tried[dk]=1 }).then(function(){
+      if (--left<=0){ ADH.loading=false; if (CH.msgs) paintMsgs(CH.msgs) }
+    }) }catch(e){ ADH.tried[dk]=1; if (--left<=0) ADH.loading=false }
+  });
+}
 function curPrayerKey(){
   var t = ADH.times; if (!t) return '';
   var d=new Date(), hm=('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2), k='isha';
@@ -3204,14 +3214,32 @@ function paintMsgs(list){
   // فواصل الأذان: كل أذان عدّى النهاردة في مكانه الزمني بين الرسايل
   var items = arr.map(function(m){ return {ts:m.ts||0, m:m} });
   var showDiv = (S.view==='chat' || (S.view==='room' && S.room && S.room.kind==='kids')) && ADH.times && ADH.day===todayKeyC();
+  var DAYN0=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+  var PSHORT={fajr:'فجر',dhuhr:'ظهر',asr:'عصر',maghrib:'مغرب',isha:'عشاء'};
+  function dayWord(d){
+    var t=new Date(); t.setHours(0,0,0,0);
+    var diff=Math.round((t.getTime()-new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime())/86400000);
+    if (diff<=0) return 'اليوم'; if (diff===1) return 'أمس'; if (diff<7) return DAYN0[d.getDay()];
+    return d.getDate()+'/'+(d.getMonth()+1);
+  }
   if (showDiv){
-    var nowMs=Date.now(), dd=new Date();
-    [['fajr','الفجر'],['dhuhr','الظهر'],['asr','العصر'],['maghrib','المغرب'],['isha','العشاء']].forEach(function(p){
-      var hm=ADH.times[p[0]]; if (!hm) return;
-      var parts=String(hm).split(':'); var at=new Date(dd.getFullYear(),dd.getMonth(),dd.getDate(),+parts[0],+parts[1],0).getTime();
-      if (at<=nowMs) items.push({ts:at, div:'أذان '+p[1]+' \u00B7 '+hm});
-    });
+    var nowMs=Date.now(), firstTs=arr.length?(arr[0].ts||nowMs):nowMs;
+    var start=new Date(firstTs); start.setHours(0,0,0,0);
+    var cursor=new Date(Math.max(start.getTime(), nowMs-7*86400000));
+    var missing=[];
+    for (var g=0; g<9 && cursor.getTime()<=nowMs; g++){
+      var dk=cursor.getFullYear()+'-'+('0'+(cursor.getMonth()+1)).slice(-2)+'-'+('0'+cursor.getDate()).slice(-2);
+      var tm = (dk===todayKeyC()) ? ADH.times : ADH.byDay[dk];
+      if (!tm){ if (ADH.tried[dk]===undefined) missing.push(dk) }
+      else ['fajr','dhuhr','asr','maghrib','isha'].forEach(function(k){
+        var hm=tm[k]; if (!hm) return; var pp=String(hm).split(':');
+        var at=new Date(cursor.getFullYear(),cursor.getMonth(),cursor.getDate(),+pp[0],+pp[1],0).getTime();
+        if (at<=nowMs && at>=firstTs-86400000*0) items.push({ts:at, div:'أذان '+PSHORT[k]+' '+dayWord(new Date(at))+' \u00B7 '+hm});
+      });
+      cursor=new Date(cursor.getFullYear(),cursor.getMonth(),cursor.getDate()+1);
+    }
     items.sort(function(a,b){ return a.ts-b.ts });
+    if (missing.length && !ADH.loading){ ADH.loading=true; loadOldAdhan(missing) }
   }
   var lastDay='';
   var DAYN=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];

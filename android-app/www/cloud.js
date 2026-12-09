@@ -656,6 +656,17 @@
       return adhanTimes().then(function(t){ return {ok:true, times:t, day:todayKey()} });
     });
   };
+  Cloud.adhanDay = function(arg){
+    var ds=String((arg&&arg.date)||''), p=ds.split('-');
+    return requireMember(arg && arg.token).then(function(){
+      if (p.length!==3) return {ok:false, error:'تاريخ غلط'};
+      var url='https://api.aladhan.com/v1/timingsByCity/'+p[2]+'-'+p[1]+'-'+p[0]+'?city=Cairo&country=Egypt&method=5';
+      return fetch(url).then(function(r){ return r.json() }).then(function(j){
+        var t=j.data.timings;
+        return {ok:true, date:ds, times:{fajr:cut(t.Fajr), dhuhr:cut(t.Dhuhr), asr:cut(t.Asr), maghrib:cut(t.Maghrib), isha:cut(t.Isha)}};
+      }).catch(function(){ return {ok:false, error:'مواعيد اليوم مش متاحة'} });
+    });
+  };
   Cloud.chatSend = function(arg){
     var uid = arg && arg.token;
     var kind = String((arg&&arg.kind)||'text');
