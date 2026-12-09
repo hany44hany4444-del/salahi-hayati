@@ -645,7 +645,9 @@
             row.audio = arg.audio || row.audio || '';
             row.mime = arg.mime || row.mime || '';
           }
-          row.text = arg.text || '';
+          // في وضع keepAudio (مايك الشات) ما نكتبش فوق النص الأصلي لو موجود
+          if (arg && arg.keepAudio){ if (!row.text) row.text = arg.text || ''; }
+          else { row.text = arg.text || ''; }
           row.voicePrayer = parsed || '';
           row.updatedAt = Date.now();
           return ref.set(row, {merge:true}).then(function(){

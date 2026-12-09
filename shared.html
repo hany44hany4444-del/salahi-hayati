@@ -2982,6 +2982,7 @@ function forgotPass(){
 // دخول طالب بكود: لازم كل أثر لهوية المالك/المشرف يتشال من الذاكرة والتخزين، وإلا التطبيق يفتح لوحة التحكم بجلسة طالب
 function dropAdminIdentity(){
   S.adminToken=null; S.adminName=''; S.role='child'; S.home=null; S.myDay=null; S.myGid=''; S.group=null; S.groupId=null;
+  chReset();
   try{ localStorage.removeItem('salah_admin') }catch(e){}
   try{ sessionStorage.removeItem('salah_admin') }catch(e){}
 }
@@ -3043,6 +3044,7 @@ function enterAdmin(r){
   // أي أثر لجلسة طالب على نفس الجهاز لازم يتشال قبل ما نفتح لوحة الإدارة
   S.token=null; S.name=''; S.session=null; S.group=null; S.groupId=null; S.myDay=null; S.myGid='';
   try{ localStorage.removeItem('salah_token'); localStorage.removeItem('salah_name') }catch(e){}
+  chReset();
   S.adminToken=r.token; S.role=r.role; S.adminName=r.name||'';
   S.groupIds=(r&&r.groupIds)||S.groupIds||[];
   localStorage.setItem('salah_admin', JSON.stringify({token:r.token, role:r.role, name:r.name||''}));
@@ -3284,9 +3286,11 @@ function doLogout(){
   localStorage.removeItem('salah_token'); localStorage.removeItem('salah_name');
   localStorage.removeItem('salah_admin');
   try { for (var i=localStorage.length-1;i>=0;i--){ var k=localStorage.key(i); if (k && k.indexOf(HOME_CACHE)===0) localStorage.removeItem(k) } } catch(e){}
+  // بنجرّب نرفع أي تسجيل محفوظ الأول، وبعدها نمسح الطابور والبلوبات مع بعض
+  try{ if (S.token) obFlush() }catch(e){}
   try { if (window.LDB) LDB.clearPrefix('', 'rec_') } catch(e){}
-  // طابور التسجيلات بتاع الحساب اللي خارج مايفضلش على الجهاز للحساب اللي بعده
   try { localStorage.removeItem(OUTBOX.k); } catch(e){}
+  chReset();
   try { API.call('signOutOwner',{}).catch(function(){}) } catch(e){}
   S.token=null; S.adminToken=null; S.home=null; S.group=null; S.role=null; S.adminName=null; S.homeStale=false;
   S.people=null; S.peopleLoading=false; S.peopleErr=null; S.sheet=null; try{ closeSheet() }catch(e){}
@@ -3356,6 +3360,11 @@ function copyText(txt){
 
 /* ============ الغرفة (مكوّن واحد للتلات غرف) ============ */
 var CH = {kind:'kids', gid:null, token:null, me:'', canDel:false, timer:null, last:-1, msgs:[], peer:null};
+// أي تبديل حساب لازم يصفّر حالة الشات، وإلا الرسالة تتبعت بتوكن حساب قديم
+function chReset(){
+  try{ chStop() }catch(e){}
+  CH.kind='kids'; CH.gid=null; CH.token=null; CH.me=''; CH.canDel=false; CH.last=-1; CH.msgs=[]; CH.peer=null;
+}
 var REPLY = null;
 function setReplyStrip(){
   var s=$('replyStrip'); if (!s) return;
@@ -3394,7 +3403,7 @@ function chSeenName(){ return CH.kind==='dm' ? 'dmSeen' : (CH.kind==='sup' ? 'su
 function chCall(name, arg){
   arg = arg || {};
   // برّه الغرفة المفتوحة CH.token فاضي، والتوكن بيبقى توكن العضو
-  arg.token = CH.token || S.token || '';
+  arg.token = S.token || CH.token || '';
   if (CH.gid) arg.groupId = CH.gid;
   if (CH.kind==='dm' && CH.peer) arg.peer = CH.peer;
   var p;
@@ -3912,19 +3921,15 @@ function chatMic(){
         // نسخة محلية الأول: التسجيل مايضيعش لو السجل أو النت فشل
         var obId='';
         if (prayer){ try{ obId=obAdd({prayer:prayer, text:(SPEECH.text||''), mime:mime, gid:gid, blob:blob}) }catch(e){} }
-        // ١) الشات — مستقل تمامًا عن السجل
-        if (data.length<=780000){
-          chCall(chSendName(), {kind:'voice', media:data, dur:sec+'ث', prayer:prayer||undefined}).then(function(r){
-            if(!r||!r.ok){ toast((r&&r.error)||'الصوت مبعتش') } else { chPull(true) }
-          }).catch(function(er){ toast((er&&er.message)||'الصوت مبعتش') });
-        } else { toast('التسجيل طويل للشات — بيتحفظ في السجل بس') }
-        // ٢) السجل — مستقل عن الشات، ولو الصوت كبير بيتكتب السجل من غير صوت
+        // ١) الشات الأول، وبعدها السجل — والرد الآلي بيتحدد بنتيجة الشات نفسها
+        var chatOk=false;
+        var afterChat=function(){
         if (!prayer) return;
         var big = b64.length>320000;
         // لو الصوت كبير، السجل بيتكتب من غير صوت والمشرف يشوف إن الصوت في المحادثة
         var note = (SPEECH.text||'') + (big ? ' (الصوت في المحادثة)' : '');
         API.call('voiceReport',{token:S.token, prayer:prayer, parsedPrayer:prayer, heard:'', confirm:true,
-            audio:(big?'':b64), mime:mime, text:note, noBless:true, keepAudio:true, groupId:gid}).then(function(vr){
+            audio:(big?'':b64), mime:mime, text:note, noBless:!!chatOk, keepAudio:true, groupId:gid}).then(function(vr){
           if (vr && vr.ok){
             if (obId){ try{ obRemove(obId) }catch(e){} }
             toast('اتسجلت صلاة '+prayerLabel(vr.prayer||prayer)+(big?' (من غير صوت \u2014 الصوت في المحادثة)':'')+' \u2014 ربنا يتقبل');
@@ -3937,6 +3942,13 @@ function chatMic(){
             toast('التسجيل اتحفظ على الجهاز وهيترفع لوحده: '+String((vr&&vr.error)||''));
           }
         }).catch(function(){ toast('التسجيل اتحفظ على الجهاز وهيترفع لوحده') });
+        };
+        if (data.length<=780000){
+          chCall(chSendName(), {kind:'voice', media:data, dur:sec+'ث', prayer:prayer||undefined}).then(function(r){
+            if(!r||!r.ok){ toast((r&&r.error)||'الصوت مبعتش') } else { chatOk=true; chPull(true) }
+            afterChat();
+          }).catch(function(er){ toast((er&&er.message)||'الصوت مبعتش'); afterChat() });
+        } else { toast('التسجيل طويل للشات — بيتحفظ في السجل بس'); afterChat() }
       };
       fr.readAsDataURL(blob);
     };
@@ -4809,19 +4821,21 @@ function obFlush(){
   OUTBOX.busy=true;
   var done=function(){ OUTBOX.busy=false; if (S.view==='home'){ try{ render() }catch(e){} } };
   // بنمشي على الطابور كله: عنصر فاشل مايعلّقش الباقي، وبعد ٥ محاولات بنسيبه
+  // المحاولة بتتحسب على الرفض النهائي بس (صلاحية/طلب غلط)، وفشل النت يستنى
   var bump=function(id){
-    try{ obWrite(obRead().map(function(x){ if (x && x.id===id) x.tries=(x.tries||0)+1; return x })) }catch(e){}
+    try{ obWrite(obRead().map(function(x){ if (x && x.id===id){ x.tries=(x.tries||0)+1; if (x.tries>=5) x.blocked=true } return x })) }catch(e){}
   };
-  var i=0, moved=0, dropped=0;
+  var isPermErr=function(msg){ return /permission|insufficient|مسموح|ناقص|مرفوض|invalid|argument|not-found/i.test(String(msg||'')) };
+  var i=0, moved=0, blocked=0;
   var next=function(){
     if (i>=a.length){
       if (moved){ try{ toast('اترفع '+moved+' تسجيل محفوظ — ربنا يتقبل') }catch(e){} ; if (isChatView()){ try{ loadHome(true) }catch(e){} } }
-      if (dropped){ try{ toast('مقدرناش نرفع '+dropped+' تسجيل محفوظ — سجّل تاني') }catch(e){} }
+      if (blocked){ try{ toast('فيه '+blocked+' تسجيل مقدرش يترفع — التسجيل محفوظ على الجهاز، كلّم المشرف') }catch(e){} }
       done(); return;
     }
     var item=a[i++];
     if (!item){ next(); return }
-    if ((item.tries||0)>=5){ try{ obRemove(item.id) }catch(e){}; dropped++; next(); return }
+    if (item.blocked || (item.tries||0)>=5){ blocked++; next(); return }
     try{
       if (!window.LDB){ done(); return }
       LDB.get('rec_'+item.id).then(function(rec){
@@ -4833,11 +4847,13 @@ function obFlush(){
           API.call('voiceReport',{token:S.token, prayer:item.prayer, confirm:true, audio:(big?'':b64),
             mime:item.mime||'audio/webm', text:item.text||'', noBless:true, groupId:item.gid||''}).then(function(r){
             if (r && r.ok){ obRemove(item.id); moved++; next() }
-            else { bump(item.id); next() }
-          }).catch(function(){ bump(item.id); next() });
+            else if (r && r.notyet){ next() }
+            else if (isPermErr(r && r.error)){ bump(item.id); next() }
+            else { next() }
+          }).catch(function(){ next() });
         };
         fr.readAsDataURL(rec.blob);
-      }).catch(function(){ bump(item.id); next() });
+      }).catch(function(){ next() });
     }catch(e){ next() }
   };
   next();
@@ -4887,7 +4903,7 @@ function sendAudio(confirmed){
   var reader=new FileReader();
   reader.onloadend=function(){
     var base64=String(reader.result).split(',')[1]||'';
-    API.call('voiceReport',{token:S.token, prayer:REC.prayer, parsedPrayer:parsedPrayer, heard:heard, confirm:!!confirmed, edit:true, audio:base64, mime:REC.blob.type, text:SPEECH.text||'', noBless:(S.view==='chat'||S.view==='room'||S.view==='proom'), groupId:(REC.gid||S.groupId||(S.group&&S.group.id)||'')}).then(function(r){
+    API.call('voiceReport',{token:S.token, prayer:REC.prayer, parsedPrayer:parsedPrayer, heard:heard, confirm:!!confirmed, audio:base64, mime:REC.blob.type, text:SPEECH.text||'', noBless:(S.view==='chat'||S.view==='room'||S.view==='proom'), groupId:(REC.gid||S.groupId||(S.group&&S.group.id)||'')}).then(function(r){
       if (r && r.ok){
         try{ if (REC.outboxId){ obRemove(REC.outboxId); REC.outboxId=null } }catch(e){}
         var inChat = isChatView();

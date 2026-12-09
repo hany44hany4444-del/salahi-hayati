@@ -1,0 +1,192 @@
+app.html:480  in (top)  | d.textContent='خطأ: '+((ev.reason&&(ev.reason.message||ev.reason))||'unknown');document.body.appendChild(d)}ca
+app.html:522  in checkLatest  | }).catch(function(){});
+app.html:523  in checkLatest  | }catch(e){}
+app.html:533  in showErrBanner  | window.__errT = setTimeout(function(){ try{ if (b && b.parentNode) b.parentNode.removeChild(b) }catch(e){} }, 
+app.html:534  in showErrBanner  | }catch(e){}
+app.html:546  in perfMark  | try{ PERF.marks[k] = Math.round(((window.performance && performance.now) ? performance.now() : Date.now()) - P
+app.html:997  in render  | }).catch(function(){});
+app.html:1018  in render  | try{ inboxBadge() }catch(e){}
+app.html:1059  in pbarLoad  | }).catch(function(){});
+app.html:1162  in forceRelogin  | try{ var a=JSON.parse(localStorage.getItem('salah_admin')||'{}'); wasOwner = !a || !a.role || a.role==='owner'
+app.html:1165  in forceRelogin  | }catch(e){}
+app.html:1420  in loadAdhan  | }).catch(function(){ if(cb) cb() }) }catch(e){}
+app.html:1545  in diagTxt  | }catch(e){}
+app.html:1592  in closeSheet  | function closeSheet(){ try{ var all=document.querySelectorAll('#pSheet'); for (var i=0;i<all.length;i++){ if (
+app.html:1611  in openCredSheet  | if (b.id==='crX' || b.id==='crLater'){ try{ localStorage.setItem(credLaterKey(),'1') }catch(e){} S.justCodeLog
+app.html:1626  in saveCredSheet  | try{ localStorage.removeItem(credLaterKey()) }catch(e){}
+app.html:1663  in doCredLogin  | try{ localStorage.setItem('salah_token', r.token); localStorage.setItem('salah_name', r.name||'') }catch(e){}
+app.html:1673  in openProfile  | }).catch(function(){});
+app.html:1767  in savePhoto  | if (dataUrl) PHOTOS[myUid()]=dataUrl; else { try{ delete PHOTOS[myUid()] }catch(e){} }
+app.html:1836  in openNameSheet  | setTimeout(function(){ try{ var i=$('nmInput'); if(i){ i.focus(); i.select() } }catch(e){} }, 60);
+app.html:1851  in saveNameSheet  | if (S.adminToken){ S.adminName=v; try{ var a=JSON.parse(localStorage.getItem('salah_admin')||'{}'); a.name=v; 
+app.html:1852  in saveNameSheet  | else { S.name=v; try{ localStorage.setItem('salah_name', v) }catch(e){} }
+app.html:1855  in saveNameSheet  | }catch(e){}
+app.html:1881  in kill  | var kill = function(){ try{ if (bg && bg.parentNode) bg.parentNode.removeChild(bg) }catch(e){} closeSheet() };
+app.html:1888  in kill  | }catch(err){}
+app.html:1957  in loadMyDay  | }).catch(function(){});
+app.html:1971  in myDayCard  | try { if (!_hasA) _hasA = obRead().some(function(x){ return x && x.prayer===p.key }) } catch(e){}
+app.html:2259  in openLogTab  | try{ LDB.del(ck) }catch(e){}
+app.html:2279  in openRank  | try{ LDB.del(ck) }catch(e){}
+app.html:2448  in saveBless  | try{ if (S.group && S.group.group) S.group.group.bless = {on:r.on, texts:r.texts||[]} }catch(e){}
+app.html:2557  in moveChildTo  | API.call('adminHome',{token:S.adminToken}).then(function(h){ if (h&&h.ok) S.home=h }).catch(function(){});
+app.html:2662  in onBtn  | }catch(err){}
+app.html:2673  in onBtn  | }catch(err){}
+app.html:2811  in near  | au.addEventListener('ended', function(){ try{ pb.textContent='\u25B6' }catch(e){} });
+app.html:2812  in near  | au.addEventListener('pause', function(){ try{ pb.textContent='\u25B6' }catch(e){} });
+app.html:2813  in near  | au.addEventListener('play',  function(){ try{ pb.textContent='\u275A\u275A' }catch(e){} });
+app.html:2825  in near  | try{ openChat() }catch(e){}
+app.html:2969  in dropAdminIdentity  | try{ localStorage.removeItem('salah_admin') }catch(e){}
+app.html:2970  in dropAdminIdentity  | try{ sessionStorage.removeItem('salah_admin') }catch(e){}
+app.html:3029  in enterAdmin  | try{ localStorage.removeItem('salah_token'); localStorage.removeItem('salah_name') }catch(e){}
+app.html:3041  in loadHome  | API.call('postAdhan',{token:S.token}).catch(function(){});
+app.html:3058  in _homeCall  | try{ API.call('dmRegister',{token:S.token}).catch(function(){}) }catch(e){}
+app.html:3059  in _homeCall  | try{ setTimeout(obFlush, 1200) }catch(e){}
+app.html:3060  in _homeCall  | try{ if (window.NOTIF) NOTIF.schedulePrayers(10) }catch(e){}
+app.html:3061  in _homeCall  | setTimeout(function(){ try{ inboxSyncAll() }catch(e){} }, 3500);
+app.html:3065  in _homeCall  | }catch(e){}
+app.html:3077  in cacheRead  | try{ if (!window.LDB) return; LDB.get(key).then(function(rec){ if (rec && rec.v) cb(rec.v, rec.at) }).catch(fu
+app.html:3080  in cacheWrite  | try{ if (window.LDB) LDB.put(key, {at: Date.now(), v: v}) }catch(e){}
+app.html:3093  in writeHomeCache  | try{ localStorage.setItem(homeCacheKey(), JSON.stringify({at: Date.now(), data: data})) }catch(e){}
+app.html:3148  in _adminHomeCall  | try{ API.call('dmRegister',{token:S.adminToken}).catch(function(){}) }catch(e){}
+app.html:3149  in _adminHomeCall  | try{ if (window.NOTIF){ NOTIF.scheduleWeekly(); refreshSupervisorReminder(); } }catch(e){}
+app.html:3150  in _adminHomeCall  | setTimeout(function(){ try{ inboxSyncAll() }catch(e){} }, 3500);
+app.html:3172  in openGroup  | }) }catch(e){}
+app.html:3175  in openGroup  | try{ LDB.del(ck) }catch(e){}
+app.html:3183  in openGroup  | try{ cacheWrite(ck, r) }catch(e){}
+app.html:3270  in doLogout  | try { for (var i=localStorage.length-1;i>=0;i--){ var k=localStorage.key(i); if (k && k.indexOf(HOME_CACHE)===
+app.html:3271  in doLogout  | try { if (window.LDB) LDB.clearPrefix('', 'rec_') } catch(e){}
+app.html:3273  in doLogout  | try { localStorage.removeItem(OUTBOX.k); } catch(e){}
+app.html:3274  in doLogout  | try { API.call('signOutOwner',{}).catch(function(){}) } catch(e){}
+app.html:3276  in doLogout  | S.people=null; S.peopleLoading=false; S.peopleErr=null; S.sheet=null; try{ closeSheet() }catch(e){}
+app.html:3392  in closeMenus  | function closeMenus(){ try{ document.querySelectorAll('.bmenu').forEach(function(x){ x.style.display='none' })
+app.html:3455  in _fail  | }).catch(function(){});
+app.html:3562  in chMarkSeen  | chCall(chSeenName(), {ids: un.map(function(m){ return m.id })}).catch(function(){});
+app.html:3569  in bellToken  | try{ var a=JSON.parse(localStorage.getItem('salah_admin')||'{}'); if (a && a.token){ S.adminToken=a.token; S.r
+app.html:3570  in bellToken  | try{ var t=localStorage.getItem('salah_token'); if (t){ S.token=t; return t } }catch(e){}
+app.html:3599  in openChat  | if (S.token){ API.call('postAdhan',{token:S.token}).catch(function(){}) }
+app.html:3663  in toggleEmoji  | if (p.style.display==='none'){ hideKeyboard(); buildEmojiPanel(); p.style.display='grid'; try{ p.scrollIntoVie
+app.html:3686  in done  | } catch(e){}
+app.html:3695  in legacyCopy  | } catch(e){}
+app.html:3698  in hideKeyboard  | try{ var a=document.activeElement; if (a && a.blur) a.blur() }catch(e){}
+app.html:3713  in toggleStickers  | try{ p.scrollIntoView({block:'nearest'}) }catch(e){}
+app.html:3760  in openFwdPicker  | }).catch(function(){});
+app.html:3785  in doFwd  | try{ chPull(true) }catch(e){}
+app.html:3870  in micPrayer  | }catch(e){}
+app.html:3882  in chatMic  | var stopT=setTimeout(function(){ try{ if (rec.state==='recording') rec.stop() }catch(e){} }, 40000);
+app.html:3885  in chatMic  | try{ setMicUI(false) }catch(e){}
+app.html:3886  in chatMic  | try{ stream.getTracks().forEach(function(t){ t.stop() }) }catch(e){}
+app.html:3898  in chatMic  | if (prayer){ try{ obId=obAdd({prayer:prayer, text:(SPEECH.text||''), mime:mime, gid:gid, blob:blob}) }catch(e)
+app.html:3913  in chatMic  | if (obId){ try{ obRemove(obId) }catch(e){} }
+app.html:3915  in chatMic  | setTimeout(function(){ try{ loadHome(true) }catch(e){} }, 500);
+app.html:3918  in chatMic  | if (obId){ try{ obRemove(obId) }catch(e){} }
+app.html:3953  in tplInsert  | else { el.value=v.slice(0,a)+txt+v.slice(b); var pos=a+String(txt).length; try{ el.setSelectionRange(pos,pos) 
+app.html:3955  in tplInsert  | try{ el.focus() }catch(e){}
+app.html:3976  in tplPickRender  | try{ p.scrollIntoView({block:'nearest'}) }catch(e){}
+app.html:3992  in saveTplPrayer  | try{ if (S.group && S.group.group){ S.group.group.templates = r.templates || S.group.group.templates; } }catch
+app.html:4026  in startSpeech  | } catch(e){}
+app.html:4047  in stopSpeech  | try { if (SPEECH.native.removeAllListeners) SPEECH.native.removeAllListeners() } catch(e){}
+app.html:4048  in stopSpeech  | try { SPEECH.native.stop() } catch(e){}
+app.html:4051  in stopSpeech  | if (SPEECH.rec){ try{ SPEECH.rec.stop() }catch(e){} SPEECH.rec=null }
+app.html:4177  in sayStart  | try{ startSpeech() }catch(e){}
+app.html:4181  in sayStart  | try{ stopSpeech() }catch(e){}
+app.html:4183  in sayStart  | if (SPEECH.text){ if (e2) e2.textContent='اتفرّغ: '+SPEECH.text; try{ showParsed() }catch(e){} }
+app.html:4195  in logGroupName  | try{ if (S.group && S.group.group && S.group.group.name) return S.group.group.name }catch(e){}
+app.html:4234  in downloadBlob  | setTimeout(function(){ try{ URL.revokeObjectURL(a.href) }catch(e){} }, 5000);
+app.html:4245  in capPlugin  | try{ if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins[name]) return window.Capacit
+app.html:4250  in downloadFallback  | try{ inApp = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) 
+app.html:4270  in shareFile  | try{ file = new File([blob], filename, {type: mime}) }catch(e){}
+app.html:4281  in shareFile  | }catch(e){}
+app.html:4459  in inboxSave  | function inboxSave(a){ try{ localStorage.setItem(inboxKey(), JSON.stringify(a.slice(0,120))) }catch(e){} }
+app.html:4473  in inboxDel  | var d=inboxDelIds(); d.push(String(id)); try{ localStorage.setItem(INBOX_DEL_K, JSON.stringify(d.slice(-300)))
+app.html:4480  in dmHideOne  | try{ localStorage.setItem(DM_HIDE_K, JSON.stringify(m)) }catch(e){}
+app.html:4491  in dmUnreadSync  | }).catch(function(){});
+app.html:4500  in roomUnreadSync  | }).catch(function(){});
+app.html:4573  in inboxTap  | if (it.kind==='msg'){ try{ openChat() }catch(e){} return }
+app.html:4576  in inboxTap  | if (g){ openLogTab('week'); setTimeout(function(){ try{ exportPdf() }catch(e){} }, 1800) } }catch(e){}
+app.html:4592  in inboxSyncPrayers  | }catch(e){}
+app.html:4606  in inboxSyncMessages  | }).catch(function(){});
+app.html:4617  in inboxSyncMessages  | }).catch(function(){});
+app.html:4628  in inboxSyncAll  | try{ inboxSyncPrayers() }catch(e){}
+app.html:4629  in inboxSyncAll  | try{ inboxSyncMessages() }catch(e){}
+app.html:4630  in inboxSyncAll  | try{ inboxSyncWeekly() }catch(e){}
+app.html:4639  in flashPrayer  | try{ el.scrollIntoView({block:'center', behavior:'smooth'}) }catch(e){}
+app.html:4650  in handleNotifTap  | }catch(e){}
+app.html:4654  in handleNotifTap  | try{ if (S.adminToken){ S.view = 'adminHome'; render(); loadAdminHome(); } }catch(e){}
+app.html:4663  in handleNotifTap  | setTimeout(function(){ try{ exportPdf() }catch(e){} }, 2200);
+app.html:4664  in handleNotifTap  | }catch(e){}
+app.html:4699  in refreshSupervisorReminder  | try{ NOTIF.setSupervisorReminder(names) }catch(e){}
+app.html:4700  in refreshSupervisorReminder  | }).catch(function(){});
+app.html:4720  in initBackButton  | }catch(e){}
+app.html:4728  in stopRec  | try{ var mb=$('micBtn'); if (mb) mb.classList.remove('rec') }catch(e){}
+app.html:4729  in stopRec  | try{ var rt=$('recTimer'); if (rt && !REC.blob) rt.textContent='' }catch(e){}
+app.html:4730  in stopRec  | if (REC.recorder && REC.recorder.state!=='inactive'){ try{ REC.recorder.stop() }catch(e){} }
+app.html:4752  in toggleRec  | try{ REC.outboxId = obAdd({prayer:REC.prayer, text:SPEECH.text, mime:type, gid:(REC.gid||S.groupId||''), blob:
+app.html:4764  in toggleRec  | if (REC.recorder && REC.recorder.state !== 'recording'){ try{ var _m=$('micBtn'); if (_m) _m.classList.remove(
+app.html:4767  in toggleRec  | if (REC.sec>=30){ try{ REC.recorder.stop() }catch(e){} }
+app.html:4775  in obWrite  | function obWrite(a){ try{ localStorage.setItem(OUTBOX.k, JSON.stringify(a||[])) }catch(e){} }
+app.html:4782  in obAdd  | try{ if (window.LDB && rec && rec.blob) LDB.put('rec_'+id, {blob:rec.blob, at:Date.now()}) }catch(e){}
+app.html:4787  in obRemove  | try{ if (window.LDB) LDB.del('rec_'+id) }catch(e){}
+app.html:4794  in done  | var done=function(){ OUTBOX.busy=false; if (S.view==='home'){ try{ render() }catch(e){} } };
+app.html:4797  in bump  | try{ obWrite(obRead().map(function(x){ if (x && x.id===id) x.tries=(x.tries||0)+1; return x })) }catch(e){}
+app.html:4802  in next  | if (moved){ try{ toast('اترفع '+moved+' تسجيل محفوظ — ربنا يتقبل') }catch(e){} ; if (isChatView()){ try{ loadH
+app.html:4803  in next  | if (dropped){ try{ toast('مقدرناش نرفع '+dropped+' تسجيل محفوظ — سجّل تاني') }catch(e){} }
+app.html:4808  in next  | if ((item.tries||0)>=5){ try{ obRemove(item.id) }catch(e){}; dropped++; next(); return }
+app.html:4834  in recFail  | try{ toast(msg) }catch(e){}
+app.html:4857  in postPrayerVoice  | }catch(e){}
+app.html:4876  in sendAudio  | try{ if (REC.outboxId){ obRemove(REC.outboxId); REC.outboxId=null } }catch(e){}
+app.html:4882  in sendAudio  | if (inChat){ loadHome(true); setTimeout(function(){ try{ chPull(true) }catch(e){} }, 400) }
+app.html:4912  in callUi  | if (CALL.stream_remote){ var au=$('callAudio'); if (au){ au.srcObject=CALL.stream_remote; try{ au.play() }catc
+app.html:4917  in callClose  | try{ if (CALL.timer) clearInterval(CALL.timer) }catch(e){}
+app.html:4918  in callClose  | try{ if (CALL.tOut) clearTimeout(CALL.tOut) }catch(e){}
+app.html:4919  in callClose  | try{ if (CALL.pc) CALL.pc.close() }catch(e){}
+app.html:4920  in callClose  | try{ if (CALL.stream) CALL.stream.getTracks().forEach(function(t){ t.stop() }) }catch(e){}
+app.html:4922  in callClose  | if (id){ API.call('callSetStatus',{token:callTok(), id:id, status:'ended'}).then(function(){ if (role==='calle
+app.html:4932  in callMakePc  | var au=$('callAudio'); if (au && CALL.stream_remote){ au.srcObject=CALL.stream_remote; try{ au.play() }catch(e
+app.html:4937  in callMakePc  | if (CALL.id) API.call('callCand',{token:callTok(), id:CALL.id, c:s}).catch(function(){}); else CALL.ice.push(s
+app.html:4970  in callPoll  | }).catch(function(){});
+app.html:4977  in callPullCands  | try{ CALL.pc.addIceCandidate(new RTCIceCandidate(JSON.parse(x.c))).catch(function(){}) }catch(e){}
+app.html:4979  in callPullCands  | }).catch(function(){});
+app.html:5002  in startCall  | CALL.ice.forEach(function(s){ API.call('callCand',{token:callTok(), id:CALL.id, c:s}).catch(function(){}) }); 
+app.html:5016  in answerCall  | CALL.ice.forEach(function(s){ API.call('callCand',{token:callTok(), id:CALL.id, c:s}).catch(function(){}) }); 
+app.html:5025  in answerCall  | }).catch(function(e){ if (e && e.message!=='nomedia' && e.message!=='mic') callClose('حصلت مشكلة: '+((e&&e.mes
+app.html:5031  in showIncomingCall  | {id:'callDec', t:'رفض', fn:function(){ API.call('callSetStatus',{token:callTok(), id:inc.id, status:'declined'
+app.html:5039  in showIncomingCall  | API.call('callIncoming',{token:tk}).then(function(r){ if (r && r.ok && r.call) showIncomingCall(r.call) }).cat
+app.html:5040  in showIncomingCall  | }catch(e){}
+app.html:5145  in ownerGate  | <script>try{initBackButton()}catch(e){};try{if(window.NOTIF)NOTIF.init(handleNotifTap)}catch(e){};try{setTimeo
+cloud.js:31  in finish  | if (t) { try{ clearTimeout(t) }catch(e){} }
+cloud.js:32  in finish  | try{ if (un) un() }catch(e){}
+cloud.js:48  in dropAnon  | return auth.signOut().catch(function(){}).then(function(){ AUTH_READY = null; return null });
+cloud.js:56  in hadSavedAccount  | }catch(e){}
+cloud.js:97  in freshAnonymous  | return Promise.resolve().then(function(){ return auth.signOut() }).catch(function(){})
+cloud.js:112  in freshAnon  | return auth.signOut().catch(function(){}).then(function(){ AUTH_READY = null; return signedIn() });
+cloud.js:257  in sessionForCode  | return childRef.update({used:true, uid:u2.uid}).catch(function(){}).then(function(){
+cloud.js:497  in hasPassword  | try{ auth.signOut() }catch(e){}
+cloud.js:544  in hasPassword  | if (oldCode) jobs.push(db.collection('codes').doc(oldCode).update({used:true, usedBy:'reset', usedAt:Date.now(
+cloud.js:545  in hasPassword  | if (mem && mem.id) jobs.push(db.collection('members').doc(mem.id).update({code:nc, credRev:Date.now()}).catch(
+cloud.js:547  in hasPassword  | var jj=[]; q.forEach(function(d){ jj.push(db.collection('members').doc(d.id).update({code:nc, credRev:Date.now
+cloud.js:780  in myCall  | var jobs=[]; q.forEach(function(d){ jobs.push(r.ref.collection('cand').doc(d.id).delete().catch(function(){}))
+cloud.js:834  in myCall  | return col.doc(id).update({seen: firebase.firestore.FieldValue.arrayUnion(uid)}).catch(function(){});
+cloud.js:974  in dmEnsure  | return col.doc(id).update({seen: firebase.firestore.FieldValue.arrayUnion(uid)}).catch(function(){});
+cloud.js:1057  in dmEnsure  | return col.doc(id).update({seen: firebase.firestore.FieldValue.arrayUnion(uid)}).catch(function(){});
+cloud.js:1109  in dmEnsure  | return db.collection('staffchat').doc(id).update({seen: firebase.firestore.FieldValue.arrayUnion(uid)}).catch(
+cloud.js:1163  in requireManagerRole  | return db.collection('adminchat').doc(id).update({seen: firebase.firestore.FieldValue.arrayUnion(uid)}).catch(
+cloud.js:1212  in pendSet  | function pendSet(o){ try { localStorage.setItem('salah_pending_owner', JSON.stringify(o)) } catch(e){} }
+cloud.js:1213  in pendClear  | function pendClear(){ try { localStorage.removeItem('salah_pending_owner') } catch(e){} }
+cloud.js:1304  in finishOwner  | return u.updateProfile({displayName:name}).catch(function(){})
+cloud.js:1305  in finishOwner  | .then(function(){ return u.sendEmailVerification().catch(function(){}) })
+cloud.js:1344  in finishOwner  | return auth.signOut().catch(function(){}).then(function(){
+cloud.js:1483  in groupRow  | try{ db.collection('groups').doc(g.id).update({kidsCount:q.size}).catch(function(){}) }catch(e){}
+cloud.js:1497  in groupRow  | try { db.collection('staff').doc(x.id).update({uid:x.uid}).catch(function(){}) } catch(e){}
+cloud.js:1868  in groupAccess  | var ps=[]; q.forEach(function(d){ ps.push(d.ref.update({groupIds:ids}).catch(function(){})) }); return Promise
+cloud.js:1869  in groupAccess  | }).catch(function(){})];
+cloud.js:1872  in groupAccess  | return cd.ref.update({groupIds:ids}).catch(function(){});
+cloud.js:1873  in groupAccess  | }).catch(function(){}));
+cloud.js:1940  in groupAccess  | jobs.push(db.collection('members').doc(uid).delete().catch(function(){}));
+cloud.js:1944  in groupAccess  | }).catch(function(){}));
+cloud.js:1968  in groupAccess  | return db.collection('members').doc(uid).delete().catch(function(){});
+cloud.js:1991  in groupAccess  | if (c.uid) jobs.push(db.collection('members').doc(c.uid).delete().catch(function(){}));
+cloud.js:1992  in groupAccess  | if (c.uid) jobs.push(db.collection('groups').doc(gid).collection('people').doc(c.uid).delete().catch(function(
+cloud.js:2039  in groupAccess  | }).catch(function(){});
+cloud.js:2048  in groupAccess  | }).catch(function(){});
+cloud.js:2049  in groupAccess  | }catch(e){}
+cloud.js:2122  in curUid  | } catch(e){}
