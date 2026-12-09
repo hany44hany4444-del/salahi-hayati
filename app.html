@@ -5371,5 +5371,71 @@ function stopRoomTimers(){ chStop(); }
 })();
 </script>
 <script>try{initBackButton()}catch(e){};try{if(window.NOTIF)NOTIF.init(handleNotifTap)}catch(e){};try{setTimeout(checkLatest,1200)}catch(e){};try{window.addEventListener('online',function(){try{obFlush()}catch(e){}});document.addEventListener('visibilitychange',function(){if(!document.hidden){try{obFlush()}catch(e){}}});setInterval(function(){if(!document.hidden){try{obFlush()}catch(e){}}},60000)}catch(e){}</script>
+<script>
+/* v195: تحديث قسري — عامل خدمة بياخد الملكية فورًا، وفحص نسخة صريح */
+(function(){
+  var isApp = false;
+  try{ isApp = !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform()) }catch(e){}
+  // جوه الـAPK الملفات محلية: مفيش كاش نت، بس لو اللي على الموقع أحدث بنقوله بصراحة
+  function showStale(theirs){
+    try{
+      if (document.getElementById('verStale')) return;
+      var d=document.createElement('div');
+      d.id='verStale';
+      d.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;background:#a4362b;color:#fff;'+
+        'font:800 13px system-ui;padding:10px 12px;border-radius:12px;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.25)';
+      d.textContent='النسخة اللي على التليفون v'+(window.APP_VERSION||'?')+' — فيه أحدث v'+theirs+'. نزّل آخر APK.';
+      document.body.appendChild(d);
+    }catch(e){}
+  }
+  if (isApp){
+    try{
+      fetch('https://hany44hany4444-del.github.io/salahi-hayati/version.json?ts='+Date.now(), {cache:'no-store'})
+        .then(function(r){ return r.json() }).then(function(j){
+          var mine=parseInt(String(window.APP_VERSION||'').replace(/[^0-9]/g,''),10)||0;
+          var theirs=parseInt(String((j&&j.v)||'').replace(/[^0-9]/g,''),10)||0;
+          if (theirs>mine) showStale(theirs);
+        }).catch(function(){});
+    }catch(e){}
+    return;
+  }
+  try{
+    if ('serviceWorker' in navigator){
+      navigator.serviceWorker.register('sw.js', {scope:'./', updateViaCache:'none'}).then(function(reg){
+        try{ reg.update() }catch(e){}
+        reg.addEventListener('updatefound', function(){
+          var nw = reg.installing;
+          if (!nw) return;
+          nw.addEventListener('statechange', function(){
+            if (nw.state === 'installed' && navigator.serviceWorker.controller){
+              // نسخة جديدة جاهزة: ناخد الملكية ونعمل ريلود مرة واحدة بس
+              try{ if (!sessionStorage.getItem('salah_sw_reload')){ sessionStorage.setItem('salah_sw_reload','1'); location.reload() } }catch(e){}
+            }
+          });
+        });
+      }).catch(function(){});
+      navigator.serviceWorker.addEventListener('controllerchange', function(){
+        try{ if (!sessionStorage.getItem('salah_sw_reload')){ sessionStorage.setItem('salah_sw_reload','1'); location.reload() } }catch(e){}
+      });
+    }
+  }catch(e){}
+  // فحص النسخة: لو اللي على الموقع أحدث من اللي شغال، نقولها بصراحة ونحدّث
+  function checkVer(){
+    fetch('version.json?ts='+Date.now(), {cache:'no-store'}).then(function(r){ return r.json() }).then(function(j){
+      var mine = parseInt(String(window.APP_VERSION||'').replace(/[^0-9]/g,''),10) || 0;
+      var theirs = parseInt(String((j&&j.v)||'').replace(/[^0-9]/g,''),10) || 0;
+      if (!theirs || theirs <= mine) return;
+      try{
+        if (!sessionStorage.getItem('salah_ver_reload')){
+          sessionStorage.setItem('salah_ver_reload','1');
+          location.replace(location.pathname + '?v=' + theirs + '&t=' + Date.now());
+        }
+      }catch(e){}
+    }).catch(function(){});
+  }
+  setTimeout(checkVer, 1500);
+  document.addEventListener('visibilitychange', function(){ if (!document.hidden) checkVer() });
+})();
+</script>
 </body>
 </html>

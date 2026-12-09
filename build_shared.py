@@ -1,7 +1,7 @@
-import json, sys
+import io, json, sys
 cfg = json.load(open('firebase-config.json')) if len(sys.argv) < 2 else json.loads(sys.argv[1])
 s = open('app.html', encoding='utf-8').read()
-VER="194"
+VER="195"
 head = (
  '<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">\n'
  '<meta http-equiv="Pragma" content="no-cache">\n'
@@ -43,4 +43,6 @@ updater = """<script>
 s = s.replace('</body>', "<!--UPDATER-START-->" + updater + "<!--UPDATER-END-->" + '</body>', 1)
 open('shared.html','w',encoding='utf-8').write(s)
 open('version.json','w',encoding='utf-8').write('{"v":"%s"}' % VER)
+sw = io.open('sw.template.js', encoding='utf-8').read().replace('__VER__', VER)
+io.open('sw.js','w',encoding='utf-8').write(sw)
 print('shared.html built', len(s), 'version', VER)
