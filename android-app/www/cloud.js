@@ -516,7 +516,7 @@
                       time:time, date:todayKey(), status:statusOf(time,t,prayer),
                       createdAt:(ex&&ex.createdAt)||Date.now()};
           return ref.set(data, {merge:true}).then(function(){
-            return blessPost(m.groupId, m, prayer, uid).then(function(){ return {ok:true, time:time} });
+            return blessPost(gid, m, prayer, uid).then(function(){ return {ok:true, time:time} });
           });
         });
       });
@@ -526,7 +526,9 @@
   Cloud.attachAudio = function(arg){
     var uid = arg && arg.token, prayer = arg && arg.prayer;
     return requireMember(uid).then(function(m){
-      var ref = db.collection('groups').doc(m.groupId).collection('log').doc(uid+'_'+todayKey()+'_'+prayer);
+      // نفس القاعدة: السطر في المجموعة المفتوحة على الشاشة (المالك مش عنده groupId)
+      var gid = gidFor(m, arg);
+      var ref = db.collection('groups').doc(gid).collection('log').doc(uid+'_'+todayKey()+'_'+prayer);
       return ref.get().then(function(d){
         if (!d.exists) return {ok:false, error:'سجّل الصلاة الأول'};
         return ref.update({audio:arg.audio||'', mime:arg.mime||'', text:arg.text||''}).then(function(){ return {ok:true} });
@@ -538,7 +540,10 @@
   var PKEYS = ['fajr','dhuhr','asr','maghrib','isha'];
   Cloud.voiceReport = function(arg){
     var uid = arg && arg.token, tapped = arg && arg.prayer, parsed = arg && arg.parsedPrayer;
-    var prayer = (PKEYS.indexOf(parsed)>=0) ? parsed : tapped;
+    // اللي الكلام قاله الأول، وبعده اختيار الشخص. heard بتيجي من الكلام بس،
+    // ولو الكلام مفيهوش صلاة مبنكتبش سطر من نفسنا — بنسأل الأول.
+    var heard = (PKEYS.indexOf(arg && arg.heard)>=0) ? arg.heard : '';
+    var prayer = heard || ((PKEYS.indexOf(parsed)>=0) ? parsed : tapped);
     if (PKEYS.indexOf(prayer)<0) return Promise.resolve({ok:false, error:'الصلاة مش محددة'});
     return requireMember(uid).then(function(m){
       // نفس القاعدة: أي حد يسجل صلاته هو، والمجموعة هي المفتوحة على الشاشة
@@ -547,6 +552,9 @@
         var time = nowHM();
         var ref = db.collection('groups').doc(gid).collection('log').doc(uid+'_'+todayKey()+'_'+prayer);
         return ref.get().catch(function(){ return null }).then(function(d){
+          // مفيش سطر موجود + الكلام مفيهوش صلاة + الشخص لسه ما أكّدش → منكتبش، بنسأل
+          if (!(d && d.exists) && !heard && !(arg && arg.confirm))
+            return {ok:false, needConfirm:true, suggest:prayer, error:'مفيش صلاة واضحة في الكلام'};
           var row = (d && d.exists) ? d.data() : {uid:uid, childId:m.childId||'', name:m.name, groupId:gid,
             prayer:prayer, time:time, date:todayKey(), status:statusOf(time,t,prayer), createdAt:Date.now()};
           row.audio = arg.audio || row.audio || '';
@@ -1491,10 +1499,11 @@
     var daysTotal=Math.max(1, Math.round((d1-d0)/86400000)+1);
     var byKid={};
     kids.forEach(function(k){ byKid[k.id]={id:k.id, name:k.name, group:k.group||'', gid:k.gid||'', total:0, ontime:0, late:0, days:{}} });
-    var byName={};
-    kids.forEach(function(k){ byName[k.name]=byKid[k.id] });
+    var byName={}, byUid={};
+    kids.forEach(function(k){ byName[k.name]=byKid[k.id]; if (k.uid) byUid[k.uid]=byKid[k.id] });
     rows.forEach(function(r){
-      var k = byKid[r.childId] || byName[r.name];
+      // المواظبة بتاعة الأطفال بس: صفوف المالك/المشرف (تجربة النظام) مش بتتحسب
+      var k = byKid[r.childId] || byUid[r.uid] || (r.uid ? null : byName[r.name]);
       if (!k) return;
       k.total++; if (r.status==='ontime') k.ontime++; else k.late++;
       k.days[r.date]=1;
@@ -1525,7 +1534,7 @@
         var rows=[], kids=[];
         res[0].forEach(function(d){ var r=d.data();
           rows.push({id:d.id, name:r.name, prayer:r.prayer, time:r.time, status:r.status, text:r.text||'',
-                     hasAudio:!!r.audio, date:r.date, childId:r.childId||''}) });
+                     hasAudio:!!r.audio, date:r.date, childId:r.childId||'', uid:r.uid||''}) });
         res[1].forEach(function(d){ kids.push({id:d.id, name:d.data().name, gid:gid, uid:d.data().uid||''}) });
         rows.sort(function(a,b){ return ((b.date||'')+(b.time||'')) < ((a.date||'')+(a.time||'')) ? -1 : 1 });
         var st=buildStats(kids, rows, rg);
@@ -1563,7 +1572,7 @@
           ]).then(function(res){
             var gname = res[2].exists ? (res[2].data().name||'') : '';
             var kids=[]; res[1].forEach(function(d){ kids.push({id:d.id, name:d.data().name, gid:gid, group:gname}) });
-            var rows=[]; res[0].forEach(function(d){ var r=d.data(); rows.push({childId:r.childId||'', name:r.name, status:r.status, date:r.date}) });
+            var rows=[]; res[0].forEach(function(d){ var r=d.data(); rows.push({childId:r.childId||'', name:r.name, status:r.status, date:r.date, uid:r.uid||''}) });
             return {kids:kids, rows:rows};
           }).catch(function(){ return {kids:[], rows:[]} });
         })).then(function(parts){

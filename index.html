@@ -420,13 +420,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="143">
-<script>window.APP_VERSION="143";</script>
-<script src="fb-sdk-10.12.2.min.js?v=143"></script>
+<meta name="app-version" content="145">
+<script>window.APP_VERSION="145";</script>
+<script src="fb-sdk-10.12.2.min.js?v=145"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=143"></script>
-<script src="cloud.js?v=143"></script>
-<script src="notify.js?v=143"></script>
+<script src="localdb.js?v=145"></script>
+<script src="cloud.js?v=145"></script>
+<script src="notify.js?v=145"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -4195,16 +4195,30 @@ function recFail(msg){
   box.textContent = 'التسجيل مرفوعش: ' + String(msg||'');
   try{ toast(msg) }catch(e){}
 }
-function sendAudio(){
+// الكلام مفيهوش صلاة → بنسأل قبل ما يتكتب أي سطر
+function askConfirmPrayer(key){
+  var box=$('recErr');
+  if (!box){ box=document.createElement('div'); box.id='recErr'; box.className='hint'; box.style.cssText='color:#8a5a00;font-weight:800;margin-top:8px'; var t=$('recText'); if (t && t.parentNode) t.parentNode.insertBefore(box, t.nextSibling); else { var pr=$('recPreview'); if (pr && pr.parentNode) pr.parentNode.appendChild(box) } }
+  box.innerHTML='الكلام مفيهوش اسم صلاة — أسجلها على <b>'+esc(prayerLabel(key))+'</b>؟'+
+    '<div class="row" style="margin-top:8px"><button type="button" id="recConfirm">أيوه، سجلها</button></div>';
+  var b=$('recConfirm');
+  if (b) b.onclick=function(){ box.innerHTML=''; box.textContent=''; sendAudio(true) };
+  $('sendAudio').disabled=false; $('sendAudio').textContent='ابعت';
+}
+function sendAudio(confirmed){
   if (!REC.blob) return;
   $('sendAudio').disabled=true; $('sendAudio').textContent='بيبعت…';
   var sel=$('recPrayerSel');
   var parsedPrayer = sel ? sel.value : null;
+  // heard = الصلاة اللي الكلام نفسه قالها (ولو الشخص غيّر الاختيار بإيده، الاختيار هو اللي يمشي)
+  var said = parseReport(SPEECH.text).prayer || '';
+  var heard = (said && sel && sel.value===said) ? said : '';
   var reader=new FileReader();
   reader.onloadend=function(){
     var base64=String(reader.result).split(',')[1]||'';
-    API.call('voiceReport',{token:S.token, prayer:REC.prayer, parsedPrayer:parsedPrayer, audio:base64, mime:REC.blob.type, text:SPEECH.text||'', groupId:(S.groupId||(S.group&&S.group.id)||'')}).then(function(r){
+    API.call('voiceReport',{token:S.token, prayer:REC.prayer, parsedPrayer:parsedPrayer, heard:heard, confirm:!!confirmed, audio:base64, mime:REC.blob.type, text:SPEECH.text||'', groupId:(S.groupId||(S.group&&S.group.id)||'')}).then(function(r){
       if (r && r.ok){ closeSheet(); toast('اتسجلت صلاة '+prayerLabel(r.prayer)+' — ربنا يتقبل'); loadHome() }
+      else if (r && r.needConfirm){ askConfirmPrayer(r.suggest || parsedPrayer) }
       else { $('sendAudio').disabled=false; $('sendAudio').textContent='ابعت'; recFail((r&&r.error)||'حصلت مشكلة') }
     }).catch(function(e){ $('sendAudio').disabled=false; $('sendAudio').textContent='ابعت'; recFail((e&&e.message)||'حصلت مشكلة') });
   };

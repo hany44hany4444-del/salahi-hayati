@@ -4185,16 +4185,30 @@ function recFail(msg){
   box.textContent = 'التسجيل مرفوعش: ' + String(msg||'');
   try{ toast(msg) }catch(e){}
 }
-function sendAudio(){
+// الكلام مفيهوش صلاة → بنسأل قبل ما يتكتب أي سطر
+function askConfirmPrayer(key){
+  var box=$('recErr');
+  if (!box){ box=document.createElement('div'); box.id='recErr'; box.className='hint'; box.style.cssText='color:#8a5a00;font-weight:800;margin-top:8px'; var t=$('recText'); if (t && t.parentNode) t.parentNode.insertBefore(box, t.nextSibling); else { var pr=$('recPreview'); if (pr && pr.parentNode) pr.parentNode.appendChild(box) } }
+  box.innerHTML='الكلام مفيهوش اسم صلاة — أسجلها على <b>'+esc(prayerLabel(key))+'</b>؟'+
+    '<div class="row" style="margin-top:8px"><button type="button" id="recConfirm">أيوه، سجلها</button></div>';
+  var b=$('recConfirm');
+  if (b) b.onclick=function(){ box.innerHTML=''; box.textContent=''; sendAudio(true) };
+  $('sendAudio').disabled=false; $('sendAudio').textContent='ابعت';
+}
+function sendAudio(confirmed){
   if (!REC.blob) return;
   $('sendAudio').disabled=true; $('sendAudio').textContent='بيبعت…';
   var sel=$('recPrayerSel');
   var parsedPrayer = sel ? sel.value : null;
+  // heard = الصلاة اللي الكلام نفسه قالها (ولو الشخص غيّر الاختيار بإيده، الاختيار هو اللي يمشي)
+  var said = parseReport(SPEECH.text).prayer || '';
+  var heard = (said && sel && sel.value===said) ? said : '';
   var reader=new FileReader();
   reader.onloadend=function(){
     var base64=String(reader.result).split(',')[1]||'';
-    API.call('voiceReport',{token:S.token, prayer:REC.prayer, parsedPrayer:parsedPrayer, audio:base64, mime:REC.blob.type, text:SPEECH.text||'', groupId:(S.groupId||(S.group&&S.group.id)||'')}).then(function(r){
+    API.call('voiceReport',{token:S.token, prayer:REC.prayer, parsedPrayer:parsedPrayer, heard:heard, confirm:!!confirmed, audio:base64, mime:REC.blob.type, text:SPEECH.text||'', groupId:(S.groupId||(S.group&&S.group.id)||'')}).then(function(r){
       if (r && r.ok){ closeSheet(); toast('اتسجلت صلاة '+prayerLabel(r.prayer)+' — ربنا يتقبل'); loadHome() }
+      else if (r && r.needConfirm){ askConfirmPrayer(r.suggest || parsedPrayer) }
       else { $('sendAudio').disabled=false; $('sendAudio').textContent='ابعت'; recFail((r&&r.error)||'حصلت مشكلة') }
     }).catch(function(e){ $('sendAudio').disabled=false; $('sendAudio').textContent='ابعت'; recFail((e&&e.message)||'حصلت مشكلة') });
   };
