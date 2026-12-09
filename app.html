@@ -1078,6 +1078,21 @@ function ownerSetupCard(){
     '</div>';
 }
 
+// الجلسة الحقيقية ضاعت (التطبيق كان بيدخل مجهول بالغلط في نسخة قديمة).
+// بنشيل الهوية المحفوظة ونرجّعه يدخل بالاسم وكلمة السر بدل ما كل شاشة تفشل.
+function forceRelogin(msg){
+  var wasOwner = true;
+  try{ var a=JSON.parse(localStorage.getItem('salah_admin')||'{}'); wasOwner = !a || !a.role || a.role==='owner' }catch(e){}
+  try{
+    localStorage.removeItem('salah_admin'); localStorage.removeItem('salah_token'); localStorage.removeItem('salah_name');
+  }catch(e){}
+  S.adminToken=null; S.token=null; S.session=null; S.role=null; S.adminName=''; S.name='';
+  S.loginRole = wasOwner ? 'owner' : 'manager';
+  S.view='login'; render();
+  var b=$('loginMsg');
+  if (b) b.innerHTML='<div class="err">'+esc(msg||'الجلسة على الجهاز خلصت — دخل تاني.')+'</div>';
+  else toast(msg||'الجلسة على الجهاز خلصت — دخل تاني.');
+}
 function viewLogin(){
   var isOwner = (S.loginRole==='owner');
   var roles = '<div style="display:flex;gap:6px;margin:0 0 14px">'+
@@ -1396,7 +1411,9 @@ function viewMsgs(){
     : ('<div class="empty" style="padding:16px 8px;text-align:center">'+
        esc(S.peopleErr||'مفيش حد ظاهر لسه. أي حد يفتح التطبيق بيظهر هنا.')+
        (S.peopleErr ? ('<div style="direction:ltr;text-align:left;font-size:10.5px;opacity:.75;margin-top:8px;word-break:break-all">'+esc(diagTxt())+'</div>') : '')+
-       '<div style="margin-top:10px"><button class="btn sm ghost" id="retryPeople" style="width:auto;padding:8px 18px">تحديث</button></div></div>');
+       '<div style="margin-top:10px"><button class="btn sm ghost" id="retryPeople" style="width:auto;padding:8px 18px">تحديث</button>'+
+       (String(S.peopleErr||'').indexOf('انتهت')>-1 ? '<button class="btn sm ghost" id="reloginBtn" style="width:auto;padding:8px 18px;margin-inline-start:8px">دخل تاني</button>' : '')+
+       '</div></div>');
   return '<div class="wrap">'+brand()+
     '<div class="pm-head"><h2 style="font-size:19px;color:var(--green);margin:0">الرسايل</h2>'+
       '<button class="link-btn" id="backBtn">رجوع</button></div>'+
@@ -2447,6 +2464,7 @@ document.addEventListener('click', function(e){
     var eps=near('[data-person]'); if (eps){ personSheet(personFromEl(eps)); return }
     if (t.id==='openMsgs'){ openMsgs(); return }
     if (t.id==='retryPeople'){ loadPeople(); return }
+    if (t.id==='reloginBtn'){ forceRelogin('الجلسة على الجهاز خلصت — دخل بالاسم وكلمة السر تاني.'); return }
     if (t.id==='openPMsgs'){ openPrayerMsgs(); return }
     var edm=near('[data-dm]'); if (edm){ openDM(edm.getAttribute('data-dm'), edm.getAttribute('data-name')); return }
     var e3=near('[data-child]'); if (e3){ openChild(e3.getAttribute('data-child')); return }
@@ -4199,6 +4217,10 @@ function stopRoomTimers(){ chStop(); }
   // (تغيير حساب على نفس الجهاز)، فبنزامنه قبل أي قراءة.
   API.call('authReady',{}).then(function(r){
     var live = (r && r.uid) || '';
+    if (adm && (!live || (r && r.anon))){
+      forceRelogin('الجلسة على الجهاز خلصت — دخل بالاسم وكلمة السر تاني.');
+      return;
+    }
     if (adm){
       if (live) adm.token = live;
       S.adminToken=adm.token; S.role=adm.role; S.adminName=adm.name||'';

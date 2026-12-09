@@ -38,6 +38,15 @@
     });
     return AUTH_READY;
   }
+  // على الجهاز حساب أدمن/مالك محفوظ؟
+  function adminCached(){
+    try{ var a = JSON.parse(localStorage.getItem('salah_admin')||'{}'); return !!(a && a.token) }catch(e){ return false }
+  }
+  // الجلسة المجهولة مشكلة لو الجهاز عليه حساب أدمن: الأدمن/المالك دايمًا
+  // داخل بحساب حقيقي، فمجهولة = جلسة بايظة لازم تتشال مش تتستخدم.
+  function dropAnon(){
+    return auth.signOut().catch(function(){}).then(function(){ AUTH_READY = null; return null });
+  }
   // الجهاز ده كان عليه حساب قبل كده؟
   function hadSavedAccount(){
     try{
@@ -51,7 +60,10 @@
     // الجلسة الحالية الأول: لو المستخدم دخل بعد ما التطبيق فتح، الكاش
     // بتاع أول تحميل (اللي ممكن يكون فاضي) مينفعش يلغيه ويدخل مجهول من جديد
     var cur = auth.currentUser;
-    if (cur) return Promise.resolve(cur);
+    if (cur){
+      if (cur.isAnonymous && adminCached()) return dropAnon();
+      return Promise.resolve(cur);
+    }
     var saved = hadSavedAccount();
     return authReady().then(function(u){
       if (u) return u;
@@ -183,9 +195,18 @@
   var MEMB={id:null, at:0, p:null};  // كاش سجل العضو
 
   /* ---------- دخول الطفل ---------- */
+  // دخول الطالب بكود: بيشيل أي حساب أدمن محفوظ على الجهاز (الطالب مش أدمن)،
+  // وبعدها مسموح يجيب/يعمل جلسة مجهولة — الجلسة المجهولة دي هي حساب الطالب نفسه.
+  function sessionForCode(){
+    try{ localStorage.removeItem('salah_admin') }catch(e){}
+    return signedIn().then(function(u){
+      if (u) return u;
+      return auth.signInAnonymously().then(function(c){ AUTH_READY = null; return c.user });
+    });
+  }
   Cloud.loginWithCode = function(arg){
     var code = String((arg&&arg.code)||'').trim();
-    return liveSession().then(function(u){
+    return sessionForCode().then(function(u){
       return memberOf(u.uid).then(function(ex){
         if (ex && ex.role!=='child') return freshAuth();
         return u;
@@ -255,7 +276,7 @@
   };
   // الهوية الحقيقية للجهاز — العميل بيزامن التوكن المخزّن عليها
   Cloud.authReady = function(){
-    return authReady().then(function(u){ return {ok:true, uid:(u&&u.uid)||''} })
+    return authReady().then(function(u){ return {ok:true, uid:(u&&u.uid)||'', anon:!!(u&&u.isAnonymous)} })
       .catch(function(){ return {ok:false, uid:''} });
   };
   Cloud.myUid = function(){
