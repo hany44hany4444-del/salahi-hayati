@@ -4049,7 +4049,11 @@ function startSpeech(){
           var t = (d && d.matches && d.matches.length) ? d.matches[0] : '';
           if (t){ SPEECH.text = t; var el=$('recText'); if (el) el.textContent = 'اتفرّغ: '+t }
         });
-        return NP.start({ language:'ar-EG', maxResults:1, partialResults:true, popup:false, prompt:'' });
+        // بعض الأجهزة مابتبعتش partialResults خالص وترجّع النتيجة النهائية في الوعد
+        return NP.start({ language:'ar-EG', maxResults:1, partialResults:true, popup:false, prompt:'' }).then(function(res){
+          var t = (res && res.matches && res.matches.length) ? res.matches[0] : '';
+          if (t){ SPEECH.text = String(t); var el=$('recText'); if (el) el.textContent = 'اتفرّغ: '+SPEECH.text }
+        });
       }).catch(function(e){ var _e1=$('recText'); if (_e1) _e1.textContent='محرك الكلام مش شغال على الجهاز — التسجيل هيتم بدون تفريغ'; });
     } catch(e){}
     return;
