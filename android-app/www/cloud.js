@@ -17,20 +17,43 @@
     var x=new Date();
     return ('0'+x.getHours()).slice(-2)+':'+('0'+x.getMinutes()).slice(-2);
   }
+  // جلسة فايربيز بترجع من التخزين بشكل غير متزامن لما التطبيق يفتح.
+  // زمان كنا بنسأل على طول، فقبل ما الجلسة ترجع كان بيرد «مفيش مستخدم»
+  // فيعمل دخول مجهول جديد ويدوس على جلسة صاحب الحساب — وده اللي كان
+  // بيرجّع شاشة الدخول كل مرة مع إن الهيدر لسه شايف الاسم.
+  var AUTH_READY = null;
+  function authReady(){
+    if (AUTH_READY) return AUTH_READY;
+    AUTH_READY = new Promise(function(res){
+      var done=false, t=null;
+      var finish=function(u){
+        if (done) return; done=true;
+        if (t) { try{ clearTimeout(t) }catch(e){} }
+        try{ if (un) un() }catch(e){}
+        res(u || null);
+      };
+      var un = auth.onAuthStateChanged(function(u){ finish(u) }, function(){ finish(auth.currentUser || null) });
+      // شبكة أمان: لو الحالة ما وصلتش في ٤ ثواني، منعلّقش التطبيق
+      t = setTimeout(function(){ finish(auth.currentUser || null) }, 4000);
+    });
+    return AUTH_READY;
+  }
   function signedIn(){
-    return new Promise(function(res,rej){
-      var u = auth.currentUser;
-      if (u) return res(u);
-      auth.signInAnonymously().then(function(c){ res(c.user) }).catch(rej);
+    return authReady().then(function(u){
+      if (u) return u;
+      return auth.signInAnonymously().then(function(c){ return c.user });
     });
   }
   function freshAuth(){
-    return new Promise(function(res,rej){
-      var u = auth.currentUser;
-      if (!u) return signedIn().then(res, rej);
-      auth.signOut().then(function(){ return signedIn() }).then(res).catch(rej);
+    return authReady().then(function(u){
+      if (!u) return signedIn();
+      return auth.signOut().then(function(){ AUTH_READY=null; return signedIn() });
     });
   }
+  Cloud.authReady = function(){
+    return authReady().then(function(u){ return {ok:true, uid:(u&&u.uid)||''} })
+      .catch(function(){ return {ok:false, uid:''} });
+  };
   function memberOf(uid){
     return db.collection('members').doc(uid).get().then(function(d){ return d.exists ? d.data() : null });
   }

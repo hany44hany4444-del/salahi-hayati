@@ -1046,6 +1046,7 @@ function viewLogin(){
       '<p class="hint">الكود بيجي من المشرف أو المدير، وبيتستخدم مرة واحدة بس.</p>';
   }
   return '<div class="wrap">'+brand()+
+    (S.sessionNote?('<div class="card" style="border:1px solid #e6b8b2;background:#fff6f4;margin-bottom:10px"><div style="font-size:13px;font-weight:800;color:#a4362b">'+esc(S.sessionNote)+'</div><div style="margin-top:8px"><button class="btn sm" id="bootRetry" type="button">جرّب تاني</button></div></div>'):'')+
     '<div class="card">'+roles+body+'</div>'+
     ownerSetupCard()+
     '<p class="foot">كل صلاة بتتسجل بتوصل للمشرف بالوقت.</p>'+
@@ -1932,6 +1933,7 @@ document.addEventListener('click', function(e){
     if (t && t.closest){ var hb = t.closest('button'); if (hb) t = hb }
   }catch(err){}
   if (t.id==='doLogin'){ doLogin(); return }
+  if (t.id==='bootRetry'){ S.sessionNote=null; location.reload(); return }
   if (t.getAttribute && t.getAttribute('data-role')){
     S.loginRole = t.getAttribute('data-role');
     render();
@@ -2270,16 +2272,23 @@ function loadAdminHome(){ /* menu */
   if (S.view==='login') S.view='adminHome';
   render();
   perfMark('home:fetch-start');
+  var _homeTry = 0;
+  function _adminHomeCall(){
   API.call('adminHome',{token:S.adminToken}).then(function(r){
     perfMark('home:fetch-done');
     var expired = !!(r && r.ok===false && String(r.error||'').indexOf('\u0627\u0644\u062c\u0644\u0633\u0629')===0);
     if (!r || !r.ok){
+      // ممكن الجلسة لسه بترجع من التخزين: نحاول تاني مرة واحدة قبل شاشة الدخول
+      if (_homeTry < 1){ _homeTry++; setTimeout(_adminHomeCall, 1500); return }
       S.homeLoading = false;
       S.homeErr = (r && r.error) || 'مش قادر أجيب أسماء الجروبات';
       if (cache && !expired){ S.homeStale = true; if (S.view==='adminHome'||S.view==='groups'||S.view==='team') render(); return }
-      localStorage.removeItem('salah_admin'); S.adminToken=null; S.view='login'; render(); return
+      // ممنوع نمسح الجلسة المحفوظة بسبب قراءة فاشلة — بنخفي الهوية من الهيدر بس
+      S.adminToken=null; S.adminName=''; S.role=null;
+      S.sessionNote = expired ? 'الجلسة مش مقروءة من السيرفر دلوقتي — ادخل تاني.' : 'مش قادر أوصل للسيرفر. جرّب تاني.';
+      S.view='login'; render(); return
     }
-    S.homeStale = false; S.homeLoading = false; S.homeErr = null;
+    S.homeStale = false; S.homeLoading = false; S.homeErr = null; S.sessionNote = null;
     S.home=r; writeHomeCache(r);
     try{ API.call('dmRegister',{token:S.adminToken}).catch(function(){}) }catch(e){}
     try{ if (window.NOTIF){ NOTIF.scheduleWeekly(); refreshSupervisorReminder(); } }catch(e){}
@@ -2287,7 +2296,9 @@ function loadAdminHome(){ /* menu */
     if (S.view!=='groups') S.view='adminHome';
     render();
     perfMark('home:paint(server)');
-  }).catch(function(){ S.homeLoading=false; S.homeErr='النت مش راضي يجيب الأسماء'; if (!cache){ S.view='login'; render() } else { S.homeStale=true; render() } });
+  }).catch(function(){ if (_homeTry < 1){ _homeTry++; setTimeout(_adminHomeCall, 1500); return } S.homeLoading=false; S.homeErr='النت مش راضي يجيب الأسماء'; if (!cache){ S.adminToken=null; S.adminName=''; S.role=null; S.sessionNote='مش قادر أوصل للسيرفر. جرّب تاني.'; S.view='login'; render() } else { S.homeStale=true; render() } });
+  }
+  _adminHomeCall();
 }
 
 function openGroup(gid){
@@ -3631,7 +3642,7 @@ function stopRoomTimers(){ chStop(); }
   if (!adm && !tok){ ownerGate(); return }
   // الهوية بتيجي من جلسة فايربيز الحالية. التوكن المخزّن ممكن يكون قديم
   // (تغيير حساب على نفس الجهاز)، فبنزامنه قبل أي قراءة.
-  API.call('myUid',{}).then(function(r){
+  API.call('authReady',{}).then(function(r){
     var live = (r && r.uid) || '';
     if (adm){
       if (live) adm.token = live;
