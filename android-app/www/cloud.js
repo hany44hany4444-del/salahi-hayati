@@ -216,7 +216,6 @@
   // دخول الطالب بكود: بيشيل أي حساب أدمن محفوظ على الجهاز (الطالب مش أدمن)،
   // وبعدها مسموح يجيب/يعمل جلسة مجهولة — الجلسة المجهولة دي هي حساب الطالب نفسه.
   function sessionForCode(){
-    try{ localStorage.removeItem('salah_admin') }catch(e){}
     return signedIn().then(function(u){
       if (u) return u;
       return auth.signInAnonymously().then(function(c){ AUTH_READY = null; return c.user });
@@ -227,9 +226,13 @@
     return sessionForCode().then(function(u){
       // مفيش جلسة، أو الجلسة دي عضو أصلًا (مالك/مشرف/طالب تاني) → هوية مجهولة جديدة للطالب
       return (u ? memberOf(u.uid) : Promise.resolve(null)).then(function(ex){
-        if (!u || ex) return freshAnonymous();
+        // قاعدة هاني: جلسة مسجلة ممنوع تتستبدل بجلسة مجهولة.
+        // فدخول كود الطفل على جهاز عليه جلسة (مالك/مشرف/طالب) بيتطلب خروج الأول.
+        if (ex) return {ok:false, error:'الجهاز عليه جلسة مسجلة ('+(ex.role==='child'?'طالب':'إدارة')+'). اعمل خروج من الحساب الأول وبعدها ادخل بكود الطفل.'};
+        if (!u) return freshAnonymous();
         return u;
       }).then(function(u2){
+        if (u2 && u2.ok === false) return u2;
         if (!u2 || !u2.uid) return {ok:false, error:'مقدرتش أفتح جلسة — جرّب تاني'};
         return db.collection('codes').doc(code).get().then(function(snap){
           if (!snap.exists) return {ok:false, error:'الكود مش صح.'};
