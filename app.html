@@ -1102,7 +1102,7 @@ function notifSync(){
                            parseInt(hm.slice(0,2),10), parseInt(hm.slice(3,5),10), 0, 0);
           if (d.getTime() <= now + 60000) return;
           plan.push({ id: base + i, title:'صلاتي حياتي', body:'حان وقت '+AR[k]+'، صلّيت؟',
-                      schedule:{ at: d.getTime(), allowWhileIdle:true },
+                      schedule:{ at: d, allowWhileIdle:true },
                       channelId:'prayer' });
         });
       };
