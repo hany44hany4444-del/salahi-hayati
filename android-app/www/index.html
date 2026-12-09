@@ -416,13 +416,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="124">
-<script>window.APP_VERSION="124";</script>
-<script src="fb-sdk-10.12.2.min.js?v=124"></script>
+<meta name="app-version" content="125">
+<script>window.APP_VERSION="125";</script>
+<script src="fb-sdk-10.12.2.min.js?v=125"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=124"></script>
-<script src="cloud.js?v=124"></script>
-<script src="notify.js?v=124"></script>
+<script src="localdb.js?v=125"></script>
+<script src="cloud.js?v=125"></script>
+<script src="notify.js?v=125"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -1454,18 +1454,22 @@ function credDismissed(){ try{ return localStorage.getItem(credLaterKey())==='1'
 function afterLoginCred(){
   // بيظهر بس مرة واحدة بعد الدخول بالكود، ومش جوه أي محادثة، ولو مااتأجلش قبل كده
   if (!S.justCodeLogin) return;
+  if (S.loginVia !== 'code') return;          // اللي دخل باسم مستخدم وكلمة سر مش بيشوفه خالص
+  if (myRole() === 'owner') return;           // المالك عنده اعتماد أصلًا
   if (['chat','dm','room','proom','pmsgs','msgs','inbox'].indexOf(S.view)>=0) return;
   if (credDismissed()){ S.justCodeLogin=false; return }
   Promise.resolve(API.call('credState',{})).then(function(r){
     S.hasCred = !!(r && r.hasCred);
     S.justCodeLogin = false;
     if (S.hasCred) return;
+    if (myRole() === 'owner') return;
     if (credDismissed()) return;
     if (['chat','dm','room','proom','pmsgs','msgs','inbox'].indexOf(S.view)>=0) return;
     openCredSheet();
   }).catch(function(){ S.justCodeLogin = false });
 }
 function doCredLogin(){
+  S.loginVia = 'cred';
   var u=$('credUser'), p=$('credPass'), box=$('credMsg');
   var un=((u&&u.value)||'').trim(), pw=((p&&p.value)||'');
   if (!un || !pw){ if(box) box.innerHTML='<div class="err">اكتب اسم المستخدم وكلمة السر</div>'; return }
@@ -2590,6 +2594,7 @@ function forgotPass(){
 }
 
 function doLogin(){
+  S.loginVia = 'code';
   var el=$('code'); if(!el) return;
   var code = el.value.replace(/[^0-9]/g,'');
   var box=$('loginMsg');
@@ -2662,7 +2667,7 @@ function loadHome(){
     S.view='home'; render();
     try{ API.call('dmRegister',{token:S.token}).catch(function(){}) }catch(e){}
     try{ if (window.NOTIF) NOTIF.schedulePrayers(10) }catch(e){}
-    try{ inboxSyncAll() }catch(e){}
+    setTimeout(function(){ try{ inboxSyncAll() }catch(e){} }, 3500);
     try{
       var pend = localStorage.getItem('salah_open_prayer');
       if (pend){ localStorage.removeItem('salah_open_prayer'); setTimeout(function(){ flashPrayer(pend) }, 600) }
@@ -2712,7 +2717,7 @@ function loadAdminHome(){ /* menu */
     var expired = !!(r && r.ok===false && String(r.error||'').indexOf('\u0627\u0644\u062c\u0644\u0633\u0629')===0);
     if (!r || !r.ok){
       // ممكن الجلسة لسه بترجع من التخزين: نحاول تاني مرة واحدة قبل شاشة الدخول
-      if (_homeTry < 1){ _homeTry++; setTimeout(_adminHomeCall, 1500); return }
+      if (_homeTry < 3){ _homeTry++; setTimeout(_adminHomeCall, 1200*_homeTry); return }
       S.homeLoading = false;
       S.homeErr = (r && r.error) || 'مش قادر أجيب أسماء الجروبات';
       if (cache && !expired){ S.homeStale = true; if (S.view==='adminHome'||S.view==='groups'||S.view==='team') render(); return }
@@ -2725,11 +2730,11 @@ function loadAdminHome(){ /* menu */
     S.home=r; writeHomeCache(r);
     try{ API.call('dmRegister',{token:S.adminToken}).catch(function(){}) }catch(e){}
     try{ if (window.NOTIF){ NOTIF.scheduleWeekly(); refreshSupervisorReminder(); } }catch(e){}
-    try{ inboxSyncAll() }catch(e){}
+    setTimeout(function(){ try{ inboxSyncAll() }catch(e){} }, 3500);
     if (S.view!=='groups') S.view='adminHome';
     render();
     perfMark('home:paint(server)');
-  }).catch(function(){ if (_homeTry < 1){ _homeTry++; setTimeout(_adminHomeCall, 1500); return } S.homeLoading=false; S.homeErr='النت مش راضي يجيب الأسماء'; if (!cache){ S.adminToken=null; S.adminName=''; S.role=null; S.sessionNote='مش قادر أوصل للسيرفر. جرّب تاني.'; S.view='login'; render() } else { S.homeStale=true; render() } });
+  }).catch(function(){ if (_homeTry < 3){ _homeTry++; setTimeout(_adminHomeCall, 1200*_homeTry); return } S.homeLoading=false; S.homeErr='النت مش راضي يجيب الأسماء'; if (!cache){ S.adminToken=null; S.adminName=''; S.role=null; S.sessionNote='مش قادر أوصل للسيرفر. جرّب تاني.'; S.view='login'; render() } else { S.homeStale=true; render() } });
   }
   _adminHomeCall();
 }
