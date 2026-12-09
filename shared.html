@@ -474,13 +474,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="176">
-<script>window.APP_VERSION="176";</script>
-<script src="fb-sdk-10.12.2.min.js?v=176"></script>
+<meta name="app-version" content="177">
+<script>window.APP_VERSION="177";</script>
+<script src="fb-sdk-10.12.2.min.js?v=177"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=176"></script>
-<script src="cloud.js?v=176"></script>
-<script src="notify.js?v=176"></script>
+<script src="localdb.js?v=177"></script>
+<script src="cloud.js?v=177"></script>
+<script src="notify.js?v=177"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -3369,6 +3369,8 @@ function jumpToMsg(id){
 }
 
 function chListName(){ return CH.kind==='dm' ? 'dmList' : (CH.kind==='sup' ? 'supChatList' : (CH.kind==='staff' ? 'staffList' : (CH.kind==='admin' ? 'adminChatList' : 'chatList'))); }
+// غرفة الجروب للطفل اسمها proom، وغرفة الإدارة room — الاتنين شات
+function isChatView(){ return S.view==='chat' || S.view==='room' || S.view==='proom' }
 function chSendName(){ return CH.kind==='dm' ? 'dmSend' : (CH.kind==='sup' ? 'supChatSend' : (CH.kind==='staff' ? 'staffSend' : (CH.kind==='admin' ? 'adminChatSend' : 'chatSend'))); }
 function chDelName(){ return CH.kind==='dm' ? 'dmDelete' : (CH.kind==='sup' ? 'supChatDelete' : (CH.kind==='staff' ? 'staffDelete' : (CH.kind==='admin' ? 'adminChatDelete' : 'chatDelete'))); }
 function chSeenName(){ return CH.kind==='dm' ? 'dmSeen' : (CH.kind==='sup' ? 'supChatSeen' : (CH.kind==='staff' ? 'staffSeen' : (CH.kind==='admin' ? 'adminChatSeen' : 'chatSeen'))); }
@@ -4090,14 +4092,14 @@ function markPrayer(prayer){
     return;
   }
   REC.edit=false;
-  REC.gid = ((S.view==='chat'||S.view==='room') && CH.gid) || '';
-  var gid = ((S.view==='chat'||S.view==='room') && CH.gid) || (S.groupId||(S.group&&S.group.id)||'') || S.myGid || '';
+  REC.gid = (isChatView() && CH.gid) || '';
+  var gid = (isChatView() && CH.gid) || (S.groupId||(S.group&&S.group.id)||'') || S.myGid || '';
   API.call('submitPrayer',{token:S.token, prayer:prayer, groupId:gid}).then(function(r){
     if (!r || !r.ok){ toast((r&&r.error)||'مش اتسجلت، جرب تاني'); return }
     openRecord(prayer);
     // لو التسجيل جاي من جوه الشات، الشات يفضل مفتوح زي ما هو
     if (S.view==='adminHome'){ loadMyDay() }
-    else if (S.view==='chat'||S.view==='room'){ loadHome(true) }
+    else if (isChatView()){ loadHome(true) }
     else { loadHome() }
   }).catch(function(e){ toast(e.message) });
 }
@@ -4107,16 +4109,36 @@ function openRecord(prayer){
   $('sheetIn').innerHTML =
     '<h3>'+esc(prayerLabel(prayer))+(REC.edit?' — تعديل على التسجيل':' — اتسجلت ✓')+'</h3>'+
     (REC.edit?'<p class="rec-note" style="margin-top:6px">التسجيل الجديد بيستبدل القديم، والسجل واحد زي ما هو.</p>':'')+
-    '<p class="rec-note" style="margin-top:6px">اتكلم وقول صليت إيه — إحنا نفهم ونكتبها في السجل (اختياري)</p>'+
+    '<p class="rec-note" style="margin-top:6px">دوس «قول صلاتك بالكلام» وقول صليت إيه عشان يتكتب في السجل (اختياري)، وبعدها سجّل صوتك بالمايك</p>'+
     '<div class="mic-wrap"><button class="mic" id="micBtn"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round">'+
       '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg></button></div>'+
     '<div class="timer" id="recTimer"></div>'+
+    '<div class="row" style="justify-content:center;margin-top:6px"><button class="btn sm ghost" id="sayBtn" type="button">\u{1F3A4} قول صلاتك بالكلام</button></div>'+
     '<div class="hint" id="recText"></div>'+
     '<div id="recParsed"></div>'+
     '<div id="recPreview"></div>'+
     '<div class="row" style="margin-top:14px"><button class="btn ghost" id="skipAudio">خلصت</button>'+
     '<button class="btn" id="sendAudio" disabled>ابعت</button></div>';
   $('sheet').classList.add('open');
+  var _sb=$('sayBtn'); if (_sb) _sb.onclick=sayStart;
+}
+
+// التفريغ لوحده من غير تسجيل صوت — أندرويد مش بيدي المايك للاتنين في نفس الوقت
+var SAY={timer:null};
+function sayStart(){
+  var el=$('recText');
+  if (REC.recorder && REC.recorder.state==='recording'){ toast('اقفل التسجيل الأول وبعدين اتكلم'); return }
+  if (!speechSupported()){ if (el) el.textContent='التفريغ النصي مش متاح على الجهاز ده — التسجيل الصوتي شغال عادي'; return }
+  SPEECH.text='';
+  try{ startSpeech() }catch(e){}
+  if (el) el.textContent='بتسمع… اتكلم دلوقتي';
+  if (SAY.timer) clearTimeout(SAY.timer);
+  SAY.timer=setTimeout(function(){
+    try{ stopSpeech() }catch(e){}
+    var e2=$('recText');
+    if (SPEECH.text){ if (e2) e2.textContent='اتفرّغ: '+SPEECH.text; try{ showParsed() }catch(e){} }
+    else if (e2){ e2.textContent='مسمعناش كلام — قرّب من المايك وجرب تاني' }
+  }, 6000);
 }
 
 function closeSheet(){ stopRec(); stopSpeech(); $('sheet').classList.remove('open'); $('sheetIn').innerHTML=''; if (S.view==='adminHome' && typeof loadMyDay==='function') loadMyDay() }
@@ -4691,8 +4713,8 @@ function toggleRec(){
       var _mb2=$('micBtn'); if (_mb2) _mb2.classList.remove('rec');
       stopRec();
     };
+    stopSpeech();
     REC.recorder.start();
-    startSpeech();
     var _mb0=$('micBtn'); if (_mb0) _mb0.classList.add('rec');
     REC.timer = setInterval(function(){
       if (REC.recorder && REC.recorder.state !== 'recording'){ try{ var _m=$('micBtn'); if (_m) _m.classList.remove('rec') }catch(e){} }
@@ -4739,7 +4761,7 @@ function obFlush(){
           if (r && r.ok){
             obRemove(item.id); done();
             try{ toast('اترفع تسجيل محفوظ — ربنا يتقبل') }catch(e){}
-            if (S.view==='home'){ loadHome() } else if (S.view==='chat'||S.view==='room'){ loadHome(true) }
+            if (S.view==='home'){ loadHome() } else if (isChatView()){ loadHome(true) }
             setTimeout(obFlush, 900);
           } else { done() }
         }).catch(function(){ done() });
@@ -4768,8 +4790,12 @@ function askConfirmPrayer(key){
 // التسجيل يظهر جوه المحادثة بإطار خاص
 function postPrayerVoice(prayer, dataUrl){
   try{
-    if (!(S.view==='chat' || S.view==='room') || !dataUrl || dataUrl.length>780000) return;
-    chCall(chSendName(), {kind:'voice', media:dataUrl, dur:(REC.sec||0)+'ث', prayer:prayer}).then(function(){ chPull(false) });
+    if (!isChatView() || !dataUrl) return;
+    if (dataUrl.length>780000){ toast('التسجيل طويل للشات — اتحفظ في السجل بس'); return }
+    chCall(chSendName(), {kind:'voice', media:dataUrl, dur:(REC.sec||0)+'ث', prayer:prayer}).then(function(r){
+      if (!r || !r.ok){ toast('الرسالة الصوتية مبعتتش: '+String((r&&r.error)||'')); return }
+      chPull(false);
+    }).catch(function(e){ toast('الرسالة الصوتية مبعتتش: '+String((e&&e.message)||'')) });
   }catch(e){}
 }
 function saState(disabled, label){
@@ -4790,7 +4816,7 @@ function sendAudio(confirmed){
     API.call('voiceReport',{token:S.token, prayer:REC.prayer, parsedPrayer:parsedPrayer, heard:heard, confirm:!!confirmed, audio:base64, mime:REC.blob.type, text:SPEECH.text||'', groupId:(REC.gid||S.groupId||(S.group&&S.group.id)||'')}).then(function(r){
       if (r && r.ok){
         try{ if (REC.outboxId){ obRemove(REC.outboxId); REC.outboxId=null } }catch(e){}
-        var inChat = (S.view==='chat' || S.view==='room');
+        var inChat = isChatView();
         postPrayerVoice(r.prayer, String(reader.result||''));
         closeSheet();
         toast((REC.edit?'اتعدل تسجيل ':'اتسجلت صلاة ')+prayerLabel(r.prayer)+' — ربنا يتقبل');
