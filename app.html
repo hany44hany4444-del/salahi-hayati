@@ -412,6 +412,14 @@
   .fwdempty{font-size:12px;color:#7d8c84;padding:10px 4px;text-align:center}
 
 .inbox-row{display:flex;align-items:center;gap:6px}
+.msg.bot .bub{background:#fdf6e6;border:1px solid #ecd9a8;border-radius:16px}
+.msg.bot .av.botav{background:#c9962b;color:#fff;font-size:15px}
+.botcard{min-width:160px}
+.bothead{display:flex;align-items:center;gap:6px;font-size:11.5px;color:#8a5a00;font-weight:900;margin-bottom:6px}
+.botic{font-size:14px}
+.botchip{background:#c9962b;color:#fff;border-radius:999px;padding:1px 9px;font-size:10.5px;font-weight:900;margin-inline-start:auto}
+.botbody{font-size:14px;line-height:1.55;color:#3b3226}
+.playbtn{border:0;background:#0b6b4f;color:#fff;border-radius:999px;padding:7px 14px;font:inherit;font-weight:800;font-size:12.5px;margin-top:6px}
 .cnt{display:inline-block;min-width:19px;text-align:center;background:#c9962b;color:#fff;border-radius:999px;font-size:11px;font-weight:900;padding:1px 6px;margin-inline-start:5px}
 .inbox-row .inbox-item{flex:1 1 auto}
 .inbox-row .deli{flex:0 0 auto;padding:7px 12px;font-size:12px}
@@ -1182,6 +1190,7 @@ function viewHome(){
     var st = STATUS[p.status] || STATUS.pending;
     var btn = p.recordedAt
       ? '<span class="chip '+st.cls+'">'+st.text+'</span>'+
+        '<button class="playbtn" data-playaudio="'+p.key+'">\u25B6 اسمع تسجيلي</button>'+
         '<button class="pray-btn" data-edit-pray="'+p.key+'" style="margin-top:6px;background:#fff;color:#0b6b4f;border:1px solid #0b6b4f">تعديل التسجيل</button>'
       : (p.status==='pending' ? '<button class="pray-btn" data-pray="'+p.key+'">صلّيت</button>'
                               : '<button class="pray-btn" disabled>'+(p.status==='notyet'?'لم يحن':'فات وقته')+'</button>');
@@ -1258,8 +1267,10 @@ function msgHtml(m, me, delAttr, tapDm){
   else if (kind==='image') body = '<img class="chatimg" loading="lazy" decoding="async" src="'+esc(m.media||'')+'" alt="صورة">';
   else if (kind==='file') body = '<a class="chatfile" href="'+esc(m.media||'')+'" download="'+esc(m.fname||'ملف')+'">\u{1F4CE} '+esc(m.fname||'ملف')+'</a>';
   else if (kind==='voice') body = m.prayer ? ('<div class="prayframe"><div class="pft">\u{1F54C} تسجيل صلاة '+esc(prayerLabel(m.prayer))+'</div>'+voiceHtml(m)+'</div>') : voiceHtml(m);
-  else if (kind==='bless') body = '<div class="txt">'+esc(m.text)+'</div>'+
-      (m.prayer ? '<div class="hint" style="font-size:10.5px;margin-top:3px;text-align:center">تسجيل صلاة '+esc(prayerLabel(m.prayer))+'</div>' : '');
+  else if (kind==='bless') body = '<div class="botcard">'+
+      '<div class="bothead"><span class="botic">\u{1F54C}</span><b>المساعد الآلي</b>'+
+        (m.prayer?'<span class="botchip">'+esc(prayerLabel(m.prayer))+'</span>':'')+'</div>'+
+      '<div class="botbody">'+esc(m.text)+'</div></div>';
   else body = '<div class="txt">'+esc(m.text)+'</div>';
   var ticks = '';
   if (me && !bot){
@@ -1898,6 +1909,7 @@ function myDayCard(){
   var rows = d.today.map(function(p){
     var st = STATUS[p.status] || STATUS.pending;
     var btn = p.recordedAt ? ('<span class="chip '+st.cls+'">'+st.text+'</span>'+
+        '<button class="playbtn" data-playaudio="'+p.key+'">\u25B6 اسمع تسجيلي</button>'+
         '<button class="pray-btn" data-edit-pray="'+p.key+'" style="margin-top:6px;background:#fff;color:#0b6b4f;border:1px solid #0b6b4f">تعديل التسجيل</button>')
       : (p.status==='pending' ? '<button class="pray-btn" data-pray="'+p.key+'">صلّيت</button>'
                               : '<button class="pray-btn" disabled>'+(p.status==='notyet'?'لم يحن':'فات وقته')+'</button>');
@@ -2667,6 +2679,7 @@ document.addEventListener('click', function(e){
         au.addEventListener('play',  function(){ try{ pb.textContent='\u275A\u275A' }catch(e){} });
       }
       if(au.paused){ au.play(); ep.textContent='\u275A\u275A' } else { au.pause(); ep.textContent='\u25B6' } } return }
+    var ep=near('[data-playaudio]'); if (ep){ playMyAudio(ep.getAttribute('data-playaudio')); return }
     var eo=near('[data-openchat]'); if (eo){
       var key=eo.getAttribute('data-openchat')||'', ids=String(eo.getAttribute('data-ids')||'').split(',').filter(Boolean);
       if (ids.length){ var all=inboxAll(); all.forEach(function(x){ if (ids.indexOf(x.id)>=0) x.read=true }); inboxSave(all); inboxBadge() }
@@ -3881,6 +3894,27 @@ function prayerDoneAt(key){
   return '';
 }
 // تعديل على تسجيل موجود: نفس السجل ونفس الصلاة، والتسجيل الجديد بيستبدل القديم
+// سماع التسجيل: من الموبايل لو لسه ما اترفعش، وإلا من السيرفر
+function playMyAudio(prayer){
+  if (!prayer) return;
+  var pend = obRead().filter(function(x){ return x && x.prayer===prayer })[0];
+  if (pend && window.LDB){
+    LDB.get('rec_'+pend.id).then(function(rec){
+      if (rec && rec.blob){ try{ new Audio(URL.createObjectURL(rec.blob)).play(); toast('بيشتغل') }catch(e){ toast('مش قادر أشغل التسجيل') } }
+      else fetchServerAudio(prayer);
+    }).catch(function(){ fetchServerAudio(prayer) });
+    return;
+  }
+  fetchServerAudio(prayer);
+}
+function fetchServerAudio(prayer){
+  toast('بيجيب التسجيل…');
+  API.call('myAudio',{token:S.token, prayer:prayer}).then(function(r){
+    if (!r || !r.ok || !r.audio){ toast((r&&r.error)||'مفيش تسجيل للصلاة دي'); return }
+    try{ new Audio(r.audio).play().then(function(){ toast('بيشتغل') }).catch(function(){ toast('مش قادر أشغل التسجيل') }) }
+    catch(e){ toast('مش قادر أشغل التسجيل') }
+  }).catch(function(e){ toast((e&&e.message)||'مش قادر أجيب التسجيل') });
+}
 function editRecord(prayer){ REC.edit=true; REC.prayer=prayer; openRecord(prayer) }
 // الصلاة الحالية بس هي اللي تتسجل — الباقي مقفول
 function prayerStatusNow(key){

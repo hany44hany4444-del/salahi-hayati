@@ -328,6 +328,21 @@
   };
 
   // تشخيص: بيرجّع سجل العضو بتاع الجلسة الحالية عشان نعرف سبب رفض الصلاحية
+  // سماع صاحب السجل لتسجيله هو — سطر النهاردة بس
+  Cloud.myAudio = function(arg){
+    var uid = arg && arg.token, prayer = arg && arg.prayer;
+    return requireMember(uid).then(function(m){
+      var gid = (m.groupId) || ((m.groupIds||[])[0]) || '';
+      if (!gid) return {ok:false, error:'مفيش مجموعة'};
+      if (PKEYS.indexOf(prayer)<0) return {ok:false, error:'الصلاة مش محددة'};
+      return db.collection('groups').doc(gid).collection('log').doc(uid+'_'+todayKey()+'_'+prayer).get()
+        .then(function(d){
+          var r = (d && d.exists) ? (d.data()||{}) : null;
+          if (!r || !r.audio) return {ok:false, error:'مفيش تسجيل للصلاة دي'};
+          return {ok:true, audio:r.audio, mime:r.mime||''};
+        });
+    });
+  };
   Cloud.whoAmI = function(arg){
     return signedIn().then(function(u){
       var uid = (u && u.uid) || '';
