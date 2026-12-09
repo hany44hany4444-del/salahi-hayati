@@ -1208,7 +1208,7 @@ function msgHtml(m, me, delAttr, tapDm){
   var mph = bot ? '' : String(PHOTOS[m.uid]||'');
   var av = bot
     ? '<div class="av botav">\u{1F916}</div>'
-    : '<div class="av">'+(mph?('<img src="'+esc(mph)+'" alt="">'):esc(initial))+'</div>';
+    : (mph?('<div class="av"><img src="'+esc(mph)+'" alt=""></div>'):'');
   var nm = (me && !bot) ? '' : ('<span class="mname'+(tapDm?' tapname':'')+'" style="color:'+mnameColor(m.uid)+'"'+
       (tapDm?(' data-dm="'+esc(m.uid||'')+'" data-name="'+esc(m.name)+'"'):'')+'>'+esc(m.name)+
         (bot?' <span class="tag">'+(kind==='bless'?'آلي':'تطبيق')+'</span>':'')+'</span>');
