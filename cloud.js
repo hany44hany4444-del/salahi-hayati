@@ -500,17 +500,19 @@
   Cloud.submitPrayer = function(arg){
     var uid = arg && arg.token, prayer = arg && arg.prayer;
     return requireMember(uid).then(function(m){
-      if (m.role !== 'child') throw new Error('مش مسموح');
+      // كل واحد يقدر يسجل صلاته هو (المالك والمشرف كمان) — كان مقفول على الأطفال بس
+      var gid = m.groupId || ((m.groupIds||[])[0]||'');
+      if (!gid) throw new Error('مفيش مجموعة مربوطة بحسابك');
       return adhanTimes().then(function(t){
         var time = nowHM();
         var id = todayKey()+'_'+prayer;
-        var ref = db.collection('groups').doc(m.groupId).collection('log').doc(uid+'_'+id);
+        var ref = db.collection('groups').doc(gid).collection('log').doc(uid+'_'+id);
         // الدوسة التانية على التسجيل مكانت بتمسح التسجيل الصوتي وتغيّر الوقت.
         // لو السجل فيه صوت خلاص، منلمسش حاجة.
         return ref.get().then(function(snap){
           var ex = snap.exists ? (snap.data()||{}) : null;
           if (ex && ex.audio) return {ok:true, time:ex.time||time, kept:true};
-          var data = {uid:uid, childId:m.childId, name:m.name, groupId:m.groupId, prayer:prayer,
+          var data = {uid:uid, childId:m.childId||'', name:m.name, groupId:gid, prayer:prayer,
                       time:time, date:todayKey(), status:statusOf(time,t,prayer),
                       createdAt:(ex&&ex.createdAt)||Date.now()};
           return ref.set(data, {merge:true}).then(function(){
@@ -539,12 +541,14 @@
     var prayer = (PKEYS.indexOf(parsed)>=0) ? parsed : tapped;
     if (PKEYS.indexOf(prayer)<0) return Promise.resolve({ok:false, error:'الصلاة مش محددة'});
     return requireMember(uid).then(function(m){
-      if (m.role !== 'child') throw new Error('مش مسموح');
+      // نفس القاعدة: أي حد يسجل صلاته هو، والمجموعة بتتحل للمشرف/المالك كمان
+      var gid = m.groupId || ((m.groupIds||[])[0]||'');
+      if (!gid) throw new Error('مفيش مجموعة مربوطة بحسابك');
       return adhanTimes().then(function(t){
         var time = nowHM();
-        var ref = db.collection('groups').doc(m.groupId).collection('log').doc(uid+'_'+todayKey()+'_'+prayer);
+        var ref = db.collection('groups').doc(gid).collection('log').doc(uid+'_'+todayKey()+'_'+prayer);
         return ref.get().catch(function(){ return null }).then(function(d){
-          var row = (d && d.exists) ? d.data() : {uid:uid, childId:m.childId, name:m.name, groupId:m.groupId,
+          var row = (d && d.exists) ? d.data() : {uid:uid, childId:m.childId||'', name:m.name, groupId:gid,
             prayer:prayer, time:time, date:todayKey(), status:statusOf(time,t,prayer), createdAt:Date.now()};
           row.audio = arg.audio || row.audio || '';
           row.mime = arg.mime || row.mime || '';
@@ -552,7 +556,7 @@
           row.voicePrayer = parsed || '';
           row.updatedAt = Date.now();
           return ref.set(row, {merge:true}).then(function(){
-            return blessPost(m.groupId, m, prayer, uid).then(function(){
+            return blessPost(gid, m, prayer, uid).then(function(){
               return {ok:true, prayer:prayer, time:row.time, status:row.status};
             });
           });

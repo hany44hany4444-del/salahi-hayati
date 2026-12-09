@@ -4178,6 +4178,13 @@ function toggleRec(){
   }).catch(function(){ toast('محتاج إذن المايك من المتصفح') });
 }
 
+// سبب فشل رفع التسجيل يظهر مكتوب في الشيت نفسه، مش توست بيعدّي
+function recFail(msg){
+  var box=$('recErr');
+  if (!box){ box=document.createElement('div'); box.id='recErr'; box.className='hint'; box.style.cssText='color:#a4362b;font-weight:800;margin-top:8px' ; var t=$('recText'); if (t && t.parentNode) t.parentNode.insertBefore(box, t.nextSibling); else { var pr=$('recPreview'); if (pr && pr.parentNode) pr.parentNode.appendChild(box) } }
+  box.textContent = 'التسجيل مرفوعش: ' + String(msg||'');
+  try{ toast(msg) }catch(e){}
+}
 function sendAudio(){
   if (!REC.blob) return;
   $('sendAudio').disabled=true; $('sendAudio').textContent='بيبعت…';
@@ -4188,8 +4195,8 @@ function sendAudio(){
     var base64=String(reader.result).split(',')[1]||'';
     API.call('voiceReport',{token:S.token, prayer:REC.prayer, parsedPrayer:parsedPrayer, audio:base64, mime:REC.blob.type, text:SPEECH.text||''}).then(function(r){
       if (r && r.ok){ closeSheet(); toast('اتسجلت صلاة '+prayerLabel(r.prayer)+' — ربنا يتقبل'); loadHome() }
-      else { $('sendAudio').disabled=false; $('sendAudio').textContent='ابعت'; toast((r&&r.error)||'حصلت مشكلة') }
-    }).catch(function(e){ $('sendAudio').disabled=false; $('sendAudio').textContent='ابعت'; toast(e.message) });
+      else { $('sendAudio').disabled=false; $('sendAudio').textContent='ابعت'; recFail((r&&r.error)||'حصلت مشكلة') }
+    }).catch(function(e){ $('sendAudio').disabled=false; $('sendAudio').textContent='ابعت'; recFail((e&&e.message)||'حصلت مشكلة') });
   };
   reader.readAsDataURL(REC.blob);
 }

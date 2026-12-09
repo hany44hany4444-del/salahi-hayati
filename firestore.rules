@@ -167,7 +167,8 @@ service cloud.firestore {
       match /log/{logId} {
         allow read: if isAdmin() || isSupOf(gid)
           || (isChildOf(gid) && resource.data.uid == request.auth.uid);
-        allow create: if isChildOf(gid) && request.resource.data.uid == request.auth.uid;
+        allow create: if (isChildOf(gid) || isSupOf(gid) || isAdmin())
+          && request.resource.data.uid == request.auth.uid;
         allow update: if isAdmin() || isSupOf(gid)
           || (isChildOf(gid) && resource.data.uid == request.auth.uid);
         allow delete: if isAdmin() || isSupOf(gid);
