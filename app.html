@@ -1005,7 +1005,7 @@ var BELL_SVG = '<svg class="bic2" viewBox="0 0 24 24" aria-hidden="true">'+
   '</svg>';
 function bellBtnHtml(){
   if (S.view==='login') return '';
-  return '<button class="bellbtn" id="bellBtn" type="button" title="الوارد" aria-label="الوارد">'+BELL_SVG+'<span class="bellbadge" id="bellBadge">0</span></button>';
+  return '<button class="bellbtn" id="bellBtn" type="button" title="الوارد" aria-label="الوارد">'+BELL_SVG+'<span class="bellbadge" id="bellBadge" style="display:none">0</span></button>';
 }
 function brand(){
   var me = myUid();
