@@ -80,7 +80,9 @@
           return authReady().then(function(u3){ return u3 || null });
         });
       }
-      return auth.signInAnonymously().then(function(c){ return c.user });
+      // مفيش تشغيل مجهول خالص: من غير جلسة حقيقية التطبيق يروح على شاشة الدخول.
+      // الجلسة المجهولة بتتعمل بس في دخول الطالب بكود (sessionForCode).
+      return null;
     });
   }
   function freshAuth(){

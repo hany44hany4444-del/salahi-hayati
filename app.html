@@ -1187,6 +1187,19 @@ function qText(o){
   var k = o.kind || 'text';
   return k==='image' ? '\u{1F5BC}\uFE0F صورة' : (k==='file' ? '\u{1F4CE} ملف' : (k==='voice' ? '\u{1F3A4} رسالة صوتية' : (k==='sticker' ? '\u2B50 ستيكر' : 'رسالة')));
 }
+// اسم صاحب الرسالة من الرسالة نفسها، ولو مش موجود من دليل الناس
+function personName(uid, fallback){
+  var nm0 = String(fallback||'').trim();
+  if (nm0) return nm0;
+  var u = String(uid||'');
+  if (!u) return 'عضو';
+  var lists = [S.people, (S.group && S.group.people), (S.home && S.home.people)];
+  for (var i=0;i<lists.length;i++){
+    var L = lists[i] || [];
+    for (var j=0;j<L.length;j++){ if (L[j] && String(L[j].uid)===u && String(L[j].name||'').trim()) return String(L[j].name).trim() }
+  }
+  return 'عضو';
+}
 var MCOLORS = ['#0b6b4f','#1f7a8c','#b5561b','#7a3fa0','#0f6fa8','#a4362b','#8a6a12','#2f7d32'];
 function mnameColor(uid){
   var s = String(uid||''); if (!s) return MCOLORS[0];
@@ -1224,8 +1237,9 @@ function msgHtml(m, me, delAttr, tapDm){
   var av = bot
     ? '<div class="av botav">\u{1F916}</div>'
     : (mph?('<div class="av"><img src="'+esc(mph)+'" alt=""></div>'):'');
+  var nmTxt = personName(m.uid, m.name);
   var nm = (me && !bot) ? '' : ('<span class="mname'+(tapDm?' tapname':'')+'" style="color:'+mnameColor(m.uid)+'"'+
-      (tapDm?(' data-dm="'+esc(m.uid||'')+'" data-name="'+esc(m.name)+'"'):'')+'>'+esc(m.name)+
+      (tapDm?(' data-dm="'+esc(m.uid||'')+'" data-name="'+esc(nmTxt)+'"'):'')+'>'+esc(nmTxt)+
         (bot?' <span class="tag">'+(kind==='bless'?'آلي':'تطبيق')+'</span>':'')+'</span>');
   var at = '<div class="at"><span class="mtime">'+esc(m.time)+'</span>'+(ticks||'')+'</div>';
   return '<div class="msg '+(me?'me':'')+(bot?' bot':'')+(kind==='sticker'?' stkmsg':'')+'" data-mid="'+esc(m.id)+'">'+
@@ -3089,7 +3103,8 @@ function paintMsgs(list){
   if (CH.filter) arr = arr.filter(CH.filter);
   var tapDm = (CH.kind==='kids' || CH.kind==='dm');
   box.innerHTML = arr.map(function(m){
-    var mine = (CH.kind==='dm') ? (!!m.uid && m.uid===CH.token) : (m.name===CH.me);
+    // «أنا» بالـuid مش بالاسم — اسمين متطابقين أو تغيير الاسم ميكسروش الشات
+    var mine = (m.uid && CH.token) ? (String(m.uid)===String(CH.token)) : (m.name===CH.me);
     return msgHtml(m, mine, CH.canDel ? 'data-delmsg' : null, tapDm && !!(m.uid && m.uid!==CH.token));
   }).join('') || '<div class="empty">'+((CH.kind==='dm')?'مفيش رسايل بينكم لسه. ابدأ انت.':'مفيش رسايل في الصلاة دي لسه. ابدأ انت.')+'</div>';
   box.scrollTop = box.scrollHeight;
