@@ -2811,8 +2811,6 @@ document.addEventListener('click', function(e){
   if (t.id==='stickerBtn' || t.id==='stickerBtn2'){ toggleStickers(); return }
   if (t.id==='fwdClose'){ closeFwd(); return }
   if (t.id==='fileBtn'){ pickFile(); return }
-  if (t.id==='micBtn'){ toggleRec(); return }
-  if (t.id==='sendAudio'){ sendAudio(); return }
   if (t.id==='skipAudio'){ closeSheet(); return }
   if (t.getAttribute){
     var near = function(sel){ return t.closest ? t.closest(sel) : null };
@@ -3986,7 +3984,7 @@ function chatMic(){
         var b64 = data.split(',')[1] || '';
         // نسخة محلية الأول: التسجيل مايضيعش لو السجل أو النت فشل
         var obId='';
-        if (prayer){ try{ obId=obAdd({prayer:prayer, text:(SPEECH.text||''), mime:mime, gid:gid, blob:blob}) }catch(e){} }
+        if (prayer){ try{ obId=obAdd({prayer:prayer, text:'', mime:mime, gid:gid, blob:blob}) }catch(e){} }
         // ١) الشات الأول، وبعدها السجل — والرد الآلي بيتحدد بنتيجة الشات نفسها
         var chatOk=false;
         var afterChat=function(){
@@ -4000,11 +3998,16 @@ function chatMic(){
         }
         // لو الصوت كبير، السجل بيتكتب من غير صوت والمشرف يشوف إن الصوت في المحادثة
         var note = (txt||'') + (big ? ' (الصوت في المحادثة)' : '');
-        API.call('voiceReport',{token:S.token, prayer:prayer, parsedPrayer:prayer, heard:'', confirm:true,
+        // النفي بيتفهم من التفريغ: «ما صليتش / لسه / هصلي بعدين» = ما صلّاش
+        var pr = {};
+        try{ pr = parseReport(txt||'') || {} }catch(e){ pr = {} }
+        API.call('voiceReport',{token:S.token, prayer:prayer, parsedPrayer:prayer,
+            heard:(pr.prayer||''), negated:!!pr.negated, confirm:true,
             audio:(big?'':b64), mime:mime, text:note, noBless:!!chatOk, keepAudio:true, groupId:gid}).then(function(vr){
           if (vr && vr.ok){
             if (obId){ try{ obRemove(obId) }catch(e){} }
-            toast('اتسجلت صلاة '+prayerLabel(vr.prayer||prayer)+(big?' (من غير صوت \u2014 الصوت في المحادثة)':'')+' \u2014 ربنا يتقبل');
+            toast(vr.negated ? ('اتكتب إنك ما صليتش '+prayerLabel(vr.prayer||prayer))
+                             : ('اتسجلت صلاة '+prayerLabel(vr.prayer||prayer)+(big?' (من غير صوت \u2014 الصوت في المحادثة)':'')+' \u2014 ربنا يتقبل'));
             setTimeout(function(){ try{ loadHome(true) }catch(e){} }, 500);
           } else if (vr && vr.notyet){
             // وقت الصلاة لسه مجاش: مايتكتبش سجل، والصوت بيفضل رسالة في الشات
@@ -4015,11 +4018,8 @@ function chatMic(){
           }
         }).catch(function(){ toast('التسجيل اتحفظ على الجهاز وهيترفع لوحده') });
         };
-        if (SPEECH.text){ writeLog(SPEECH.text) }
-        else {
-          toast('بيتفّرغ الكلام…');
-          transcribeBlob(blob, function(txt){ writeLog(txt) }, function(m){ toast(m) });
-        }
+        toast('بيتفّرغ الكلام…');
+        transcribeBlob(blob, function(txt){ writeLog(txt) }, function(m){ toast(m) });
         };
         if (data.length<=780000){
           chCall(chSendName(), {kind:'voice', media:data, dur:sec+'ث', prayer:prayer||undefined}).then(function(r){
@@ -4106,52 +4106,8 @@ function saveTplPrayer(){
 
 /* ============ تسجيل الصوت ============ */
 var REC = {prayer:null, recorder:null, chunks:[], blob:null, timer:null, sec:0, stream:null};
-var SPEECH = {rec:null, text:'', supported:false, lang:'ar-EG', native:null};
 
 /* محرك الكلام: جوه التطبيق (أندرويد) بنستخدم محرك الجهاز، وفي المتصفح بنستخدم محرك المتصفح */
-function nativeSpeechPlugin(){
-  try { return (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SpeechRecognition) || null } catch(e){ return null }
-}
-function speechSupported(){ return !!(nativeSpeechPlugin() || window.SpeechRecognition || window.webkitSpeechRecognition) }
-
-function startSpeech(){
-  SPEECH.text=''; SPEECH.supported=false;
-  var NP = nativeSpeechPlugin();
-  if (NP){
-    SPEECH.native = NP; SPEECH.supported = true;
-    try {
-      NP.requestPermissions().then(function(pr){
-        var ok = !!(pr && (pr.speechRecognition==='granted' || pr.speechRecognition===true));
-        if (!ok){ var _e0=$('recText'); if (_e0) _e0.textContent='محتاج إذن الكلام من إعدادات الجهاز — التسجيل هيتم بدون تفريغ'; return; }
-        NP.addListener('partialResults', function(d){
-          var t = (d && d.matches && d.matches.length) ? d.matches[0] : '';
-          if (t){ SPEECH.text = t; var el=$('recText'); if (el) el.textContent = 'اتفرّغ: '+t }
-        });
-        // بعض الأجهزة مابتبعتش partialResults خالص وترجّع النتيجة النهائية في الوعد
-        return NP.start({ language:'ar-EG', maxResults:1, partialResults:true, popup:false, prompt:'' }).then(function(res){
-          var t = (res && res.matches && res.matches.length) ? res.matches[0] : '';
-          if (t){ SPEECH.text = String(t); var el=$('recText'); if (el) el.textContent = 'اتفرّغ: '+SPEECH.text }
-        });
-      }).catch(function(e){ var _e1=$('recText'); if (_e1) _e1.textContent='محرك الكلام مش شغال على الجهاز — التسجيل هيتم بدون تفريغ'; });
-    } catch(e){}
-    return;
-  }
-  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR){ var _e3=$('recText'); if (_e3) _e3.textContent='التفريغ النصي مش متاح على الجهاز ده — التسجيل هيتم بدون نص'; return; }
-  try {
-    var r = new SR();
-    r.lang = SPEECH.lang; r.continuous = true; r.interimResults = true;
-    r.onresult = function(ev){
-      var t='';
-      for (var i=0;i<ev.results.length;i++){ t += ev.results[i][0].transcript + ' ' }
-      SPEECH.text = t.replace(/\s+/g,' ').trim();
-      var el=$('recText'); if (el) el.textContent = SPEECH.text ? ('اتفرّغ: '+SPEECH.text) : 'بيفرّغ الكلام…';
-    };
-    r.onerror = function(ev){ var _e2=$('recText'); if (_e2) _e2.textContent='التفريغ مش متاح دلوقتي ('+String((ev&&ev.error)||'')+') — التسجيل هيتم بدون نص' };
-    r.start();
-    SPEECH.rec = r; SPEECH.supported = true;
-  } catch(e){ SPEECH.supported = false }
-}
 // تفريغ المقطع بعد التسجيل على Groq Whisper (الخطة المجانية: 8 ساعات صوت/يوم)
 // المفتاح مش في الكود: بيتقري من إعدادات محفوظة في قاعدة البيانات (الإدارة بس تعدلها)
 var GROQ_CFG = {key:'', at:0, busy:false, waiters:[]};
@@ -4212,15 +4168,6 @@ function transcribeWith(blob, GROQ_KEY, done, onErr){
       }).catch(function(e){ clearTimeout(to); if (onErr) onErr('النت مش راضي يفرّغ التسجيل'); fin('') });
   }catch(e){ done('') }
 }
-function stopSpeech(){
-  if (SPEECH.native){
-    try { if (SPEECH.native.removeAllListeners) SPEECH.native.removeAllListeners() } catch(e){}
-    try { SPEECH.native.stop() } catch(e){}
-    SPEECH.native = null;
-  }
-  if (SPEECH.rec){ try{ SPEECH.rec.stop() }catch(e){} SPEECH.rec=null }
-}
-
 /* نفهم الكلام: نطلّع منه اسم الصلاة والملاحظة */
 function normAr(v){
   return String(v||'')
@@ -4286,21 +4233,6 @@ function parseReport(text){
   var neg = pick ? negatedAround(n, pick.at, pick.w) : false;
   return {prayer: pick ? pick.k : null, negated: neg, cur: cur, text: String(text||'').trim()};
 }
-function showParsed(){
-  var box = $('recParsed'); if (!box) return;
-  var p = parseReport(SPEECH.text);
-  var cur = p.cur || currentPrayerNow();
-  var chosen = cur || p.prayer || REC.prayer;
-  // مفيش اختيار بين الصلوات: اللي بيتسجل هو صلاة الوقت الحالي
-  var line;
-  if (cur && p.negated) line = ('هنكتب إنك ما صليتش <b>'+prayerLabel(cur)+'</b>');
-  else if (cur) line = ('هتتسجل صلاة <b>'+prayerLabel(cur)+'</b> — وقتها دلوقتي');
-  else if (p.prayer) line = ('فهمنا إنك صليت <b>'+prayerLabel(p.prayer)+'</b>');
-  else line = 'مسمعناش اسم الصلاة';
-  box.innerHTML = '<div class="rec-note" style="margin-top:10px">'+line+'</div>'+
-    '<input type="hidden" id="recPrayerSel" value="'+esc(chosen)+'">';
-}
-
 // هل الصلاة دي اتسجلت النهاردة؟ (سجل واحد لكل صلاة في اليوم)
 function prayerDoneAt(key){
   var raw = S.session && S.session.today;
@@ -4368,24 +4300,7 @@ function markPrayer(prayer){
 
 
 // التفريغ لوحده من غير تسجيل صوت — أندرويد مش بيدي المايك للاتنين في نفس الوقت
-var SAY={timer:null};
-function sayStart(){
-  var el=$('recText');
-  if (REC.recorder && REC.recorder.state==='recording'){ toast('اقفل التسجيل الأول وبعدين اتكلم'); return }
-  if (!speechSupported()){ if (el) el.textContent='التفريغ النصي مش متاح على الجهاز ده — التسجيل الصوتي شغال عادي'; return }
-  SPEECH.text='';
-  try{ startSpeech() }catch(e){}
-  if (el) el.textContent='بتسمع… اتكلم دلوقتي';
-  if (SAY.timer) clearTimeout(SAY.timer);
-  SAY.timer=setTimeout(function(){
-    try{ stopSpeech() }catch(e){}
-    var e2=$('recText');
-    if (SPEECH.text){ if (e2) e2.textContent='اتفرّغ: '+SPEECH.text; try{ showParsed() }catch(e){} }
-    else if (e2){ e2.textContent='مسمعناش كلام — قرّب من المايك وجرب تاني' }
-  }, 6000);
-}
-
-function closeSheet(){ stopRec(); stopSpeech(); $('sheet').classList.remove('open'); $('sheetIn').innerHTML=''; if (S.view==='adminHome' && typeof loadMyDay==='function') loadMyDay() }
+function closeSheet(){ $('sheet').classList.remove('open'); $('sheetIn').innerHTML=''; if (S.view==='adminHome' && typeof loadMyDay==='function') loadMyDay() }
 
 /* ============ تصدير ومشاركة السجلات (شيت CSV + PDF) ============ */
 var LOG_STATUS_AR = {ontime:'في الوقت', late:'متأخر', missed:'لم يصلِّ', missing:'ناقص', pending:'لسه'};
@@ -4922,53 +4837,6 @@ function initBackButton(){
   })();
 }
 
-function stopRec(){
-  if (REC.timer){ clearInterval(REC.timer); REC.timer=null }
-  // زر التسجيل لازم يرجع شكله العادي مهما حصل (كان بيفضل عليه علامة التوقف)
-  try{ var mb=$('micBtn'); if (mb) mb.classList.remove('rec') }catch(e){}
-  try{ var rt=$('recTimer'); if (rt && !REC.blob) rt.textContent='' }catch(e){}
-  if (REC.recorder && REC.recorder.state!=='inactive'){ try{ REC.recorder.stop() }catch(e){} }
-  if (REC.stream){ REC.stream.getTracks().forEach(function(t){t.stop()}); REC.stream=null }
-}
-
-function toggleRec(){
-  if (REC.recorder && REC.recorder.state==='recording'){ REC.recorder.stop(); return }
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ toast('المتصفح ده مش بيسجل صوت'); return }
-  navigator.mediaDevices.getUserMedia({audio:true}).then(function(stream){
-    REC.stream=stream; REC.chunks=[]; REC.sec=0;
-    var mime='';
-    ['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg'].forEach(function(m){
-      if (!mime && window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) mime=m;
-    });
-    REC.recorder = new MediaRecorder(stream, mime?{mimeType:mime}:{});
-    REC.recorder.ondataavailable = function(ev){ if (ev.data && ev.data.size) REC.chunks.push(ev.data) };
-    REC.recorder.onstop = function(){
-      var type=(REC.chunks[0]&&REC.chunks[0].type)||mime||'audio/webm';
-      REC.blob = new Blob(REC.chunks,{type:type});
-      stopSpeech();
-      var rt=$('recText'); if (rt && SPEECH.text) rt.textContent='اتفرّغ: '+SPEECH.text;
-      if (!SPEECH.text && speechSupported() && rt) rt.textContent='مسمعناش كلام واضح — جرّب تاني';
-      showParsed();
-      try{ REC.outboxId = obAdd({prayer:REC.prayer, text:SPEECH.text, mime:type, gid:(REC.gid||S.groupId||''), blob:REC.blob}) }catch(e){}
-      var _pv=$('recPreview');
-      if (_pv) _pv.innerHTML = '<audio controls src="'+URL.createObjectURL(REC.blob)+'"></audio>'+
-        '<p class="hint">المدة: '+REC.sec+' ثانية. تقدر تعيد التسجيل.</p>';
-      var _sa=$('sendAudio'); if (_sa) _sa.disabled=false;
-      var _mb2=$('micBtn'); if (_mb2) _mb2.classList.remove('rec');
-      stopRec();
-    };
-    stopSpeech();
-    REC.recorder.start();
-    var _mb0=$('micBtn'); if (_mb0) _mb0.classList.add('rec');
-    REC.timer = setInterval(function(){
-      if (REC.recorder && REC.recorder.state !== 'recording'){ try{ var _m=$('micBtn'); if (_m) _m.classList.remove('rec') }catch(e){} }
-      REC.sec++;
-      var _rt=$('recTimer'); if (_rt) _rt.textContent='بيسجل… '+REC.sec+' ثانية';
-      if (REC.sec>=30){ try{ REC.recorder.stop() }catch(e){} }
-    },1000);
-  }).catch(function(e){ toast(micErr(e)) });
-}
-
 /* ===== تسجيلات محفوظة على الموبايل لحد ما النت يرجع (تخزين دائم) ===== */
 var OUTBOX = {k:'salah_outbox', busy:false};
 function obRead(){ try{ var a=JSON.parse(localStorage.getItem(OUTBOX.k)||'[]'); return Array.isArray(a)?a:[] }catch(e){ return [] } }
@@ -5031,77 +4899,8 @@ function obFlush(){
   next();
 }
 // سبب فشل رفع التسجيل يظهر مكتوب في الشيت نفسه، مش توست بيعدّي
-function recFail(msg){
-  var box=$('recErr');
-  if (!box){ box=document.createElement('div'); box.id='recErr'; box.className='hint'; box.style.cssText='color:#a4362b;font-weight:800;margin-top:8px' ; var t=$('recText'); if (t && t.parentNode) t.parentNode.insertBefore(box, t.nextSibling); else { var pr=$('recPreview'); if (pr && pr.parentNode) pr.parentNode.appendChild(box) } }
-  box.textContent = 'التسجيل مرفوعش: ' + String(msg||'');
-  try{ toast(msg) }catch(e){}
-}
 // الكلام مفيهوش صلاة → بنسأل قبل ما يتكتب أي سطر
-function askConfirmPrayer(key){
-  var box=$('recErr');
-  if (!box){ box=document.createElement('div'); box.id='recErr'; box.className='hint'; box.style.cssText='color:#8a5a00;font-weight:800;margin-top:8px'; var t=$('recText'); if (t && t.parentNode) t.parentNode.insertBefore(box, t.nextSibling); else { var pr=$('recPreview'); if (pr && pr.parentNode) pr.parentNode.appendChild(box) } }
-  box.innerHTML='الكلام مفيهوش اسم صلاة — أسجلها على <b>'+esc(prayerLabel(key))+'</b>؟'+
-    '<div class="row" style="margin-top:8px"><button type="button" id="recConfirm">أيوه، سجلها</button></div>';
-  var b=$('recConfirm');
-  if (b) b.onclick=function(){ box.innerHTML=''; box.textContent=''; sendAudio(true) };
-  var _sa2=$('sendAudio'); if (_sa2){ _sa2.disabled=false; _sa2.textContent='ابعت' }
-}
 // التسجيل يظهر جوه المحادثة بإطار خاص
-function postPrayerVoice(prayer, dataUrl){
-  try{
-    if (!dataUrl) return;
-    if (dataUrl.length>780000){ toast('التسجيل طويل للشات — اتحفظ في السجل بس'); return }
-    // الرسالة الصوتية تروح شات الجروب حتى لو التسجيل اتعمل من بره شاشة الشات
-    var _gid = CH.gid || S.groupId || ((S.group&&S.group.group)?S.group.group.id:'') || S.myGid || '';
-    chCall(isChatView() ? chSendName() : 'chatSend', {kind:'voice', media:dataUrl, dur:(REC.sec||0)+'ث', prayer:prayer, groupId:_gid}).then(function(r){
-      if (!r || !r.ok){ toast('الرسالة الصوتية مبعتتش: '+String((r&&r.error)||'')); return }
-      chPull(false);
-    }).catch(function(e){ toast('الرسالة الصوتية مبعتتش: '+String((e&&e.message)||'')) });
-  }catch(e){}
-}
-function saState(disabled, label){
-  var b=$('sendAudio'); if (!b) return false;
-  b.disabled=!!disabled; if (label) b.textContent=label; return true;
-}
-function sendAudio(confirmed){
-  if (!REC.blob) return;
-  saState(true,'بيبعت…');
-  var sel=$('recPrayerSel');
-  var parsedPrayer = (sel && sel.value) ? sel.value : (currentPrayerNow() || REC.prayer || null);
-  // heard = الصلاة اللي الكلام نفسه قالها (ولو الشخص غيّر الاختيار بإيده، الاختيار هو اللي يمشي)
-  var pr = parseReport(SPEECH.text);
-  var said = pr.prayer || '';
-  var heard = (said && sel && sel.value===said) ? said : '';
-  var negated = !!pr.negated;
-  var reader=new FileReader();
-  reader.onloadend=function(){
-    var base64=String(reader.result).split(',')[1]||'';
-    var go=function(txt){
-    API.call('voiceReport',{token:S.token, prayer:REC.prayer, parsedPrayer:parsedPrayer, heard:heard, negated:negated, confirm:!!confirmed, audio:base64, mime:REC.blob.type, text:(txt||''), noBless:(S.view==='chat'||S.view==='room'||S.view==='proom'), groupId:(REC.gid||S.groupId||(S.group&&S.group.id)||'')}).then(function(r){
-      if (r && r.ok){
-        try{ if (REC.outboxId){ obRemove(REC.outboxId); REC.outboxId=null } }catch(e){}
-        var inChat = isChatView();
-        postPrayerVoice(r.prayer, String(reader.result||''));
-        closeSheet();
-        toast(r.negated ? ('اتكتب إنك ما صليتش '+prayerLabel(r.prayer))
-                        : ((REC.edit?'اتعدل تسجيل ':'اتسجلت صلاة ')+prayerLabel(r.prayer)+' — ربنا يتقبل'));
-        REC.edit=false;
-        if (inChat){ loadHome(true); setTimeout(function(){ try{ chPull(true) }catch(e){} }, 400) }
-        else { loadHome() }
-      }
-      else if (r && r.needConfirm){ askConfirmPrayer(r.suggest || parsedPrayer) }
-      else { saState(false,'ابعت'); recFail((r&&r.error)||'حصلت مشكلة') }
-    }).catch(function(e){ saState(false,'ابعت'); recFail((e&&e.message)||'حصلت مشكلة') });
-    };
-    // مفيش نص من محرك الجهاز؟ نفرّغ المقطع بعد التسجيل
-    if (SPEECH.text){ go(SPEECH.text) }
-    else { saState(true,'بيتفّرغ…'); transcribeBlob(REC.blob, function(t){ saState(true,'بيبعت…'); go(t) }, function(m){ recFail(m) }) }
-  };
-  reader.readAsDataURL(REC.blob);
-}
-
-
 /* ============ مكالمة صوتية بين اتنين (WebRTC + STUN مجاني بس، من غير TURN) ============ */
 var CALL = {id:null, pc:null, stream:null, timer:null, role:'', seen:{}, remoteSet:false, queue:[], active:false, t0:0, muted:false, ice:[], tOut:null, dialUntil:0};
 var CALL_ICE = {iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']}]};
