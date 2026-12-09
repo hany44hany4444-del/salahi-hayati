@@ -420,13 +420,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="142">
-<script>window.APP_VERSION="142";</script>
-<script src="fb-sdk-10.12.2.min.js?v=142"></script>
+<meta name="app-version" content="143">
+<script>window.APP_VERSION="143";</script>
+<script src="fb-sdk-10.12.2.min.js?v=143"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=142"></script>
-<script src="cloud.js?v=142"></script>
-<script src="notify.js?v=142"></script>
+<script src="localdb.js?v=143"></script>
+<script src="cloud.js?v=143"></script>
+<script src="notify.js?v=143"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -3628,7 +3628,7 @@ function showParsed(){
 }
 
 function markPrayer(prayer){
-  API.call('submitPrayer',{token:S.token, prayer:prayer}).then(function(r){
+  API.call('submitPrayer',{token:S.token, prayer:prayer, groupId:(S.groupId||(S.group&&S.group.id)||'')}).then(function(r){
     if (!r || !r.ok){ toast((r&&r.error)||'مش اتسجلت، جرب تاني'); return }
     openRecord(prayer);
     loadHome();
@@ -4203,7 +4203,7 @@ function sendAudio(){
   var reader=new FileReader();
   reader.onloadend=function(){
     var base64=String(reader.result).split(',')[1]||'';
-    API.call('voiceReport',{token:S.token, prayer:REC.prayer, parsedPrayer:parsedPrayer, audio:base64, mime:REC.blob.type, text:SPEECH.text||''}).then(function(r){
+    API.call('voiceReport',{token:S.token, prayer:REC.prayer, parsedPrayer:parsedPrayer, audio:base64, mime:REC.blob.type, text:SPEECH.text||'', groupId:(S.groupId||(S.group&&S.group.id)||'')}).then(function(r){
       if (r && r.ok){ closeSheet(); toast('اتسجلت صلاة '+prayerLabel(r.prayer)+' — ربنا يتقبل'); loadHome() }
       else { $('sendAudio').disabled=false; $('sendAudio').textContent='ابعت'; recFail((r&&r.error)||'حصلت مشكلة') }
     }).catch(function(e){ $('sendAudio').disabled=false; $('sendAudio').textContent='ابعت'; recFail((e&&e.message)||'حصلت مشكلة') });

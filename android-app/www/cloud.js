@@ -500,9 +500,9 @@
   Cloud.submitPrayer = function(arg){
     var uid = arg && arg.token, prayer = arg && arg.prayer;
     return requireMember(uid).then(function(m){
-      // كل واحد يقدر يسجل صلاته هو (المالك والمشرف كمان) — كان مقفول على الأطفال بس
-      var gid = m.groupId || ((m.groupIds||[])[0]||'');
-      if (!gid) throw new Error('مفيش مجموعة مربوطة بحسابك');
+      // كل واحد يقدر يسجل صلاته هو (المالك والمشرف كمان) — كان مقفول على الأطفال بس.
+      // المجموعة بتيجي من الشاشة المفتوحة، مش من «أول مجموعة في الحساب».
+      var gid = gidFor(m, arg);
       return adhanTimes().then(function(t){
         var time = nowHM();
         var id = todayKey()+'_'+prayer;
@@ -541,9 +541,8 @@
     var prayer = (PKEYS.indexOf(parsed)>=0) ? parsed : tapped;
     if (PKEYS.indexOf(prayer)<0) return Promise.resolve({ok:false, error:'الصلاة مش محددة'});
     return requireMember(uid).then(function(m){
-      // نفس القاعدة: أي حد يسجل صلاته هو، والمجموعة بتتحل للمشرف/المالك كمان
-      var gid = m.groupId || ((m.groupIds||[])[0]||'');
-      if (!gid) throw new Error('مفيش مجموعة مربوطة بحسابك');
+      // نفس القاعدة: أي حد يسجل صلاته هو، والمجموعة هي المفتوحة على الشاشة
+      var gid = gidFor(m, arg);
       return adhanTimes().then(function(t){
         var time = nowHM();
         var ref = db.collection('groups').doc(gid).collection('log').doc(uid+'_'+todayKey()+'_'+prayer);

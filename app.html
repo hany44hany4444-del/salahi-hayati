@@ -3618,7 +3618,7 @@ function showParsed(){
 }
 
 function markPrayer(prayer){
-  API.call('submitPrayer',{token:S.token, prayer:prayer}).then(function(r){
+  API.call('submitPrayer',{token:S.token, prayer:prayer, groupId:(S.groupId||(S.group&&S.group.id)||'')}).then(function(r){
     if (!r || !r.ok){ toast((r&&r.error)||'مش اتسجلت، جرب تاني'); return }
     openRecord(prayer);
     loadHome();
@@ -4193,7 +4193,7 @@ function sendAudio(){
   var reader=new FileReader();
   reader.onloadend=function(){
     var base64=String(reader.result).split(',')[1]||'';
-    API.call('voiceReport',{token:S.token, prayer:REC.prayer, parsedPrayer:parsedPrayer, audio:base64, mime:REC.blob.type, text:SPEECH.text||''}).then(function(r){
+    API.call('voiceReport',{token:S.token, prayer:REC.prayer, parsedPrayer:parsedPrayer, audio:base64, mime:REC.blob.type, text:SPEECH.text||'', groupId:(S.groupId||(S.group&&S.group.id)||'')}).then(function(r){
       if (r && r.ok){ closeSheet(); toast('اتسجلت صلاة '+prayerLabel(r.prayer)+' — ربنا يتقبل'); loadHome() }
       else { $('sendAudio').disabled=false; $('sendAudio').textContent='ابعت'; recFail((r&&r.error)||'حصلت مشكلة') }
     }).catch(function(e){ $('sendAudio').disabled=false; $('sendAudio').textContent='ابعت'; recFail((e&&e.message)||'حصلت مشكلة') });
