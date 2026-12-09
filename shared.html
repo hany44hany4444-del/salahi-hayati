@@ -409,13 +409,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="122">
-<script>window.APP_VERSION="122";</script>
-<script src="fb-sdk-10.12.2.min.js?v=122"></script>
+<meta name="app-version" content="123">
+<script>window.APP_VERSION="123";</script>
+<script src="fb-sdk-10.12.2.min.js?v=123"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=122"></script>
-<script src="cloud.js?v=122"></script>
-<script src="notify.js?v=122"></script>
+<script src="localdb.js?v=123"></script>
+<script src="cloud.js?v=123"></script>
+<script src="notify.js?v=123"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -3044,7 +3044,14 @@ function chMarkSeen(list){
 }
 
 /* مجموعة الحساب: من الجروب المفتوح، أو مجموعته هو، أو أول مجموعة في لوحته */
-function bellToken(){ return S.adminToken || S.token || ''; }
+function bellToken(){
+  if (S.adminToken) return S.adminToken;
+  if (S.token) return S.token;
+  try{ var a=JSON.parse(localStorage.getItem('salah_admin')||'{}'); if (a && a.token){ S.adminToken=a.token; S.role=S.role||a.role; S.adminName=S.adminName||a.name||''; return a.token } }catch(e){}
+  try{ var t=localStorage.getItem('salah_token'); if (t){ S.token=t; return t } }catch(e){}
+  return '';
+}
+function killCredSheet(){ var o=document.getElementById('credOv'); if (o && o.parentNode) o.parentNode.removeChild(o) }
 function bellGid(){
   var g = (S.group && S.group.group && S.group.group.id) || S.groupId || '';
   if (g) return g;
@@ -3054,6 +3061,7 @@ function bellGid(){
 }
 /* فتح غرفة رسايل المجموعة من أي مكان (الجرس/الوارد/الرسايل) — بيدوّر على المجموعة لو مش معروفة */
 function bellOpenRoom(){
+  killCredSheet();
   var tok = bellToken();
   if (!tok){ toast('الجلسة انتهت — ادخل تاني'); return false }
   var kid = (myRole()==='child');
@@ -3074,6 +3082,7 @@ function openChat(){
 }
 
 function openDM(peer, name){
+  killCredSheet();
   peer = String(peer||'');
   if (!peer){ toast('مش عارفين حساب الشخص ده لسه — لازم يكون فتح التطبيق مرة'); return }
   var tok = S.adminToken || S.token;

@@ -76,7 +76,12 @@
         .then(function(){ return u })
         .catch(function(e){
           if (!isPermErr(e)) return u;
-          return freshAnon();
+          // الجلسة المجهولة الميتة (حساب اتمسح) بس هي اللي بنستبدلها.
+          // الحساب الحقيقي منمسحش جلسته بسبب قراءة فشلت — النداء نفسه هيقول المشكلة.
+          var realUser = !!(u.email || (u.providerData && u.providerData.length));
+          if (u.isAnonymous || !realUser) return freshAnon();
+          AUTH_READY = null;
+          return u;
         });
     });
   }
@@ -86,7 +91,16 @@
     return liveSession().then(function(u){
       var uid = (u && u.uid) || '';
       if (!uid) throw new Error('الجلسة انتهت');
-      return memberOf(uid).then(function(m){ if (!m) throw new Error('الجلسة انتهت'); return m });
+      return memberOf(uid).then(function(m){
+        if (m) return m;
+        // ممكن الجلسة لسه بتستقر — بنستنى شوية ونجرب تاني قبل ما نقول انتهت
+        return new Promise(function(res){ setTimeout(res, 700) }).then(function(){
+          return memberOf(uid);
+        }).then(function(m2){
+          if (!m2) throw new Error('الجلسة انتهت');
+          return m2;
+        });
+      });
     });
   }
   // كاش قصير لسجل العضو: بيوفر قراءة (رحلة شبكة) في كل نداء
