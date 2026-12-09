@@ -921,8 +921,14 @@ var Local = (function(){
 })();
 
 /* ============ العرض ============ */
+// حارس الأدوار: شاشات الإدارة للمالك/المدير/المشرف بس. الطالب له شاشته هو بس
+function isAdminView(v){ return v==='adminHome'||v==='groups'||v==='team'||v==='managers'||v==='group' }
 function render(){
   var app=$('app');
+  if (isAdminView(S.view) && !S.adminToken){
+    var r0 = myRole();
+    if (!(r0==='owner'||r0==='manager'||r0==='supervisor')) S.view = (r0==='child') ? 'home' : 'login';
+  }
   if (typeof S.noOwner==='undefined' && !S.ownerChecked){
     S.ownerChecked = true;
     API.call('ownerState',{}).then(function(r){
