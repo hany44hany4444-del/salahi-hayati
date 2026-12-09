@@ -1388,7 +1388,7 @@ function openCredSheet(){
     if (ev.target===d){ d.remove(); return }
     var b = ev.target && ev.target.closest ? ev.target.closest('button') : null;
     if (!b) return;
-    if (b.id==='crX' || b.id==='crLater'){ d.remove(); return }
+    if (b.id==='crX' || b.id==='crLater'){ try{ localStorage.setItem(credLaterKey(),'1') }catch(e){} S.justCodeLogin=false; d.remove(); return }
     if (b.id==='crSave'){ saveCredSheet(); return }
   });
   document.body.appendChild(d);
@@ -1403,17 +1403,28 @@ function saveCredSheet(){
   API.call('setCredentials',{username:un, password:pw}).then(function(r){
     if (!r || !r.ok){ if(box) box.innerHTML='<span style="color:#a4362b">'+esc((r&&r.error)||'مش اتحفظ')+'</span>'; return }
     S.hasCred = true;
+    try{ localStorage.removeItem(credLaterKey()) }catch(e){}
     if (S.profile) S.profile.hasCred = true;
     var d=$('credOv'); if (d) d.remove();
     toast('اتحفظ \u2713 تدخل بيه من أي جهاز');
     render();
   }).catch(function(e){ if(box) box.innerHTML='<span style="color:#a4362b">'+esc((e&&e.message)||'مش اتحفظ')+'</span>' });
 }
+function credLaterKey(){ return 'salah_cred_later_' + String(myUid()||'').slice(0,12) }
+function credDismissed(){ try{ return localStorage.getItem(credLaterKey())==='1' }catch(e){ return false } }
 function afterLoginCred(){
+  // بيظهر بس مرة واحدة بعد الدخول بالكود، ومش جوه أي محادثة، ولو مااتأجلش قبل كده
+  if (!S.justCodeLogin) return;
+  if (['chat','dm','room','proom','pmsgs','msgs','inbox'].indexOf(S.view)>=0) return;
+  if (credDismissed()){ S.justCodeLogin=false; return }
   Promise.resolve(API.call('credState',{})).then(function(r){
     S.hasCred = !!(r && r.hasCred);
-    if (!S.hasCred) openCredSheet();
-  }).catch(function(){});
+    S.justCodeLogin = false;
+    if (S.hasCred) return;
+    if (credDismissed()) return;
+    if (['chat','dm','room','proom','pmsgs','msgs','inbox'].indexOf(S.view)>=0) return;
+    openCredSheet();
+  }).catch(function(){ S.justCodeLogin = false });
 }
 function doCredLogin(){
   var u=$('credUser'), p=$('credPass'), box=$('credMsg');
@@ -2552,7 +2563,9 @@ function doLogin(){
       S.token=r.token; S.name=txt(r.name);
       localStorage.setItem('salah_token', r.token);
       localStorage.setItem('salah_name', r.name);
+      S.justCodeLogin = true;
       loadHome();
+      setTimeout(afterLoginCred, 1200);
     }).catch(function(err){ box.innerHTML='<div class="err">'+esc(err.message)+'</div>' });
     return;
   }
@@ -2593,6 +2606,7 @@ function enterAdmin(r){
   S.groupIds=(r&&r.groupIds)||S.groupIds||[];
   localStorage.setItem('salah_admin', JSON.stringify({token:r.token, role:r.role, name:r.name||''}));
   S.view='adminHome';
+  S.justCodeLogin = true;
   loadAdminHome();
   setTimeout(afterLoginCred, 600);
 }
@@ -2600,7 +2614,6 @@ function enterAdmin(r){
 function loadHome(){
   if (!S.token){ S.view='login'; render(); return }
   API.call('postAdhan',{token:S.token}).catch(function(){});
-  setTimeout(afterLoginCred, 900);
   API.call('session',{token:S.token}).then(function(r){
     if (!r || !r.ok){
       localStorage.removeItem('salah_token'); localStorage.removeItem('salah_name');
@@ -3032,7 +3045,6 @@ function openChat(){
   if (S.view!=='chat') S.chatFrom = S.view || roleHome();
   S.view='chat'; render();
   if (S.token){ API.call('postAdhan',{token:S.token}).catch(function(){}) }
-  setTimeout(afterLoginCred, 900);
   bellOpenRoom();
 }
 
