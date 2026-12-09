@@ -298,7 +298,7 @@
       if (m.role === 'child') throw new Error('الجلسة دي مش للأطفال');
       var groupsP = isAdminRole(m.role)
         ? db.collection('groups').get().then(function(q){
-            var a=[]; q.forEach(function(d){ a.push({id:d.id, name:nm((d.data()||{}).name||'')}) }); return a })
+            var a=[]; q.forEach(function(d){ var x=d.data()||{}; if (!x.archived) a.push({id:d.id, name:nm(x.name||'')}) }); return a })
         : Promise.all((m.groupIds||[]).map(function(gid){
             return db.collection('groups').doc(gid).get().then(function(d){
               return {id:gid, name:d.exists?nm((d.data()||{}).name||''):''} })
@@ -1426,11 +1426,12 @@
       // المدير بيقرا كل المجموعات وكل الطاقم. المشرف بيقرا مجموعاته هو بس (باليـ id)
       function groupRow(id, data){
         var x = data || {};
+        if (x.archived) return null;
         var kc = (typeof x.kidsCount === 'number' && x.kidsCount >= 0) ? x.kidsCount : null;
         return {id:id, name:x.name, kidsCount: kc};
       }
       var groupsP = admin
-        ? db.collection('groups').get().then(function(q){ var a=[]; q.forEach(function(d){ a.push(groupRow(d.id, d.data())) }); return a; })
+        ? db.collection('groups').get().then(function(q){ var a=[]; q.forEach(function(d){ var r=groupRow(d.id, d.data()); if (r) a.push(r) }); return a; })
         : Promise.all((m.groupIds||[]).map(function(gid){
             return db.collection('groups').doc(gid).get().then(function(d){
               return d.exists ? groupRow(d.id, d.data()) : null;
@@ -1757,6 +1758,28 @@
   };
 
   /* ---------- إنشاء وإدارة ---------- */
+  // تعديل اسم الجروب — للمالك والمدير بس
+  Cloud.renameGroup = function(arg){
+    var uid = arg && arg.token, gid = String((arg&&arg.groupId)||''), name = String((arg&&arg.name)||'').trim();
+    if (name.length < 2) return Promise.resolve({ok:false, error:'اكتب اسم الجروب'});
+    return requireMember(uid).then(function(m){
+      if (!isAdminRole(m.role)) throw new Error('تعديل اسم الجروب للمالك والمديرين بس');
+      return db.collection('groups').doc(gid).get().then(function(d){
+        if (!d || !d.exists) return {ok:false, error:'الجروب مش موجود'};
+        return db.collection('groups').doc(gid).update({name:name, renamedAt:Date.now(), renamedBy:uid})
+          .then(function(){ return {ok:true, name:name} });
+      });
+    });
+  };
+  // أرشفة الجروب: يختفي من القوايم والشاشات، والبيانات تفضل مكانها (مفيش حذف)
+  Cloud.archiveGroup = function(arg){
+    var uid = arg && arg.token, gid = String((arg&&arg.groupId)||''), back = !!(arg && arg.restore);
+    return requireMember(uid).then(function(m){
+      if (!isAdminRole(m.role)) throw new Error('أرشفة الجروب للمالك والمديرين بس');
+      return db.collection('groups').doc(gid).update({archived: !back, archivedAt: back?0:Date.now(), archivedBy: back?'':uid})
+        .then(function(){ return {ok:true, archived:!back} });
+    });
+  };
   Cloud.addGroup = function(arg){
     var uid = arg && arg.token, name=String((arg&&arg.name)||'').trim();
     if (name.length<2) return Promise.resolve({ok:false, error:'اكتب اسم المجموعة'});
