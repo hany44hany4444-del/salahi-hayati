@@ -1083,7 +1083,6 @@ function brand(back){
     '</div>'+
     '<div class="brand-actions">'+bellBtnHtml()+
       ((!back && S.view && ['login','home','adminHome'].indexOf(S.view)<0) ? '<button class="outbtn" id="backTop" type="button" title="رجوع" aria-label="رجوع">رجوع</button>' : '')+
-      ((S.token || S.adminToken) ? '<button class="outbtn" id="logoutTop" type="button" title="تسجيل خروج" aria-label="تسجيل خروج">تسجيل خروج</button>' : '')+
     '</div>'+
     pbarNow()+'</div>';
 }
@@ -1689,9 +1688,25 @@ function viewProfile(){
       '<div id="profNameMsg" class="hint" style="margin-top:6px;min-height:14px"></div>'+
       '<div style="margin-top:8px"><button class="btn" id="profNameSave" type="button">حفظ الاسم</button></div></div>'+
     '<div class="card"><h2 style="font-size:17px;color:var(--green);margin-bottom:8px">الدخول</h2>'+cred+'</div>'+
-    (owner?'':'<div class="card"><h2 style="font-size:17px;color:#a4362b;margin-bottom:6px">حذف حسابي</h2><p class="hint">بيشيل حسابك من التطبيق نهائيًا. مش هتقدر تدخل تاني بالحساب ده.</p><div style="margin-top:8px"><button class="btn" id="profDelete" type="button" style="background:#a4362b">حذف حسابي</button></div></div>')+
+    '<div class="card"><h2 style="font-size:17px;color:var(--green);margin-bottom:6px">الخروج</h2>'+
+      '<p class="hint">هترجع لشاشة الدخول (كود/حساب). التسجيلات المحفوظة على الموبايل مش هتتمسح.</p>'+
+      '<div style="margin-top:8px"><button class="btn ghost" id="profLogout" type="button">تسجيل خروج</button></div></div>'+
+    (owner?'':'<div class="card"><h2 style="font-size:17px;color:#a4362b;margin-bottom:6px">حذف حسابي</h2>'+
+      '<p class="hint">بيتشال حسابك من التطبيق نهائيًا: الاسم والكود والعضوية. مش هتقدر تدخل تاني بالحساب ده.<br>'+
+      'اللي <b>مش</b> بيتمسح: سجلات صلواتك في الجروب بتفضل زي ما هي عند المشرف، ومفيش أي حاجة بتتمسح في جروبات تانية أو لحد تاني.</p>'+
+      '<div style="margin-top:10px"><input id="delAccWord" type="text" placeholder="اكتب كلمة: حذف" style="width:100%;box-sizing:border-box;border:1px solid #e6b8b2;border-radius:12px;padding:11px;font:inherit;font-size:15px;text-align:right"></div>'+
+      '<div style="margin-top:8px"><button class="btn" id="profDelete" type="button" style="background:#a4362b">حذف حسابي</button></div></div>')+
     '<div style="margin-top:10px"><button class="btn sm ghost" id="profBack" type="button">رجوع</button></div>'+
     '<p class="foot">اسمك وصورتك بيظهروا في الرسايل وقوائم الناس.</p></div>';
+}
+function deleteAccountTyped(){
+  var el=$('delAccWord'), w=String((el&&el.value)||'').trim();
+  if (w!=='حذف'){ toast('اكتب كلمة «حذف» في الخانة الأول'); return }
+  if (!window.confirm('حذف حسابك نهائيًا؟\nالاسم والكود والعضوية هيتمسحوا. سجلات صلواتك بتفضل في الجروب، ومفيش حاجة بتتمسح في جروبات تانية.')) return;
+  API.call('deleteMyAccount',{token:myUid()}).then(function(r){
+    if (r && r.ok){ toast('اتحذف حسابك'); setTimeout(doLogout, 900) }
+    else toast((r&&r.error)||'مش اتحذف');
+  }).catch(function(e){ toast((e&&e.message)||'مش اتحذف') });
 }
 function saveProfileName(){
   var el=$('profName'), box=$('profNameMsg');
@@ -2622,7 +2637,8 @@ document.addEventListener('click', function(e){
   if (t.id==='pwSave'){ savePassword(); return }
   if (t.id==='credBtn2'){ openCredSheet(); return }
   if (t.id==='profPhotoDel'){ savePhoto(''); return }
-  if (t.id==='profDelete'){ profDeleteMe(); return }
+  if (t.id==='profDelete'){ deleteAccountTyped(); return }
+  if (t.id==='profLogout'){ doLogout(); return }
   if (t.id==='doCredLogin'){ doCredLogin(); return }
   if (t.id==='myNameEdit'){ openNameSheet(myUid(), (S.adminName||S.name||''), true); return }
   if (t.id==='nmSave'){ saveNameSheet(); return }

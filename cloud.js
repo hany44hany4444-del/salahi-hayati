@@ -1919,6 +1919,10 @@
     var uid = arg && arg.token;
     return requireMember(uid).then(function(m){
       if (m.role==='owner') throw new Error('حساب المالك مش بيتحذف');
+      // الطفل: عضويته بس هي اللي بتتشال. سجلاته بتفضل في الجروب، ومفيش أي حاجة في جروبات تانية بتتمسح.
+      if (m.role==='child') return db.collection('members').doc(uid).delete().then(function(){
+        Cloud.clearCache(); return {ok:true, name:m.name||''};
+      });
       // صاحب الحساب: يمسح سطره في staff وكوده وعضويته — من غير أي قراءة (القواعد بتسمح له بحذف سطره هو)
       if (!m.staffId) return Cloud.deleteStaff({token: uid});
       var batch = db.batch();
