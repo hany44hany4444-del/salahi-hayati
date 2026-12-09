@@ -411,6 +411,9 @@
   .fwdrow .fb i{font-size:10.5px;color:#7d8c84;font-style:normal}
   .fwdempty{font-size:12px;color:#7d8c84;padding:10px 4px;text-align:center}
 
+.inbox-row{display:flex;align-items:center;gap:6px}
+.inbox-row .inbox-item{flex:1 1 auto}
+.inbox-row .deli{flex:0 0 auto;padding:7px 12px;font-size:12px}
 .praybar{display:flex;justify-content:center;gap:8px;padding:8px 10px;background:#f7faf8;border-bottom:1px solid #e1ebe5;flex-wrap:wrap}
 .praybar button{border:0;border-radius:999px;padding:9px 18px;font:inherit;font-weight:800;font-size:14px;background:#0b6b4f;color:#fff}
 .praybar button.ghostb{background:#fff;color:#0b6b4f;border:1px solid #0b6b4f}
@@ -430,13 +433,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="159">
-<script>window.APP_VERSION="159";</script>
-<script src="fb-sdk-10.12.2.min.js?v=159"></script>
+<meta name="app-version" content="160">
+<script>window.APP_VERSION="160";</script>
+<script src="fb-sdk-10.12.2.min.js?v=160"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=159"></script>
-<script src="cloud.js?v=159"></script>
-<script src="notify.js?v=159"></script>
+<script src="localdb.js?v=160"></script>
+<script src="cloud.js?v=160"></script>
+<script src="notify.js?v=160"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -2673,6 +2676,8 @@ document.addEventListener('click', function(e){
         au.addEventListener('play',  function(){ try{ pb.textContent='\u275A\u275A' }catch(e){} });
       }
       if(au.paused){ au.play(); ep.textContent='\u275A\u275A' } else { au.pause(); ep.textContent='\u25B6' } } return }
+    var eb1=near('[data-delinbox]'); if (eb1){ inboxDel(eb1.getAttribute('data-delinbox')); return }
+    var eb2=near('[data-deldm]'); if (eb2){ dmHideOne(eb2.getAttribute('data-deldm'), eb2.getAttribute('data-ts')); return }
     var e7=near('[data-delmsg]'); if (e7){ closeMenus(); delMsg(e7.getAttribute('data-delmsg')); return }
     var e7=near('[data-edit-pray]'); if (e7){ editRecord(e7.getAttribute('data-edit-pray')); return }
     var e8=near('[data-pray]'); if (e8){ markPrayer(e8.getAttribute('data-pray')); return }
@@ -4197,7 +4202,24 @@ function inboxAdd(it){
   for (var i=0;i<a.length;i++) if (a[i].id===it.id) return;
   a.unshift(it); inboxSave(a); inboxBadge();
 }
-function inboxUnread(){ var n=0; inboxAll().forEach(function(x){ if(!x.read) n++ }); return n }
+// الرسايل الممسوحة من الوارد بتفضل ممسوحة (مش بترجع تاني مع أي مزامنة)
+var INBOX_DEL_K='salah_inbox_del', DM_HIDE_K='salah_dm_hide';
+function inboxDelIds(){ try{ var a=JSON.parse(localStorage.getItem(INBOX_DEL_K)||'[]'); return Array.isArray(a)?a:[] }catch(e){ return [] } }
+function inboxVisible(){ var d=inboxDelIds(); return inboxAll().filter(function(x){ return x && x.id && d.indexOf(x.id)<0 }) }
+function inboxDel(id){
+  if (!id) return;
+  var a=inboxAll().filter(function(x){ return x && x.id!==id }); inboxSave(a);
+  var d=inboxDelIds(); d.push(String(id)); try{ localStorage.setItem(INBOX_DEL_K, JSON.stringify(d.slice(-300))) }catch(e){}
+  inboxBadge(); if (S.view==='inbox') render();
+}
+function dmHide(){ try{ var m=JSON.parse(localStorage.getItem(DM_HIDE_K)||'{}'); return (m&&typeof m==='object')?m:{} }catch(e){ return {} } }
+function dmHideOne(peer, ts){
+  if (!peer) return;
+  var m=dmHide(); m[peer]=Math.max(Number(m[peer]||0), Number(ts||Date.now()));
+  try{ localStorage.setItem(DM_HIDE_K, JSON.stringify(m)) }catch(e){}
+  if (S.view==='inbox') render();
+}
+function inboxUnread(){ var n=0; inboxVisible().forEach(function(x){ if(!x.read) n++ }); return n }
 function dmUnreadSync(){
   var tok = S.adminToken || S.token; if (!tok) return;
   API.call('dmUnread', {token: tok}).then(function(r){
@@ -4227,20 +4249,25 @@ function inboxTime(ts){
   try{ var d=new Date(ts); return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2) }catch(e){ return '' }
 }
 function viewInbox(){
-  var a = inboxAll();
-  var dmRows = (S.dmThreads||[]).map(function(t){
-    return '<button class="inbox-item unread" data-dmthread="'+esc(t.peer)+'" data-dname="'+esc(t.name||'')+'">'+
+  var a = inboxVisible();
+  var hid = dmHide();
+  var dmRows = (S.dmThreads||[]).filter(function(t){
+    return !(hid[t.peer] && Number(t.ts||0) <= Number(hid[t.peer]));
+  }).map(function(t){
+    return '<div class="inbox-row"><button class="inbox-item unread" data-dmthread="'+esc(t.peer)+'" data-dname="'+esc(t.name||'')+'">'+
       '<span class="ii">\u{1F4AC}</span>'+
       '<span class="ib"><span class="it">'+esc(t.name||'رسالة')+(t.count>1?(' · '+arNum(t.count)):'')+'</span>'+
       '<span class="is">'+esc(t.text||'')+'</span></span>'+
-      '<span class="ih">'+esc(inboxTime(t.ts))+'</span></button>';
+      '<span class="ih">'+esc(inboxTime(t.ts))+'</span></button>'+
+      '<button class="btn sm danger deli" data-deldm="'+esc(t.peer)+'" data-ts="'+esc(String(t.ts||0))+'">مسح</button></div>';
   }).join('');
   var rows = a.length ? a.map(function(x){
     var ic = x.kind==='prayer' ? '\u0635' : (x.kind==='msg' ? '\u0631' : (x.kind==='weekly' ? '\u0645' : '\u0663'));
-    return '<button class="inbox-item'+(x.read?'':' unread')+'" data-inbox="'+esc(x.id)+'">'+
+    return '<div class="inbox-row"><button class="inbox-item'+(x.read?'':' unread')+'" data-inbox="'+esc(x.id)+'">'+
       '<span class="ii">'+ic+'</span>'+
       '<span class="ib"><span class="it">'+esc(x.title||'')+'</span><span class="is">'+esc(x.body||'')+'</span></span>'+
-      '<span class="ih">'+esc(inboxTime(x.ts))+'</span></button>';
+      '<span class="ih">'+esc(inboxTime(x.ts))+'</span></button>'+
+      '<button class="btn sm danger deli" data-delinbox="'+esc(x.id)+'">مسح</button></div>';
   }).join('') : '<div class="empty" style="padding:26px 10px;text-align:center">الوارد فاضي.</div>';
   return '<div class="wrap"><div class="topbar"><button class="cback" id="backBtn" type="button" style="color:#fff;background:transparent;border:none;font-size:26px;line-height:1;cursor:pointer">\u2039</button>'+
     '<div class="brand"><div><b>الوارد</b><span>إشعاراتك ورسايل المشرف</span></div></div></div>'+
