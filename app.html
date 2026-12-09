@@ -4113,6 +4113,8 @@ function transcribeWith(blob, GROQ_KEY, done, onErr){
   try{
     if (!GROQ_KEY){ if (onErr) onErr('التفريغ مش متظبط على السيرفر'); done(''); return }
     if (blob.size > 25*1024*1024){ if (onErr) onErr('التسجيل أكبر من 25 ميجا'); done(''); return }
+    // مقطع أقصر من ثانية ونص تقريبًا: مفيش كلام يتفرّغ، وبلاش نرفعه
+    if (blob.size < 6000){ done(''); return }
     var fd = new FormData();
     var ext = (String(blob.type).indexOf('ogg')>-1) ? 'ogg' : ((String(blob.type).indexOf('mp4')>-1 || String(blob.type).indexOf('m4a')>-1) ? 'm4a' : 'webm');
     fd.append('file', blob, 'rec.'+ext);
@@ -4120,7 +4122,15 @@ function transcribeWith(blob, GROQ_KEY, done, onErr){
     fd.append('language','ar');
     fd.append('response_format','json');
     var finished=false;
-    var fin=function(t){ if (finished) return; finished=true; done(String(t||'').replace(/\s+/g,' ').trim()) };
+    // Whisper بيخترع جمل ثابتة لما المقطع يبقى صوت مش كلام — بنشيلها
+    var JUNK=['نانسي قنقر','شكرا للمشاهدة','اشترك في القناة','مشاهدة ممتعة','ترجمة نانسي'];
+    var fin=function(t){
+      if (finished) return; finished=true;
+      var s=String(t||'').replace(/\s+/g,' ').trim();
+      if (!s || s.length<2) s='';
+      for (var i=0;i<JUNK.length;i++){ if (s.indexOf(JUNK[i])>-1){ s=''; break } }
+      done(s);
+    };
     var to=setTimeout(function(){ fin('') }, 25000);
     fetch('https://api.groq.com/openai/v1/audio/transcriptions',{method:'POST',headers:{Authorization:'Bearer '+GROQ_KEY},body:fd})
       .then(function(r){ return r.json().then(function(j){ return {ok:r.ok, j:j} }) })
