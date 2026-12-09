@@ -46,12 +46,16 @@
   // كاش قصير لسجل العضو: بيوفر قراءة (رحلة شبكة) في كل نداء
   function requireMember(token){
     var now = Date.now();
-    var key = 'live';
-    if (MEMB.id===key && MEMB.p && (now-MEMB.at) < 120000) return MEMB.p;
-    var p = requireMemberRaw(token);
-    MEMB.id=key; MEMB.at=now; MEMB.p=p;
-    p.catch(function(){ if (MEMB.p===p){ MEMB.id=null; MEMB.p=null } });
-    return p;
+    // الكاش مربوط بالـuid بتاع الجلسة نفسها — مش بكلمة ثابتة —
+    // عشان تبديل الحساب على نفس الجهاز ميجيبش سجل العضو القديم
+    return signedIn().then(function(u){
+      var uid = (u && u.uid) || '';
+      if (MEMB.id===uid && MEMB.p && (now-MEMB.at) < 120000) return MEMB.p;
+      var p = requireMemberRaw(token);
+      MEMB.id=uid; MEMB.at=now; MEMB.p=p;
+      p.catch(function(){ if (MEMB.p===p){ MEMB.id=null; MEMB.p=null } });
+      return p;
+    });
   }
   function isAdminRole(r){ return r==='owner' || r==='manager' }
   function adhanTimes(){
@@ -1271,7 +1275,7 @@
   window.Cloud = Cloud;
   /* ===== كاش في الميموري: التنقل جوه البرنامج من غير قراءة سيرفر كل مرة ===== */
   var CACHE = {};
-  Cloud.clearCache = function(){ CACHE = {} };
+  Cloud.clearCache = function(){ CACHE = {}; MEMB.id=null; MEMB.p=null; MEMB.at=0 };
   function memoCall(key, ttl, fn){
     var c = CACHE[key], now = Date.now();
     if (c && (now - c.at) < ttl) return Promise.resolve(c.v);
