@@ -444,13 +444,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="164">
-<script>window.APP_VERSION="164";</script>
-<script src="fb-sdk-10.12.2.min.js?v=164"></script>
+<meta name="app-version" content="165">
+<script>window.APP_VERSION="165";</script>
+<script src="fb-sdk-10.12.2.min.js?v=165"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=164"></script>
-<script src="cloud.js?v=164"></script>
-<script src="notify.js?v=164"></script>
+<script src="localdb.js?v=165"></script>
+<script src="cloud.js?v=165"></script>
+<script src="notify.js?v=165"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -2910,7 +2910,7 @@ function enterAdmin(r){
   setTimeout(afterLoginCred, 600);
 }
 
-function loadHome(){
+function loadHome(keepView){
   if (!S.token){ S.view='login'; render(); return }
   API.call('postAdhan',{token:S.token}).catch(function(){});
   var _tryN = 0;
@@ -2922,11 +2922,13 @@ function loadHome(){
       var hard = /مش عضو|مش موجود|مش مسموح|permission|insufficient|الجلسة مش جلسة طالب/i.test(e);
       if (!hard && _tryN < 3){ _tryN++; setTimeout(_homeCall, 1500*_tryN); return }
       S.homeErr = hard ? (e||'الجلسة مش مربوطة بعضوية') : 'النت مش راضي يجيب بياناتك — جرّب تاني';
-      S.view='home'; render(); return;
+      if (!keepView) S.view='home';
+      render(); return;
     }
     S.homeErr = null;
     S.name=txt(r.name); S.group=txt(r.group); S.session=r;
-    S.view='home'; render();
+    if (!keepView) S.view='home';
+    render();
     try{ API.call('dmRegister',{token:S.token}).catch(function(){}) }catch(e){}
     try{ setTimeout(obFlush, 1200) }catch(e){}
     try{ if (window.NOTIF) NOTIF.schedulePrayers(10) }catch(e){}
@@ -3948,7 +3950,10 @@ function markPrayer(prayer){
   API.call('submitPrayer',{token:S.token, prayer:prayer, groupId:gid}).then(function(r){
     if (!r || !r.ok){ toast((r&&r.error)||'مش اتسجلت، جرب تاني'); return }
     openRecord(prayer);
-    if (S.view==='adminHome'){ loadMyDay() } else { loadHome() }
+    // لو التسجيل جاي من جوه الشات، الشات يفضل مفتوح زي ما هو
+    if (S.view==='adminHome'){ loadMyDay() }
+    else if (S.view==='chat'||S.view==='room'){ loadHome(true) }
+    else { loadHome() }
   }).catch(function(e){ toast(e.message) });
 }
 
@@ -4589,7 +4594,7 @@ function obFlush(){
           if (r && r.ok){
             obRemove(item.id); done();
             try{ toast('اترفع تسجيل محفوظ — ربنا يتقبل') }catch(e){}
-            if (S.view==='home'){ loadHome() }
+            if (S.view==='home'){ loadHome() } else if (S.view==='chat'||S.view==='room'){ loadHome(true) }
             setTimeout(obFlush, 900);
           } else { done() }
         }).catch(function(){ done() });
@@ -4638,7 +4643,16 @@ function sendAudio(confirmed){
   reader.onloadend=function(){
     var base64=String(reader.result).split(',')[1]||'';
     API.call('voiceReport',{token:S.token, prayer:REC.prayer, parsedPrayer:parsedPrayer, heard:heard, confirm:!!confirmed, audio:base64, mime:REC.blob.type, text:SPEECH.text||'', groupId:(REC.gid||S.groupId||(S.group&&S.group.id)||'')}).then(function(r){
-      if (r && r.ok){ try{ if (REC.outboxId){ obRemove(REC.outboxId); REC.outboxId=null } }catch(e){} postPrayerVoice(r.prayer, String(reader.result||'')); closeSheet(); toast((REC.edit?'اتعدل تسجيل ':'اتسجلت صلاة ')+prayerLabel(r.prayer)+' — ربنا يتقبل'); REC.edit=false; loadHome() }
+      if (r && r.ok){
+        try{ if (REC.outboxId){ obRemove(REC.outboxId); REC.outboxId=null } }catch(e){}
+        var inChat = (S.view==='chat' || S.view==='room');
+        postPrayerVoice(r.prayer, String(reader.result||''));
+        closeSheet();
+        toast((REC.edit?'اتعدل تسجيل ':'اتسجلت صلاة ')+prayerLabel(r.prayer)+' — ربنا يتقبل');
+        REC.edit=false;
+        if (inChat){ loadHome(true); setTimeout(function(){ try{ chPull(true) }catch(e){} }, 400) }
+        else { loadHome() }
+      }
       else if (r && r.needConfirm){ askConfirmPrayer(r.suggest || parsedPrayer) }
       else { saState(false,'ابعت'); recFail((r&&r.error)||'حصلت مشكلة') }
     }).catch(function(e){ saState(false,'ابعت'); recFail((e&&e.message)||'حصلت مشكلة') });
