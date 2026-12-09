@@ -1680,7 +1680,8 @@ function openProfile(){
   S.view='profile'; S.profile=null; render();
   API.call('profileGet',{token:myUid()}).then(function(r){
     if (r && r.ok){ S.profile=r; if (r.photo) PHOTOS[r.uid]=r.photo; if (S.view==='profile') render() }
-  }).catch(function(){});
+    else { toast((r&&r.error)||'مش قادر أجيب بيانات حسابك — جرّب تاني') }
+  }).catch(function(e){ toast((e&&e.message)||'مش قادر أجيب بيانات حسابك — جرّب تاني'); if (S.view==='profile'){ S.view=S.profFrom||'home'; render() } });
 }
 function closeProfile(){
   var back = S.profFrom || (S.adminToken?'adminHome':'home');
@@ -1963,12 +1964,16 @@ function homeStatusHtml(){
 function loadMyDay(){
   if (!S.token || myRole()==='child') return;
   API.call('myDay',{token:S.token, groupId:S.myGid||''}).then(function(r){
-    if (r && r.ok){ S.myDay=r; if (r.groupId) S.myGid=r.groupId; if (S.view==='adminHome') render() }
-  }).catch(function(){});
+    if (r && r.ok){ S.myDay=r; S.myDayErr=false; if (r.groupId) S.myGid=r.groupId; if (S.view==='adminHome') render() }
+    else { S.myDayErr=String((r&&r.error)||'مش قادر أجيب صلوات النهاردة'); if (S.view==='adminHome') render() }
+  }).catch(function(e){ S.myDayErr=String((e&&e.message)||'مش قادر أجيب صلوات النهاردة'); if (S.view==='adminHome') render() });
 }
 function myDayCard(){
   var d = S.myDay;
-  if (!d || !d.ok || !(d.today||[]).length) return '';
+  if (!d || !d.ok || !(d.today||[]).length) {
+    if (S.myDayErr) return '<p class="hint" style="color:#a4362b;font-weight:800;margin:8px 2px">'+esc(S.myDayErr)+' — <button class="btn sm ghost" id="mdRetry" type="button" style="width:auto;padding:6px 14px">حاول تاني</button></p>';
+    return '';
+  }
   var gsel='';
   if ((d.groups||[]).length>1){
     gsel='<div class="row" style="margin:8px 0"><select id="mdGroup" style="flex:1;padding:10px;border-radius:12px;border:1px solid #cfd8d3;font:inherit;background:#fff;text-align:right">'+
@@ -2875,6 +2880,7 @@ document.addEventListener('change', function(e){
   if (t.getAttribute && t.getAttribute('data-assign')){ assignSupervisor(t.getAttribute('data-assign'), t.checked) }
   if (t.getAttribute && t.getAttribute('data-supg')){ toggleSupGroup(t.getAttribute('data-sup'), t.getAttribute('data-supg'), t.checked) }
   if (t.id==='mdGroup'){ S.myGid=t.value; loadMyDay(); return }
+  if (t.id==='mdRetry'){ S.myDayErr=null; loadMyDay(); return }
   if (t.id==='profFile'){ if (t.files && t.files[0]) pickPhoto(t.files[0]); return }
   if (t.id==='imgFile'){ onImagePicked(e); return }
   if (t.id==='docFile'){ onFilePicked(e); return }
