@@ -1008,8 +1008,11 @@
   // الدور والمجموعة مش بيتلمسوا هنا خالص.
   function nameOk(v){ var x=nm(v).trim(); return (x.length>=2 && x.length<=40) ? x : '' }
   function peopleSet(gid, uid, namev, rolev){
-    return db.collection('groups').doc(gid).collection('people').doc(uid)
-      .set({name:namev, role:rolev||'', ts:Date.now()}, {merge:true}).catch(function(){ return null });
+    var ref = db.collection('groups').doc(gid).collection('people').doc(uid);
+    return ref.get().then(function(pd){
+      if (pd && pd.exists) return ref.update({name:namev, ts:Date.now()});
+      return ref.set({name:namev, role:rolev||'', ts:Date.now()}, {merge:true});
+    }).catch(function(){ return null });
   }
   Cloud.setMyName = function(arg){
     var namev = nameOk(arg && arg.name);
@@ -1030,13 +1033,33 @@
     if (!target) return Promise.resolve({ok:false, error:'مفيش شخص'});
     if (!namev) return Promise.resolve({ok:false, error:'اكتب اسم من حرفين لـ٤٠ حرف'});
     return requireMember(arg && arg.token).then(function(m){
-      if (!isAdminRole(m.role)) throw new Error('تغيير أسماء الناس للمالك والمديرين بس');
-      return db.collection('members').doc(target).update({name:namev}).then(function(){
-        Cloud.clearCache();
-        return db.collection('groups').get().then(function(q){
-          var jobs=[]; q.forEach(function(d){ jobs.push(peopleSet(d.id, target, namev, '')) });
-          return Promise.all(jobs);
-        }).catch(function(){ return null }).then(function(){ return {ok:true, name:namev} });
+      var admin = isAdminRole(m.role);
+      if (!admin && m.role !== 'supervisor') throw new Error('تغيير أسماء الناس للمالك والمديرين والمشرفين بس');
+      return db.collection('members').doc(target).get().then(function(d){
+        if (!d || !d.exists) throw new Error('مفيش شخص بالرقم ده');
+        var t = d.data() || {};
+        if (!admin){
+          // المشرف: أطفال مجموعاته هو بس — مش أطفال مجموعة تانية ولا مشرفين
+          var gid = t.groupId || '';
+          if (t.role !== 'child' || (m.groupIds||[]).indexOf(gid) < 0)
+            throw new Error('المشرف يعدّل أسماء أطفال مجموعته بس');
+        }
+        return db.collection('members').doc(target).update({name:namev}).then(function(){
+          Cloud.clearCache();
+          var gids;
+          if (t.role === 'child') gids = [t.groupId];
+          else if (isAdminRole(t.role)) gids = [];
+          else gids = (t.groupIds||[]);
+          gids = (gids||[]).filter(function(x){ return !!x });
+          if (!gids.length && admin){
+            return db.collection('groups').get().then(function(q){
+              var j2=[]; q.forEach(function(gd){ j2.push(peopleSet(gd.id, target, namev, t.role)) });
+              return Promise.all(j2);
+            }).catch(function(){ return null }).then(function(){ return {ok:true, name:namev} });
+          }
+          return Promise.all(gids.map(function(g){ return peopleSet(g, target, namev, t.role) }))
+            .then(function(){ return {ok:true, name:namev} });
+        });
       });
     });
   };

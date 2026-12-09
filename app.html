@@ -1369,7 +1369,7 @@ function personSheet(o){
   var html = '<div class="sheet-bg" id="pSheet"><div class="psheet">'+
     '<div class="sheet-t">'+esc(o.name||'')+'</div>'+
     ((!mine && o.uid) ? '<button class="sheet-b" type="button" data-sheet-dm="1">\u{1F4AC} مراسلة</button>' : '')+
-    ((o.uid && (mine || myRole()==='owner' || myRole()==='manager')) ? '<button class="sheet-b" type="button" data-sheet-ren="1">\u270F\uFE0F '+(mine?'تعديل اسمي':'تغيير الاسم')+'</button>' : '')+
+    ((o.uid && (mine || myRole()==='owner' || myRole()==='manager' || (myRole()==='supervisor' && (o.kind==='child'||o.role==='child')))) ? '<button class="sheet-b" type="button" data-sheet-ren="1">\u270F\uFE0F '+(mine?'تعديل اسمي':'تغيير الاسم')+'</button>' : '')+
     (canDeletePerson(o) ? '<button class="sheet-b danger" type="button" data-sheet-del="1">\u{1F5D1}\uFE0F حذف</button>' : '')+
     '<button class="sheet-b ghost" type="button" data-sheet-close="1">إلغاء</button>'+
     '</div></div>';
