@@ -3264,6 +3264,8 @@ function doLogout(){
   localStorage.removeItem('salah_admin');
   try { for (var i=localStorage.length-1;i>=0;i--){ var k=localStorage.key(i); if (k && k.indexOf(HOME_CACHE)===0) localStorage.removeItem(k) } } catch(e){}
   try { if (window.LDB) LDB.clearPrefix('', 'rec_') } catch(e){}
+  // طابور التسجيلات بتاع الحساب اللي خارج مايفضلش على الجهاز للحساب اللي بعده
+  try { localStorage.removeItem(OUTBOX.k); } catch(e){}
   try { API.call('signOutOwner',{}).catch(function(){}) } catch(e){}
   S.token=null; S.adminToken=null; S.home=null; S.group=null; S.role=null; S.adminName=null; S.homeStale=false;
   S.people=null; S.peopleLoading=false; S.peopleErr=null; S.sheet=null; try{ closeSheet() }catch(e){}

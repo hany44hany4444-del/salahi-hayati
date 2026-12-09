@@ -1,7 +1,7 @@
 import json, sys
 cfg = json.load(open('firebase-config.json')) if len(sys.argv) < 2 else json.loads(sys.argv[1])
 s = open('app.html', encoding='utf-8').read()
-VER="183"
+VER="184"
 head = (
  '<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">\n'
  '<meta http-equiv="Pragma" content="no-cache">\n'

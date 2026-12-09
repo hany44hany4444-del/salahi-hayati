@@ -1854,10 +1854,15 @@
         if (on && i<0) ids.push(gid);
         if (!on && i>-1) ids.splice(i,1);
         return ref.update({groupIds:ids}).then(function(){
-          return db.collection('codes').doc(s.code).get().then(function(cd){
-            if (!cd.exists) return {ok:true};
-            return cd.ref.update({groupIds:ids}).then(function(){ return {ok:true} });
-          });
+          // لازم كمان عضويته في members تتحدّث، وإلا بيفضل شايف سجلات المجموعة اللي اتشال منها
+          var jobs = [db.collection('members').where('staffId','==',supId).get().then(function(q){
+            var ps=[]; q.forEach(function(d){ ps.push(d.ref.update({groupIds:ids}).catch(function(){})) }); return Promise.all(ps);
+          }).catch(function(){})];
+          jobs.push(db.collection('codes').doc(s.code).get().then(function(cd){
+            if (!cd.exists) return null;
+            return cd.ref.update({groupIds:ids}).catch(function(){});
+          }).catch(function(){}));
+          return Promise.all(jobs).then(function(){ return {ok:true} });
         });
       });
     });
