@@ -1612,7 +1612,9 @@ function loadPeople(){
     if (r && r.ok){ S.people = r.people||[];
       (S.people||[]).forEach(function(p){ if (p && p.uid && p.photo) PHOTOS[p.uid]=p.photo });
       if (S.view==='msgs') render(); return }
-    if (String((r&&r.error)||'')==='session-mismatch'){ forceRelogin('الجلسة على الجهاز خلصت — دخل بالاسم وكلمة السر تاني.'); return }
+    // قاعدة هاني: قراءة فاشلة مش معناها خروج. بنحاول تاني، وبعدها ملاحظة وزرار «دخل تاني» — من غير مسح الجلسة.
+    if (String((r&&r.error)||'')==='session-mismatch' && !S._peopleTry){ S._peopleTry=1; setTimeout(loadPeople, 1200); return }
+    S._peopleTry = 0;
     S.peopleErr = (r&&r.error)||'مش قادر أجيب الأسماء'; S.peopleDiag = (r&&r.error)||'';
     if (S.view==='msgs') render();
   }).catch(function(err){ S.peopleLoading=false; S.peopleErr='مش قادر أجيب الأسماء';
@@ -3126,11 +3128,14 @@ function enterAdmin(r){
 }
 
 function loadHome(keepView){
-  if (!S.token){ S.view='login'; render(); return }
-  API.call('postAdhan',{token:S.token}).catch(function(){});
+  // المالك والمشرف بيدخلوا بـadminToken مش S.token — قبل كده أي نداء لـloadHome
+  // من شاشة تانية كان بيرميهم على صفحة الدخول (ريبورت هاني ١٩٥).
+  var tk = S.token || S.adminToken || '';
+  if (!tk){ S.view='login'; render(); return }
+  API.call('postAdhan',{token:tk}).catch(function(){});
   var _tryN = 0;
   function _homeCall(){
-  API.call('session',{token:S.token}).then(function(r){
+  API.call('session',{token:tk}).then(function(r){
     if (!r || !r.ok){
       var e = String((r&&r.error)||'');
       // الجلسة ممنوع تتشال من الجهاز بسبب قراءة فاشلة — قاعدة هاني
@@ -3144,7 +3149,7 @@ function loadHome(keepView){
     S.name=txt(r.name); S.group=txt(r.group); S.session=r;
     if (!keepView) S.view='home';
     render();
-    try{ API.call('dmRegister',{token:S.token}).catch(function(){}) }catch(e){}
+    try{ API.call('dmRegister',{token:tk}).catch(function(){}) }catch(e){}
     try{ setTimeout(obFlush, 1200) }catch(e){}
     try{ if (window.NOTIF) NOTIF.schedulePrayers(10) }catch(e){}
     setTimeout(function(){ try{ inboxSyncAll() }catch(e){} }, 3500);
@@ -3959,6 +3964,9 @@ function setMicUI(on){
 }
 // الصلاة اللي المايك جنب الكتابة بيسجلها: اللي فاتحة، أو آخر واحدة اتفتحت، أو الصلاة الحالية
 function micPrayer(){
+  // قاعدة هاني: تسجيل الصلوات في شات الجروبات وللأطفال فقط.
+  // المشرف والمالك مايكهم فويس عادي في الشات، من غير أي تسجيل صلاة.
+  try{ if (S.role!=='child') return '' }catch(e){ return '' }
   try{
     // S.prayer بيفضل محفوظ من آخر مرة دخلت غرفة صلاة، فبنستخدمه في غرفة الصلاة بس
     if (S.view==='proom' && S.prayer && PKEYS.indexOf(S.prayer)>=0) return S.prayer;
@@ -4021,7 +4029,11 @@ function chatMic(){
             if (obId){ try{ obRemove(obId) }catch(e){} }
             toast(vr.negated ? ('اتكتب إنك ما صليتش '+prayerLabel(vr.prayer||prayer))
                              : ('اتسجلت صلاة '+prayerLabel(vr.prayer||prayer)+(big?' (من غير صوت \u2014 الصوت في المحادثة)':'')+' \u2014 ربنا يتقبل'));
-            setTimeout(function(){ try{ loadHome(true) }catch(e){} }, 500);
+            // المالك/المشرف: مفيش توكن طالب، فبنجدد الغرفة بس من غير ما نلمس الشاشة
+            setTimeout(function(){
+              if (S.token){ try{ loadHome(true) }catch(e){} }
+              else { try{ chPull(true) }catch(e){} }
+            }, 500);
           } else if (vr && vr.notyet){
             // وقت الصلاة لسه مجاش: مايتكتبش سجل، والصوت بيفضل رسالة في الشات
             if (obId){ try{ obRemove(obId) }catch(e){} }

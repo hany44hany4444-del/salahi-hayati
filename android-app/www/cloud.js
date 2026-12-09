@@ -1863,6 +1863,38 @@
     list.sort(function(a,b){ return (b.rate-a.rate) || (b.total-a.total) || (a.name<b.name?-1:1) });
     return {list:list, daysTotal:daysTotal};
   }
+  // نهاية وقت كل صلاة = وقت الصلاة اللي بعدها (الفجر بينتهي بالشروق، والعشاء بآخر اليوم)
+  function prayerEnds(t){
+    if (!t) return null;
+    return {fajr:t.sunrise||'', dhuhr:t.asr||'', asr:t.maghrib||'', maghrib:t.isha||'', isha:'23:59'};
+  }
+  function daySheet(kids, rows, t, day){
+    var ends = prayerEnds(t);
+    var now = nowHM();
+    var have = {};
+    (rows||[]).forEach(function(r){
+      if (!r || String(r.date||'') !== String(day||'')) return;
+      var k = String(r.childId || '') || ('u:'+String(r.uid||'')) || ('n:'+String(r.name||''));
+      have[k+'|'+String(r.prayer||'')] = r;
+    });
+    var out=[];
+    (kids||[]).forEach(function(k){
+      PKEYS.forEach(function(p){
+        var key = String(k.id||'')+'|'+p;
+        var rec = have[key] || have[('u:'+String(k.uid||''))+'|'+p] || have[('n:'+String(k.name||''))+'|'+p];
+        var status, time='', text='', hasAudio=false, id='';
+        if (rec){
+          status = rec.status || 'ontime'; time = rec.time||''; text = rec.text||''; hasAudio = !!rec.hasAudio; id = rec.id||'';
+        } else {
+          var end = ends ? ends[p] : '';
+          status = (end && now >= end) ? 'missed' : 'pending';
+        }
+        out.push({id:id, childId:k.id||'', uid:k.uid||'', name:k.name||'', prayer:p,
+                  time:time, status:status, text:text, hasAudio:hasAudio, date:day||'', sheet:true});
+      });
+    });
+    return out;
+  }
   function groupAccess(m, gid){
     var admin=isAdminRole(m.role), sup=m.role==='supervisor'&&(m.groupIds||[]).indexOf(gid)>-1;
     if (!admin && !sup) throw new Error('المجموعة دي مش تحت إشرافك');
@@ -1885,7 +1917,17 @@
         res[1].forEach(function(d){ kids.push({id:d.id, name:d.data().name, gid:gid, uid:d.data().uid||''}) });
         rows.sort(function(a,b){ return ((b.date||'')+(b.time||'')) < ((a.date||'')+(a.time||'')) ? -1 : 1 });
         var st=buildStats(kids, rows, rg);
-        return {ok:true, rows:rows, range:range, from:rg.from, to:rg.to, stats:st.list, daysTotal:st.daysTotal, children:kids};
+        var out={ok:true, rows:rows, range:range, from:rg.from, to:rg.to, stats:st.list, daysTotal:st.daysTotal, children:kids};
+        // قاعدة هاني: شيت اليوم فيه كل أطفال الجروب دايمًا — مين صلّى ومين ما صلّاش.
+        // فاضية = لسه وقته، صلّى = فيه تسجيل، فاتت = خرج وقت الصلاة ومفيش تسجيل (من المواقيت مش من تفاعل حد).
+        if (range==='day'){
+          return adhanTimes().then(function(t){
+            out.sheet = daySheet(kids, rows, t, rg.to);
+            out.rows = out.sheet;
+            return out;
+          }).catch(function(){ out.sheet = daySheet(kids, rows, null, rg.to); out.rows = out.sheet; return out });
+        }
+        return out;
       });
     });
   };
