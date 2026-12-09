@@ -981,7 +981,8 @@ function brand(){
   return '<div class="topbar"><div class="brand">'+
     '<div class="mark"><svg viewBox="0 0 24 24" fill="none"><path d="M16.5 3.5a8.5 8.5 0 1 0 0 17 9.5 9.5 0 0 1 0-17z" fill="#e8c766"/>'+
     '<path d="M19.5 8.5l.7 1.6 1.6.7-1.6.7-.7 1.6-.7-1.6-1.6-.7 1.6-.7z" fill="#e8c766"/></svg></div>'+
-    '<div><b>صلاتي حياتي</b><span id="whoLine">'+esc(idLine())+'</span>'+(myUid()?'<button class="link-btn" id="myNameEdit" type="button" title="تعديل اسمي" style="font-size:11px;margin-inline-start:6px">\u270F\uFE0F</button>':'')+'</div>'+
+    '<div><b>صلاتي حياتي</b><span id="whoLine">'+esc(idLine())+'</span>'+(myUid()?'<button class="link-btn" id="myNameEdit" type="button" title="تعديل اسمي" style="font-size:11px;margin-inline-start:6px">\u270F\uFE0F</button>':'')+
+    (sessAll().length>1?'<button class="link-btn" id="sessBtn" type="button" title="تبديل الحساب" style="font-size:12px;margin-inline-start:4px">\u21C4</button>':'')+'</div>'+
     bellBtnHtml()+'</div>'+
     pbarNow()+'</div>';
 }
@@ -1053,6 +1054,9 @@ function viewLogin(){
   return '<div class="wrap">'+brand()+
     (S.sessionNote?('<div class="card" style="border:1px solid #e6b8b2;background:#fff6f4;margin-bottom:10px"><div style="font-size:13px;font-weight:800;color:#a4362b">'+esc(S.sessionNote)+'</div><div style="margin-top:8px"><button class="btn sm" id="bootRetry" type="button">جرّب تاني</button></div></div>'):'')+
     '<div class="card">'+roles+body+'</div>'+
+    (sessAll().length?('<div class="card"><h2 style="font-size:17px;color:var(--green);margin-bottom:6px">الحسابات على الجهاز ده</h2>'+
+      sessAll().map(function(x){ return '<button class="sheet-b" type="button" data-sess="'+esc(x.uid)+'">'+esc(x.name||'بدون اسم')+' \u00B7 '+esc(ROLE_AR2[x.role]||x.role||'')+'</button>' }).join('')+
+      '<p class="hint" style="margin-top:6px">دخول بضغطة من غير كود.</p></div>'):'')+
     ownerSetupCard()+
     '<p class="foot">كل صلاة بتتسجل بتوصل للمشرف بالوقت.</p>'+
     '<p class="hint" style="text-align:center;margin-top:6px;font-size:11.5px;opacity:.6">نسخة <span id="verLbl"></span></p>'+
@@ -1323,6 +1327,80 @@ function canDeletePerson(o){
   return false;
 }
 function closeSheet(){ try{ var all=document.querySelectorAll('#pSheet'); for (var i=0;i<all.length;i++){ if (all[i].parentNode) all[i].parentNode.removeChild(all[i]) } }catch(err){} }
+/* ============ حسابات محفوظة على الجهاز (تبديل بضغطة) ============ */
+var ROLE_AR2 = {owner:'المالك', manager:'مدير مشرفين', supervisor:'مشرف', child:'طفل'};
+function sessAll(){ try{ var a=JSON.parse(localStorage.getItem('salah_sessions')||'[]'); return Array.isArray(a)?a:[] }catch(e){ return [] } }
+function sessWrite(a){ try{ localStorage.setItem('salah_sessions', JSON.stringify((a||[]).slice(0,6))) }catch(e){} }
+function sessSnapKey(uid){ return 'salah_snap_'+uid }
+function sessSnapGet(uid){ try{ var s=localStorage.getItem(sessSnapKey(uid)); return s?JSON.parse(s):null }catch(e){ return null } }
+function sessRemember(o){
+  if (!o || !o.uid) return;
+  try{
+    var arr = sessAll().filter(function(x){ return x && x.uid!==o.uid });
+    arr.unshift({uid:o.uid, role:o.role||'', name:o.name||'', at:Date.now()});
+    sessWrite(arr);
+  }catch(e){}
+  try{
+    Promise.resolve(API.call('snapSession',{})).then(function(j){
+      if (j && j.uid){ try{ localStorage.setItem(sessSnapKey(o.uid), JSON.stringify(j)) }catch(e){} }
+    }).catch(function(){});
+  }catch(e){}
+}
+function switchTo(uid){
+  Promise.resolve(API.call('snapSession',{})).then(function(cur){
+    if (cur && cur.uid){ try{ localStorage.setItem(sessSnapKey(cur.uid), JSON.stringify(cur)) }catch(e){} }
+    var target = sessSnapGet(uid);
+    if (!target){ toast('الحساب ده محتاج كود دخول تاني'); return }
+    toast('ببدّل الحساب…');
+    return Promise.resolve(API.call('switchSession',{json:target})).then(function(r){
+      if (r && r.ok){ setTimeout(function(){ try{ location.reload() }catch(e){} }, 200) }
+      else { toast('مش قادر أبدّل الحساب') }
+    });
+  }).catch(function(e){ toast((e&&e.message)||'مش قادر أبدّل') });
+}
+function openSessSheet(){
+  var arr=sessAll(), cur='';
+  try{ cur = (S.adminToken||S.token||'') }catch(e){}
+  var rows = arr.length ? arr.map(function(x){
+    var on = x.uid===cur;
+    return '<button class="sheet-b" type="button" data-sess="'+esc(x.uid)+'"'+(on?' style="opacity:.55"':'')+'>'+
+      esc(x.name||'بدون اسم')+' \u00B7 '+esc(ROLE_AR2[x.role]||x.role||'')+(on?' (الحالي)':'')+'</button>';
+  }).join('') : '<p class="hint">مفيش حسابات محفوظة.</p>';
+  var o=document.createElement('div'); o.id='ssOv'; o.className='fwdov';
+  o.innerHTML='<div class="fwdsheet"><div class="fwdhead"><b>الحسابات على الجهاز ده</b><button type="button" class="fwd-x" id="ssX">\u2715</button></div>'+
+    rows+'<p class="hint" style="margin-top:8px">التبديل بضغطة واحدة من غير كود. الحساب بيتحفظ على الجهاز ده بس.</p>'+
+    '<button class="sheet-b ghost" type="button" id="ssClose">إغلاق</button></div>';
+  o.addEventListener('click', function(ev){
+    if (ev.target===o){ o.remove(); return }
+    var b = ev.target && ev.target.closest ? ev.target.closest('button') : null;
+    if (!b) return;
+    if (b.id==='ssX' || b.id==='ssClose'){ o.remove(); return }
+    var u = b.getAttribute('data-sess');
+    if (u){ o.remove(); switchTo(u) }
+  });
+  document.body.appendChild(o);
+}
+function codeSheet(code){
+  var o=document.createElement('div'); o.id='cdOv'; o.className='fwdov';
+  o.innerHTML='<div class="fwdsheet"><div class="fwdhead"><b>كود دخول جديد</b><button type="button" class="fwd-x" id="cdX">\u2715</button></div>'+
+    '<div style="font-size:34px;font-weight:900;letter-spacing:6px;text-align:center;color:var(--green);margin:10px 0">'+esc(code)+'</div>'+
+    '<p class="hint" style="text-align:center">كود لمرة واحدة. الكود القديم اتقفل. ابعته للمشرف يدخل بيه على جهازه.</p>'+
+    '<div style="margin-top:10px"><button class="btn" id="cdOk" type="button">تمام</button></div></div>';
+  o.addEventListener('click', function(ev){ if (ev.target===o) o.remove() });
+  document.body.appendChild(o);
+  var okb=$('cdOk'), xb=$('cdX');
+  if (okb) okb.onclick=function(){ o.remove() };
+  if (xb) xb.onclick=function(){ o.remove() };
+}
+function newCodeFor(staffId){
+  if (!staffId){ toast('مفيش مشرف'); return }
+  toast('بجيب كود جديد…');
+  API.call('reissueCode',{token:myUid(), staffId:staffId}).then(function(r){
+    if (!r || !r.ok){ toast((r&&r.error)||'مش قادر أجيب كود'); return }
+    codeSheet(r.code);
+    try{ loadAdminHome() }catch(e){}
+  }).catch(function(e){ toast((e&&e.message)||'مش قادر أجيب كود') });
+}
 var NMSAVE=null;
 function closeNameSheet(){ var o=$('nmOv'); if(o&&o.parentNode) o.parentNode.removeChild(o); NMSAVE=null }
 function openNameSheet(uid, current, isSelf){
@@ -1372,6 +1450,7 @@ function personSheet(o){
     '<div class="sheet-t">'+esc(o.name||'')+'</div>'+
     ((!mine && o.uid) ? '<button class="sheet-b" type="button" data-sheet-dm="1">\u{1F4AC} مراسلة</button>' : '')+
     ((o.uid && (mine || myRole()==='owner' || myRole()==='manager' || (myRole()==='supervisor' && (o.kind==='child'||o.role==='child')))) ? '<button class="sheet-b" type="button" data-sheet-ren="1">\u270F\uFE0F '+(mine?'تعديل اسمي':'تغيير الاسم')+'</button>' : '')+
+    ((o.id && (o.kind==='sup'||o.role==='supervisor') && (myRole()==='owner'||myRole()==='manager')) ? '<button class="sheet-b" type="button" data-sheet-newcode="1">\u{1F511} كود دخول جديد</button>' : '')+
     (canDeletePerson(o) ? '<button class="sheet-b danger" type="button" data-sheet-del="1">\u{1F5D1}\uFE0F حذف</button>' : '')+
     '<button class="sheet-b ghost" type="button" data-sheet-close="1">إلغاء</button>'+
     '</div></div>';
@@ -1387,6 +1466,7 @@ function personSheet(o){
       if (b && b.getAttribute('data-sheet-dm')!==null){ kill(); openDM(cur.uid, cur.name); return }
       if (b && b.getAttribute('data-sheet-del')!==null){ kill(); deletePerson(cur); return }
       if (b && b.getAttribute('data-sheet-ren')!==null){ kill(); openNameSheet(cur.uid, cur.name, isMe(cur)); return }
+      if (b && b.getAttribute('data-sheet-newcode')!==null){ var sid=cur.id; kill(); newCodeFor(sid); return }
       kill();
     }, true);
   }catch(err){}
@@ -2042,6 +2122,8 @@ document.addEventListener('click', function(e){
     render();
     return;
   }
+  if (t.id==='sessBtn'){ openSessSheet(); return }
+  if (t.getAttribute && t.getAttribute('data-sess')){ switchTo(t.getAttribute('data-sess')); return }
   if (t.id==='myNameEdit'){ openNameSheet(myUid(), (S.adminName||S.name||''), true); return }
   if (t.id==='nmSave'){ saveNameSheet(); return }
   if (t.id==='nmCancel' || t.id==='nmCancel2'){ closeNameSheet(); return }
@@ -2286,6 +2368,7 @@ function doLogin(){
       S.token=r.token; S.name=txt(r.name);
       localStorage.setItem('salah_token', r.token);
       localStorage.setItem('salah_name', r.name);
+      try{ sessRemember({uid:r.token, role:'child', name:r.name||''}) }catch(e){}
       loadHome();
     }).catch(function(err){ box.innerHTML='<div class="err">'+esc(err.message)+'</div>' });
     return;
@@ -2324,6 +2407,7 @@ function doAdminLogin(){
 
 function enterAdmin(r){
   S.adminToken=r.token; S.role=r.role; S.adminName=r.name||'';
+  try{ sessRemember({uid:r.token, role:r.role, name:r.name||''}) }catch(e){}
   localStorage.setItem('salah_admin', JSON.stringify({token:r.token, role:r.role, name:r.name||''}));
   S.view='adminHome';
   loadAdminHome();
@@ -3792,6 +3876,15 @@ function stopRoomTimers(){ chStop(); }
   // (تغيير حساب على نفس الجهاز)، فبنزامنه قبل أي قراءة.
   API.call('authReady',{}).then(function(r){
     var live = (r && r.uid) || '';
+    var rec = live ? (sessAll().filter(function(x){ return x && x.uid===live })[0] || null) : null;
+    if (rec){
+      if (rec.role==='child'){
+        S.token=live; S.name=rec.name||localStorage.getItem('salah_name')||''; S.view='home'; loadHome(); return;
+      }
+      S.adminToken=live; S.role=rec.role; S.adminName=rec.name||'';
+      try{ localStorage.setItem('salah_admin', JSON.stringify({token:live, role:rec.role, name:rec.name||''})) }catch(e){}
+      perfMark('boot:saved-session'); loadAdminHome(); return;
+    }
     if (adm){
       if (live) adm.token = live;
       S.adminToken=adm.token; S.role=adm.role; S.adminName=adm.name||'';

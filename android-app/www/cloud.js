@@ -219,6 +219,54 @@
     }).catch(function(e){ return {ok:false, error:String((e&&e.message)||e)} });
   };
   // الهوية الحقيقية للجهاز — العميل بيزامن التوكن المخزّن عليها
+  // ---------- حسابات محفوظة على الجهاز (تبديل بضغطة، بدون كود) ----------
+  Cloud.snapSession = function(){
+    try{
+      var u = auth.currentUser;
+      if (!u || !u.toJSON) return null;
+      var j = u.toJSON();
+      return (j && j.uid) ? j : null;
+    }catch(e){ return null }
+  };
+  function authEntryKey(){
+    var k = '';
+    try{ k = (window.FIREBASE_CONFIG && window.FIREBASE_CONFIG.apiKey) || '' }catch(e){}
+    return 'firebase:authUser:'+k+':[DEFAULT]';
+  }
+  Cloud.writeAuthEntry = function(arg){
+    var json = arg && arg.json;
+    if (!json || !json.uid) return Promise.resolve(false);
+    if (typeof indexedDB === 'undefined') return Promise.resolve(false);
+    return new Promise(function(res){
+      try{
+        var req = indexedDB.open('firebaseLocalStorageDb', 1);
+        req.onupgradeneeded = function(){ try{ req.result.createObjectStore('firebaseLocalStorage', {keyPath:'fbase_key'}) }catch(e){} };
+        req.onsuccess = function(){
+          var db = req.result;
+          try{
+            var tx = db.transaction('firebaseLocalStorage','readwrite');
+            tx.objectStore('firebaseLocalStorage').put({fbase_key:authEntryKey(), value:json});
+            tx.oncomplete = function(){ try{ db.close() }catch(e){} res(true) };
+            tx.onerror = function(){ try{ db.close() }catch(e){} res(false) };
+            tx.onabort = function(){ try{ db.close() }catch(e){} res(false) };
+          }catch(e){ res(false) }
+        };
+        req.onerror = function(){ res(false) };
+      }catch(e){ res(false) }
+    });
+  };
+  // بيسجّل خروج من الحساب الحالي ويكتب جلسة الحساب التاني مكانها — بعدها ريلود
+  Cloud.switchSession = function(arg){
+    var json = arg && arg.json;
+    if (!json || !json.uid) return Promise.resolve({ok:false, error:'الجلسة مش محفوظة'});
+    return auth.signOut().catch(function(){}).then(function(){
+      return Cloud.writeAuthEntry({json:json});
+    }).then(function(ok){
+      AUTH_READY = null; MEMB = {id:null, at:0, p:null};
+      return {ok:!!ok};
+    });
+  };
+
   Cloud.authReady = function(){
     return authReady().then(function(u){ return {ok:true, uid:(u&&u.uid)||''} })
       .catch(function(){ return {ok:false, uid:''} });
@@ -247,6 +295,43 @@
         .then(function(){ return 1 }).catch(function(){ return 0 });
     }).catch(function(){ return 0 });
   }
+  // كود دخول جديد لمشرف موجود (جهاز ضاع أو التطبيق اتعمله تثبيت جديد)
+  Cloud.reissueCode = function(arg){
+    var uid = arg && arg.token, staffId = String((arg&&arg.staffId)||'');
+    return requireMember(uid).then(function(m){
+      if (!isAdminRole(m.role)) throw new Error('الكود الجديد للمالك والمديرين بس');
+      if (!staffId) return {ok:false, error:'مفيش مشرف'};
+      return db.collection('staff').doc(staffId).get().then(function(d){
+        if (!d.exists) return {ok:false, error:'المشرف مش موجود'};
+        var st = d.data() || {};
+        if (st.role !== 'supervisor') return {ok:false, error:'ده مش مشرف'};
+        var old = String(st.code||'');
+        var nc = '';
+        for (var i=0;i<20;i++){ nc = String(Math.floor(100000 + Math.random()*900000)); if (nc !== old) break }
+        var batch = db.batch();
+        batch.set(db.collection('codes').doc(nc), {
+          role:'supervisor', name:nm(st.name), groupIds:(st.groupIds||[]), staffId:staffId,
+          used:false, createdAt:Date.now(), by:uid, reissue:true
+        });
+        batch.update(db.collection('staff').doc(staffId), {code:nc, used:false});
+        return batch.commit().then(function(){
+          // الكود القديم يتقفل (مش بيتمسح) عشان محدش يستخدمه
+          var closeOld = old ? db.collection('codes').doc(old).update({used:true, usedBy:'reissue', usedAt:Date.now()}).catch(function(){}) : Promise.resolve();
+          return closeOld.then(function(){
+            // نزامن كود العضو نفسه كمان (بيتستخدم في «حذف حسابي»)
+            return db.collection('members').where('staffId','==',staffId).get().then(function(q){
+              var jobs=[]; q.forEach(function(md){ jobs.push(db.collection('members').doc(md.id).update({code:nc}).catch(function(){})) });
+              return Promise.all(jobs);
+            }).catch(function(){ return null }).then(function(){
+              Cloud.clearCache();
+              return {ok:true, code:nc, old:old};
+            });
+          });
+        });
+      });
+    });
+  };
+
   Cloud.saveBless = function(arg){
     return requireMember(arg && arg.token).then(function(m){
       if (!isAdminRole(m.role)) throw new Error('الرد التلقائي للمالك والمديرين بس');
