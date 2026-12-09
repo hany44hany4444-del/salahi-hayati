@@ -385,13 +385,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="107">
-<script>window.APP_VERSION="107";</script>
-<script src="fb-sdk-10.12.2.min.js?v=107"></script>
+<meta name="app-version" content="108">
+<script>window.APP_VERSION="108";</script>
+<script src="fb-sdk-10.12.2.min.js?v=108"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=107"></script>
-<script src="cloud.js?v=107"></script>
-<script src="notify.js?v=107"></script>
+<script src="localdb.js?v=108"></script>
+<script src="cloud.js?v=108"></script>
+<script src="notify.js?v=108"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -1947,6 +1947,18 @@ function chatRows(list){
 }
 
 /* ============ الأحداث ============ */
+// أي دوسة برّه لوحة الإيموجي/الستيكر (في شاشة الرسايل أو في الشات) بتقفلها
+document.addEventListener('click', function(e){
+  try{
+    var t=e.target;
+    var inside=function(el){ return !!(el && (el===t || (el.contains && el.contains(t)))) };
+    var onBtn=function(ids){ return !!(t && t.closest && t.closest(ids)) };
+    var tp=$('tplPick');
+    if (tp && tp.style.display!=='none' && !inside(tp) && !onBtn('#tplEmojiBtn,#tplStkBtn')) tp.style.display='none';
+    var ep=$('emojiPanel');
+    if (ep && ep.style.display!=='none' && !inside(ep) && !onBtn('#emojiBtn,#stickerBtn,#stickerBtn2')) ep.style.display='none';
+  }catch(err){}
+}, true);
 document.addEventListener('focusin', function(e){
   var t=e.target;
   if (t && t.classList && t.classList.contains('tplp-in')) TPL_FOCUS=t;

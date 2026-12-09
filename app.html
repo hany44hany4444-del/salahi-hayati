@@ -1937,6 +1937,18 @@ function chatRows(list){
 }
 
 /* ============ الأحداث ============ */
+// أي دوسة برّه لوحة الإيموجي/الستيكر (في شاشة الرسايل أو في الشات) بتقفلها
+document.addEventListener('click', function(e){
+  try{
+    var t=e.target;
+    var inside=function(el){ return !!(el && (el===t || (el.contains && el.contains(t)))) };
+    var onBtn=function(ids){ return !!(t && t.closest && t.closest(ids)) };
+    var tp=$('tplPick');
+    if (tp && tp.style.display!=='none' && !inside(tp) && !onBtn('#tplEmojiBtn,#tplStkBtn')) tp.style.display='none';
+    var ep=$('emojiPanel');
+    if (ep && ep.style.display!=='none' && !inside(ep) && !onBtn('#emojiBtn,#stickerBtn,#stickerBtn2')) ep.style.display='none';
+  }catch(err){}
+}, true);
 document.addEventListener('focusin', function(e){
   var t=e.target;
   if (t && t.classList && t.classList.contains('tplp-in')) TPL_FOCUS=t;
