@@ -252,5 +252,25 @@ service cloud.firestore {
         && resource.data.get('code', '') != ''
         && resource.data.get('code', '') == me().get('code', '');
     }
+
+    // مكالمات صوتية بين اتنين من الإدارة/المشرفين (WebRTC، الإشارات بس هنا)
+    match /calls/{callId} {
+      allow create: if isStaff()
+        && request.resource.data.from == request.auth.uid
+        && request.resource.data.to is string
+        && request.resource.data.to != request.auth.uid;
+      allow get: if isStaff() && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
+      allow list: if isStaff() && resource.data.to == request.auth.uid;
+      allow update, delete: if isStaff() && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
+      match /cand/{cid} {
+        allow read, delete: if isStaff()
+          && (get(/databases/$(db)/documents/calls/$(callId)).data.from == request.auth.uid
+              || get(/databases/$(db)/documents/calls/$(callId)).data.to == request.auth.uid);
+        allow create: if isStaff()
+          && request.resource.data.from == request.auth.uid
+          && (get(/databases/$(db)/documents/calls/$(callId)).data.from == request.auth.uid
+              || get(/databases/$(db)/documents/calls/$(callId)).data.to == request.auth.uid);
+      }
+    }
   }
 }

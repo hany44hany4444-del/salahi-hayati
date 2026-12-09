@@ -1337,11 +1337,17 @@ function loadAdhan(cb){
   }).catch(function(){ if(cb) cb() }) }catch(e){}
 }
 function todayKeyC(){ var d=new Date(); return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2) }
+function callBtnHtml(){
+  if (S.view!=='dm' || !S.dmPeer || myRole()==='child') return '';
+  var pr=(S.people||[]).filter(function(p){ return p.uid===S.dmPeer })[0];
+  if (!pr || pr.role==='child') return '';
+  return '<button type="button" id="callBtn" title="مكالمة صوتية" style="margin-inline-start:auto;border:0;background:#0b6b4f;color:#fff;border-radius:999px;padding:8px 14px;font:inherit;font-weight:800">\u{1F4DE} اتصال</button>';
+}
 function chatPageHtml(title, backLabel){
   return '<div class="chatwrap">'+
     '<div class="chathead">'+
       '<button class="cback" id="backBtn" type="button" title="رجوع">\u2039</button>'+
-      '<div class="ctitle">'+esc(title)+'</div>'+
+      '<div class="ctitle">'+esc(title)+'</div>'+callBtnHtml()+
     '</div>'+
     prayBarHtml()+
     '<div class="msgs" id="msgs">'+loadingHtml('بيجيب الرسايل\u2026')+'</div>'+
@@ -2568,6 +2574,7 @@ document.addEventListener('click', function(e){
     var e3=near('[data-child]'); if (e3){ openChild(e3.getAttribute('data-child')); return }
     if (near('#prayRecBtn')){ var kb=near('#prayRecBtn').getAttribute('data-k'); if (!kb){ loadAdhan(function(){ var k2=curPrayerKey(); if (k2) markPrayer(k2); else toast('مش قادر أحدد الصلاة دلوقتي') }); return } markPrayer(kb); return }
     if (near('#prayOnlyBtn')){ CH.prayerOnly=!CH.prayerOnly; var pb=$('prayOnlyBtn'); if (pb) pb.classList.toggle('on', CH.prayerOnly); paintMsgs(CH.msgs||[]); return }
+    if (near('#callBtn')){ startCall(S.dmPeer, S.dmName); return }
     var e4=near('[data-room]'); if (e4){ openRoom(e4.getAttribute('data-room'), (S.view==='group'?'group':(S.view==='team'?'team':(S.view==='managers'?'managers':'adminHome')))); return }
     var e5=near('[data-delchild]'); if (e5){ delChild(e5.getAttribute('data-delchild'), e5.getAttribute('data-name')); return }
     var ed1=near('[data-delsup]'); if (ed1){ delSupervisor(ed1.getAttribute('data-delsup'), ed1.getAttribute('data-name')); return }
@@ -4359,6 +4366,157 @@ function sendAudio(confirmed){
   };
   reader.readAsDataURL(REC.blob);
 }
+
+
+/* ============ مكالمة صوتية بين اتنين (WebRTC + STUN مجاني بس، من غير TURN) ============ */
+var CALL = {id:null, pc:null, stream:null, timer:null, role:'', seen:{}, remoteSet:false, queue:[], active:false, t0:0, muted:false, ice:[], tOut:null, dialUntil:0};
+var CALL_ICE = {iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']}]};
+var CALL_FAIL_MSG = 'الاتصال المباشر مقدرش يتم. غالبًا نت الموبايل عند أحدكم بيمنع الاتصال المباشر بين تليفونين، ومحتاج سيرفر وسيط ومفيش دلوقتي (التطبيق مجاني بالكامل). جرّب واي فاي أو شبكة تانية.';
+function callOv(){
+  var o=$('callOv');
+  if (!o){ o=document.createElement('div'); o.id='callOv';
+    o.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(10,40,30,.96);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;direction:rtl;font-family:inherit';
+    document.body.appendChild(o) }
+  return o;
+}
+function callUi(title, status, btns){
+  var o=callOv();
+  o.innerHTML='<div style="font-size:15px;opacity:.8">مكالمة صوتية</div><div style="font-size:24px;font-weight:900">'+esc(title||'')+'</div>'+
+    '<div id="callSt" style="font-size:15px;min-height:44px;max-width:320px;line-height:1.7">'+esc(status||'')+'</div>'+
+    '<div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center">'+(btns||[]).map(function(b){
+      return '<button type="button" id="'+b.id+'" style="border:0;border-radius:999px;padding:12px 22px;font:inherit;font-weight:800;font-size:15px;background:'+(b.bg||'#fff')+';color:'+(b.fg||'#0d4f3c')+'">'+esc(b.t)+'</button>' }).join('')+'</div>'+
+    '<audio id="callAudio" autoplay playsinline></audio>';
+  (btns||[]).forEach(function(b){ var e=$(b.id); if (e) e.onclick=b.fn });
+  if (CALL.stream_remote){ var au=$('callAudio'); if (au){ au.srcObject=CALL.stream_remote; try{ au.play() }catch(e){} } }
+}
+function callTok(){ return bellToken() }
+function callClose(msg, isErr){
+  var id=CALL.id, role=CALL.role;
+  try{ if (CALL.timer) clearInterval(CALL.timer) }catch(e){}
+  try{ if (CALL.tOut) clearTimeout(CALL.tOut) }catch(e){}
+  try{ if (CALL.pc) CALL.pc.close() }catch(e){}
+  try{ if (CALL.stream) CALL.stream.getTracks().forEach(function(t){ t.stop() }) }catch(e){}
+  CALL = {id:null, pc:null, stream:null, timer:null, role:'', seen:{}, remoteSet:false, queue:[], active:false, t0:0, muted:false, ice:[], tOut:null, dialUntil:0};
+  if (id){ API.call('callSetStatus',{token:callTok(), id:id, status:'ended'}).then(function(){ if (role==='callee') API.call('callCleanup',{token:callTok(), id:id}) }).catch(function(){}) }
+  if (msg){ callUi('', msg, [{id:'callOk', t:'تمام', fn:function(){ var o=$('callOv'); if (o) o.remove() }, bg: isErr?'#fff3d6':'#fff'}]) }
+  else { var o=$('callOv'); if (o) o.remove() }
+}
+function callMakePc(){
+  var pc = new RTCPeerConnection(CALL_ICE);
+  CALL.pc = pc;
+  CALL.stream.getTracks().forEach(function(t){ pc.addTrack(t, CALL.stream) });
+  pc.ontrack = function(ev){
+    CALL.stream_remote = ev.streams[0] || null;
+    var au=$('callAudio'); if (au && CALL.stream_remote){ au.srcObject=CALL.stream_remote; try{ au.play() }catch(e){} }
+  };
+  pc.onicecandidate = function(ev){
+    if (!ev.candidate) return;
+    var s=JSON.stringify(ev.candidate.toJSON ? ev.candidate.toJSON() : ev.candidate);
+    if (CALL.id) API.call('callCand',{token:callTok(), id:CALL.id, c:s}).catch(function(){}); else CALL.ice.push(s);
+  };
+  pc.oniceconnectionstatechange = function(){
+    var st=pc.iceConnectionState;
+    if (st==='connected' || st==='completed'){
+      if (CALL.tOut){ clearTimeout(CALL.tOut); CALL.tOut=null }
+      CALL.t0 = CALL.t0 || Date.now(); callConnectedUi();
+    } else if (st==='failed'){ callClose(CALL_FAIL_MSG, true) }
+  };
+  return pc;
+}
+function callConnectedUi(){
+  var peer=CALL.peerName||'';
+  callUi(peer, 'متصل', [
+    {id:'callMute', t:CALL.muted?'إلغاء الكتم':'كتم', fn:function(){ CALL.muted=!CALL.muted; CALL.stream.getAudioTracks().forEach(function(t){ t.enabled=!CALL.muted }); callConnectedUi() }, bg:'#fff3d6', fg:'#8a5a00'},
+    {id:'callEnd', t:'إنهاء', fn:function(){ callClose('') }, bg:'#c0392b', fg:'#fff'}]);
+}
+function callPoll(){
+  if (!CALL.id) return;
+  API.call('callGet',{token:callTok(), id:CALL.id}).then(function(r){
+    if (!CALL.id) return;
+    if (!r || !r.ok){ if (r && r.gone) callClose('المكالمة انتهت'); return }
+    if (r.status==='declined'){ callClose('رفض المكالمة'); return }
+    if (r.status==='ended'){ callClose('المكالمة انتهت'); return }
+    if (CALL.role==='caller' && r.answer && !CALL.remoteSet){
+      CALL.remoteSet=true;
+      CALL.pc.setRemoteDescription(new RTCSessionDescription(r.answer)).then(function(){
+        if (CALL.tOut) clearTimeout(CALL.tOut);
+        CALL.tOut=setTimeout(function(){ if (CALL.pc && ['connected','completed'].indexOf(CALL.pc.iceConnectionState)<0) callClose(CALL_FAIL_MSG, true) }, 25000);
+        callUi(CALL.peerName||'', 'بيتوصّل…', [{id:'callEnd', t:'إنهاء', fn:function(){ callClose('') }, bg:'#c0392b', fg:'#fff'}]);
+      }).catch(function(){ callClose('حصلت مشكلة في الاتصال', true) });
+    }
+    if (CALL.remoteSet && !(CALL.t0)){ callPullCands() }
+  }).catch(function(){});
+}
+function callPullCands(){
+  API.call('callCands',{token:callTok(), id:CALL.id}).then(function(r){
+    if (!r || !r.ok || !CALL.pc) return;
+    (r.list||[]).forEach(function(x){
+      if (CALL.seen[x.id]) return; CALL.seen[x.id]=1;
+      try{ CALL.pc.addIceCandidate(new RTCIceCandidate(JSON.parse(x.c))).catch(function(){}) }catch(e){}
+    });
+  }).catch(function(){});
+}
+function callMic(){
+  if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) || !window.RTCPeerConnection){
+    callClose('المكالمات الصوتية مش متاحة على الجهاز ده', true); return Promise.reject(new Error('nomedia'));
+  }
+  return navigator.mediaDevices.getUserMedia({audio:true}).then(function(s){ CALL.stream=s; return s }, function(){
+    callUi('', 'محتاج إذن المايك عشان المكالمة', [{id:'callOk', t:'تمام', fn:function(){ var o=$('callOv'); if (o) o.remove() }}]);
+    return Promise.reject(new Error('mic'));
+  });
+}
+function startCall(peerUid, peerName){
+  if (CALL.active){ return }
+  CALL.active=true; CALL.role='caller'; CALL.peerName=peerName||'';
+  callUi(peerName||'', 'بيرن…', [{id:'callEnd', t:'إلغاء', fn:function(){ callClose('') }, bg:'#c0392b', fg:'#fff'}]);
+  callMic().then(function(){
+    var pc=callMakePc();
+    return pc.createOffer({offerToReceiveAudio:true}).then(function(o){ return pc.setLocalDescription(o).then(function(){ return o }) });
+  }).then(function(offer){
+    return API.call('callStart',{token:callTok(), to:peerUid, toName:peerName||'', offer:{type:offer.type, sdp:offer.sdp}});
+  }).then(function(r){
+    if (!r || !r.ok){ callClose((r&&r.error)||'مقدرتش أبدأ المكالمة', true); return }
+    CALL.id=r.id;
+    CALL.ice.forEach(function(s){ API.call('callCand',{token:callTok(), id:CALL.id, c:s}).catch(function(){}) }); CALL.ice=[];
+    CALL.timer=setInterval(function(){ callPoll() }, 1500);
+    CALL.tOut=setTimeout(function(){ if (!CALL.remoteSet) callClose('محدش رد', true) }, 45000);
+  }).catch(function(e){ if (e && e.message!=='nomedia' && e.message!=='mic') callClose('حصلت مشكلة: '+((e&&e.message)||''), true); else CALL.active=false });
+}
+function answerCall(inc){
+  CALL.active=true; CALL.role='callee'; CALL.id=inc.id; CALL.peerName=inc.fromName||'';
+  callUi(inc.fromName||'', 'بيتوصّل…', [{id:'callEnd', t:'إنهاء', fn:function(){ callClose('') }, bg:'#c0392b', fg:'#fff'}]);
+  callMic().then(function(){
+    var pc=callMakePc();
+    return pc.setRemoteDescription(new RTCSessionDescription(inc.offer)).then(function(){ return pc.createAnswer() }).then(function(an){
+      return pc.setLocalDescription(an).then(function(){ return an });
+    });
+  }).then(function(an){
+    CALL.ice.forEach(function(s){ API.call('callCand',{token:callTok(), id:CALL.id, c:s}).catch(function(){}) }); CALL.ice=[];
+    return API.call('callAnswer',{token:callTok(), id:CALL.id, answer:{type:an.type, sdp:an.sdp}});
+  }).then(function(r){
+    if (!r || !r.ok){ callClose((r&&r.error)||'مقدرتش أرد', true); return }
+    CALL.remoteSet=true;
+    CALL.timer=setInterval(function(){ callPoll() }, 1500);
+    CALL.tOut=setTimeout(function(){ if (CALL.pc && ['connected','completed'].indexOf(CALL.pc.iceConnectionState)<0) callClose(CALL_FAIL_MSG, true) }, 25000);
+    setTimeout(callPullCands, 300);
+    CALL.candT=setInterval(function(){ if (CALL.t0 || !CALL.id) { clearInterval(CALL.candT); return } callPullCands() }, 2000);
+  }).catch(function(e){ if (e && e.message!=='nomedia' && e.message!=='mic') callClose('حصلت مشكلة: '+((e&&e.message)||''), true); else { CALL.active=false; if (CALL.id){ var id=CALL.id; CALL.id=null; API.call('callSetStatus',{token:callTok(), id:id, status:'declined'}).catch(function(){}) } } });
+}
+function showIncomingCall(inc){
+  if (CALL.active || $('callOv')) return;
+  callUi(inc.fromName||'', 'بيتصل بيك…', [
+    {id:'callAns', t:'رد', fn:function(){ answerCall(inc) }, bg:'#27ae60', fg:'#fff'},
+    {id:'callDec', t:'رفض', fn:function(){ API.call('callSetStatus',{token:callTok(), id:inc.id, status:'declined'}).catch(function(){}); var o=$('callOv'); if (o) o.remove() }, bg:'#c0392b', fg:'#fff'}]);
+}
+// فحص المكالمات الواردة: كل ٢٠ ثانية والتطبيق مفتوح قدامك بس (يحافظ على حد القراءات المجاني)
+setInterval(function(){
+  try{
+    if (document.hidden || CALL.active || $('callOv')) return;
+    var tk=callTok(); if (!tk) return;
+    var role=myRole(); if (role==='child') return;
+    API.call('callIncoming',{token:tk}).then(function(r){ if (r && r.ok && r.call) showIncomingCall(r.call) }).catch(function(){});
+  }catch(e){}
+}, 20000);
 
 /* ============ غرف المشرفين والإدارة ============ */
 var SUP={timer:null}, STAFF={timer:null};

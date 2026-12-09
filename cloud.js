@@ -660,6 +660,88 @@
         });
     });
   };
+  /* ---------- مكالمة صوتية بين اتنين (WebRTC + إشارات في Firestore) ---------- */
+  function callStaff(uid){
+    return requireMember(uid).then(function(m){
+      if (m.role==='child') throw new Error('المكالمات للإدارة والمشرفين بس');
+      return m;
+    });
+  }
+  function myCall(id, uid){
+    var ref = db.collection('calls').doc(String(id||''));
+    return ref.get().then(function(d){
+      if (!d.exists) throw new Error('المكالمة انتهت');
+      var x = d.data()||{};
+      if (x.from!==uid && x.to!==uid) throw new Error('مش مسموح');
+      return {ref:ref, d:x};
+    });
+  }
+  Cloud.callStart = function(arg){
+    var uid = arg && arg.token, to = String((arg&&arg.to)||'');
+    return callStaff(uid).then(function(m){
+      if (!to || to===uid) return {ok:false, error:'مفيش حد محدد'};
+      var offer = arg && arg.offer;
+      if (!offer || !offer.sdp) return {ok:false, error:'مفيش عرض اتصال'};
+      return db.collection('calls').add({from:uid, fromName:nm(m.name), to:to, toName:String((arg&&arg.toName)||'').slice(0,40),
+        status:'ringing', offer:{type:String(offer.type||'offer'), sdp:String(offer.sdp)}, createdAt:Date.now()})
+        .then(function(ref){ return {ok:true, id:ref.id} });
+    });
+  };
+  Cloud.callIncoming = function(arg){
+    var uid = arg && arg.token;
+    return callStaff(uid).then(function(){
+      return db.collection('calls').where('to','==',uid).where('status','==','ringing').limit(3).get().then(function(q){
+        var best=null; q.forEach(function(d){ var x=d.data()||{}; if (Date.now()-(x.createdAt||0) < 60000 && (!best || x.createdAt>best.createdAt)) best={id:d.id, fromName:x.fromName||'', from:x.from, offer:x.offer, createdAt:x.createdAt} });
+        return {ok:true, call:best};
+      });
+    });
+  };
+  Cloud.callGet = function(arg){
+    var uid = arg && arg.token;
+    return callStaff(uid).then(function(){ return myCall(arg.id, uid) }).then(function(r){
+      return {ok:true, status:r.d.status||'', answer:r.d.answer||null};
+    }).catch(function(e){ return {ok:false, gone:true, error:(e&&e.message)||'المكالمة انتهت'} });
+  };
+  Cloud.callAnswer = function(arg){
+    var uid = arg && arg.token;
+    return callStaff(uid).then(function(){ return myCall(arg.id, uid) }).then(function(r){
+      if (r.d.to!==uid) throw new Error('مش مسموح');
+      var a = arg.answer||{};
+      return r.ref.update({status:'accepted', answer:{type:String(a.type||'answer'), sdp:String(a.sdp||'')}}).then(function(){ return {ok:true} });
+    });
+  };
+  Cloud.callSetStatus = function(arg){
+    var uid = arg && arg.token, st = String((arg&&arg.status)||'');
+    if (['declined','ended'].indexOf(st)<0) return Promise.resolve({ok:false, error:'حالة غلط'});
+    return callStaff(uid).then(function(){ return myCall(arg.id, uid) }).then(function(r){
+      return r.ref.update({status:st}).then(function(){ return {ok:true} });
+    }).catch(function(e){ return {ok:false, error:(e&&e.message)||''} });
+  };
+  Cloud.callCand = function(arg){
+    var uid = arg && arg.token;
+    return callStaff(uid).then(function(){ return myCall(arg.id, uid) }).then(function(r){
+      return r.ref.collection('cand').add({from:uid, c:String(arg.c||'').slice(0,2000), ts:Date.now()}).then(function(){ return {ok:true} });
+    });
+  };
+  Cloud.callCands = function(arg){
+    var uid = arg && arg.token;
+    return callStaff(uid).then(function(){ return myCall(arg.id, uid) }).then(function(r){
+      return r.ref.collection('cand').orderBy('ts').get().then(function(q){
+        var a=[]; q.forEach(function(d){ var x=d.data()||{}; if (x.from!==uid) a.push({id:d.id, c:x.c}) });
+        return {ok:true, list:a};
+      });
+    }).catch(function(e){ return {ok:false, list:[], error:(e&&e.message)||''} });
+  };
+  Cloud.callCleanup = function(arg){
+    var uid = arg && arg.token;
+    return callStaff(uid).then(function(){ return myCall(arg.id, uid) }).then(function(r){
+      return r.ref.collection('cand').get().then(function(q){
+        var jobs=[]; q.forEach(function(d){ jobs.push(r.ref.collection('cand').doc(d.id).delete().catch(function(){})) });
+        return Promise.all(jobs);
+      }).then(function(){ return r.ref.delete() }).then(function(){ return {ok:true} });
+    }).catch(function(){ return {ok:true} });
+  };
+
   Cloud.adhanToday = function(arg){
     return requireMember(arg && arg.token).then(function(){
       return adhanTimes().then(function(t){ return {ok:true, times:t, day:todayKey()} });
