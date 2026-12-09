@@ -627,6 +627,9 @@
       var gid = gidFor(m, arg);
       return adhanTimes().then(function(t){
         var time = nowHM();
+        // نفس قاعدة submitPrayer: مينفعش تسجل صلاة لسه ما جاءش وقتها
+        if (t && t[prayer] && time < t[prayer])
+          return {ok:false, notyet:true, error:'وقت '+prayerAr(prayer)+' لسه مجاش ('+t[prayer]+')'};
         var ref = db.collection('groups').doc(gid).collection('log').doc(uid+'_'+todayKey()+'_'+prayer);
         return ref.get().catch(function(){ return null }).then(function(d){
           // مفيش سطر موجود + الكلام مفيهوش صلاة + الشخص لسه ما أكّدش → منكتبش، بنسأل
@@ -634,8 +637,14 @@
             return {ok:false, needConfirm:true, suggest:prayer, error:'مفيش صلاة واضحة في الكلام'};
           var row = (d && d.exists) ? d.data() : {uid:uid, childId:m.childId||'', name:m.name, groupId:gid,
             prayer:prayer, time:time, date:todayKey(), status:statusOf(time,t,prayer), createdAt:Date.now()};
-          row.audio = arg.audio || row.audio || '';
-          row.mime = arg.mime || row.mime || '';
+          // إعادة التسجيل بتستبدل (قاعدة هاني)، إلا لو الطلب keepAudio (مايك الشات)
+          // عشان رسالة صوتية في المحادثة ماتكتبش فوق تسجيل السجل الأصلي
+          if (arg && arg.keepAudio){
+            if (!row.audio){ row.audio = arg.audio || ''; row.mime = arg.mime || row.mime || ''; }
+          } else {
+            row.audio = arg.audio || row.audio || '';
+            row.mime = arg.mime || row.mime || '';
+          }
           row.text = arg.text || '';
           row.voicePrayer = parsed || '';
           row.updatedAt = Date.now();

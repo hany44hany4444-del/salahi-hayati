@@ -3372,7 +3372,8 @@ function chSeenName(){ return CH.kind==='dm' ? 'dmSeen' : (CH.kind==='sup' ? 'su
 
 function chCall(name, arg){
   arg = arg || {};
-  arg.token = CH.token;
+  // برّه الغرفة المفتوحة CH.token فاضي، والتوكن بيبقى توكن العضو
+  arg.token = CH.token || S.token || '';
   if (CH.gid) arg.groupId = CH.gid;
   if (CH.kind==='dm' && CH.peer) arg.peer = CH.peer;
   var p;
@@ -3857,7 +3858,8 @@ function setMicUI(on){
 // الصلاة اللي المايك جنب الكتابة بيسجلها: اللي فاتحة، أو آخر واحدة اتفتحت، أو الصلاة الحالية
 function micPrayer(){
   try{
-    if (S.prayer && PKEYS.indexOf(S.prayer)>=0) return S.prayer;
+    // S.prayer بيفضل محفوظ من آخر مرة دخلت غرفة صلاة، فبنستخدمه في غرفة الصلاة بس
+    if (S.view==='proom' && S.prayer && PKEYS.indexOf(S.prayer)>=0) return S.prayer;
     var t = (S.session && S.session.today) || [];
     for (var i=0;i<t.length;i++){ if (t[i] && t[i].status==='pending') return t[i].key }
   }catch(e){}
@@ -3898,16 +3900,22 @@ function chatMic(){
         // ٢) السجل — مستقل عن الشات، ولو الصوت كبير بيتكتب السجل من غير صوت
         if (!prayer) return;
         var big = b64.length>320000;
+        // لو الصوت كبير، السجل بيتكتب من غير صوت والمشرف يشوف إن الصوت في المحادثة
+        var note = (SPEECH.text||'') + (big ? ' (الصوت في المحادثة)' : '');
         API.call('voiceReport',{token:S.token, prayer:prayer, parsedPrayer:prayer, heard:'', confirm:true,
-            audio:(big?'':b64), mime:mime, text:(SPEECH.text||''), noBless:true, groupId:gid}).then(function(vr){
+            audio:(big?'':b64), mime:mime, text:note, noBless:true, keepAudio:true, groupId:gid}).then(function(vr){
           if (vr && vr.ok){
             if (obId){ try{ obRemove(obId) }catch(e){} }
-            toast('اتسجلت صلاة '+prayerLabel(vr.prayer||prayer)+(big?' (من غير صوت \u2014 التسجيل كبير)':'')+' \u2014 ربنا يتقبل');
+            toast('اتسجلت صلاة '+prayerLabel(vr.prayer||prayer)+(big?' (من غير صوت \u2014 الصوت في المحادثة)':'')+' \u2014 ربنا يتقبل');
             setTimeout(function(){ try{ loadHome(true) }catch(e){} }, 500);
+          } else if (vr && vr.notyet){
+            // وقت الصلاة لسه مجاش: مايتكتبش سجل، والصوت بيفضل رسالة في الشات
+            if (obId){ try{ obRemove(obId) }catch(e){} }
+            toast(String(vr.error||'وقت الصلاة لسه مجاش'));
           } else {
-            toast('التسجيل محفوظ على الجهاز وهيترفع لوحده: '+String((vr&&vr.error)||''));
+            toast('التسجيل اتحفظ على الجهاز وهيترفع لوحده: '+String((vr&&vr.error)||''));
           }
-        }).catch(function(){ toast('التسجيل محفوظ على الجهاز وهيترفع لوحده') });
+        }).catch(function(){ toast('التسجيل اتحفظ على الجهاز وهيترفع لوحده') });
       };
       fr.readAsDataURL(blob);
     };
@@ -4783,14 +4791,16 @@ function obFlush(){
   var bump=function(id){
     try{ obWrite(obRead().map(function(x){ if (x && x.id===id) x.tries=(x.tries||0)+1; return x })) }catch(e){}
   };
-  var i=0, moved=0;
+  var i=0, moved=0, dropped=0;
   var next=function(){
     if (i>=a.length){
       if (moved){ try{ toast('اترفع '+moved+' تسجيل محفوظ — ربنا يتقبل') }catch(e){} ; if (isChatView()){ try{ loadHome(true) }catch(e){} } }
+      if (dropped){ try{ toast('مقدرناش نرفع '+dropped+' تسجيل محفوظ — سجّل تاني') }catch(e){} }
       done(); return;
     }
     var item=a[i++];
-    if (!item || (item.tries||0)>=5){ next(); return }
+    if (!item){ next(); return }
+    if ((item.tries||0)>=5){ try{ obRemove(item.id) }catch(e){}; dropped++; next(); return }
     try{
       if (!window.LDB){ done(); return }
       LDB.get('rec_'+item.id).then(function(rec){
@@ -4800,7 +4810,7 @@ function obFlush(){
           var b64=String(fr.result||'').split(',')[1]||'';
           var big = b64.length>320000;
           API.call('voiceReport',{token:S.token, prayer:item.prayer, confirm:true, audio:(big?'':b64),
-            mime:item.mime||'audio/webm', text:item.text||'', groupId:item.gid||''}).then(function(r){
+            mime:item.mime||'audio/webm', text:item.text||'', noBless:true, groupId:item.gid||''}).then(function(r){
             if (r && r.ok){ obRemove(item.id); moved++; next() }
             else { bump(item.id); next() }
           }).catch(function(){ bump(item.id); next() });
@@ -4856,7 +4866,7 @@ function sendAudio(confirmed){
   var reader=new FileReader();
   reader.onloadend=function(){
     var base64=String(reader.result).split(',')[1]||'';
-    API.call('voiceReport',{token:S.token, prayer:REC.prayer, parsedPrayer:parsedPrayer, heard:heard, confirm:!!confirmed, audio:base64, mime:REC.blob.type, text:SPEECH.text||'', noBless:(S.view==='chat'||S.view==='room'||S.view==='proom'), groupId:(REC.gid||S.groupId||(S.group&&S.group.id)||'')}).then(function(r){
+    API.call('voiceReport',{token:S.token, prayer:REC.prayer, parsedPrayer:parsedPrayer, heard:heard, confirm:!!confirmed, edit:true, audio:base64, mime:REC.blob.type, text:SPEECH.text||'', noBless:(S.view==='chat'||S.view==='room'||S.view==='proom'), groupId:(REC.gid||S.groupId||(S.group&&S.group.id)||'')}).then(function(r){
       if (r && r.ok){
         try{ if (REC.outboxId){ obRemove(REC.outboxId); REC.outboxId=null } }catch(e){}
         var inChat = isChatView();
