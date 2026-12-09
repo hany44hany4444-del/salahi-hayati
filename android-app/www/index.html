@@ -2753,7 +2753,7 @@ function startFwd(id){
   if (!m){ toast('الرسالة مش موجودة'); return }
   FWD=m; openFwdPicker();
 }
-function closeFwd(){ var o=$('fwdOv'); if(o&&o.parentNode) o.parentNode.removeChild(o); FWD=null }
+function closeFwd(){ var o=$('fwdOv'); if(o&&o.parentNode) o.parentNode.removeChild(o) }
 function fwdTargetsHtml(){
   var gs=((S.home&&S.home.groups)||[]);
   var pe=(S.people||[]).filter(function(p){ return p && p.uid && String(p.uid)!==String(myUid()) });
@@ -2771,7 +2771,8 @@ function fwdTargetsHtml(){
   return h;
 }
 function openFwdPicker(){
-  closeFwd();
+  var cur=FWD; closeFwd(); FWD=cur;
+  if(!FWD){ toast('اختار رسالة الأول'); return }
   var o=document.createElement('div'); o.id='fwdOv'; o.className='fwdov';
   o.innerHTML='<div class="fwdsheet"><div class="fwdhead"><b>تحويل الرسالة</b><button type="button" id="fwdClose" class="fwd-x">\u2715</button></div>'+
     '<div class="fwdprev">'+esc(qText(FWD).slice(0,80))+'</div>'+
@@ -2806,7 +2807,7 @@ function doFwd(tgt){
   else { p.peer=String(tgt).slice(2); call=API.call('dmSend',p) }
   Promise.resolve(call).then(function(r){
     if (!r||!r.ok){ toast((r&&r.error)||'التحويل مبعتش'); return }
-    closeFwd(); toast('اتحوّلت \u2713');
+    closeFwd(); FWD=null; toast('اتحوّلت \u2713');
     try{ chPull(true) }catch(e){}
   }).catch(function(e){ toast((e&&e.message)||'التحويل مبعتش') });
 }
