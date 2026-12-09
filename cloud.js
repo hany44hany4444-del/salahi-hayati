@@ -39,8 +39,14 @@
     return AUTH_READY;
   }
   function signedIn(){
+    // الجلسة الحالية الأول: لو المستخدم دخل بعد ما التطبيق فتح، الكاش
+    // بتاع أول تحميل (اللي ممكن يكون فاضي) مينفعش يلغيه ويدخل مجهول من جديد
+    var cur = auth.currentUser;
+    if (cur) return Promise.resolve(cur);
     return authReady().then(function(u){
       if (u) return u;
+      var c2 = auth.currentUser;
+      if (c2) return c2;
       return auth.signInAnonymously().then(function(c){ return c.user });
     });
   }
