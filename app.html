@@ -1088,6 +1088,7 @@ function forceRelogin(msg){
   }catch(e){}
   S.adminToken=null; S.token=null; S.session=null; S.role=null; S.adminName=''; S.name='';
   S.loginRole = wasOwner ? 'owner' : 'manager';
+  S.loginMsg = msg||'الجلسة على الجهاز خلصت — دخل تاني.';
   S.view='login'; render();
   var b=$('loginMsg');
   if (b) b.innerHTML='<div class="err">'+esc(msg||'الجلسة على الجهاز خلصت — دخل تاني.')+'</div>';
@@ -1131,7 +1132,7 @@ function viewLogin(){
   }
   return '<div class="wrap">'+brand()+
     (S.sessionNote?('<div class="card" style="border:1px solid #e6b8b2;background:#fff6f4;margin-bottom:10px"><div style="font-size:13px;font-weight:800;color:#a4362b">'+esc(S.sessionNote)+'</div><div style="margin-top:8px"><button class="btn sm" id="bootRetry" type="button">جرّب تاني</button></div></div>'):'')+
-    '<div class="card">'+roles+body+'</div>'+
+    '<div class="card">'+roles+(S.loginMsg?('<div class="err" style="margin:0 0 12px">'+esc(S.loginMsg)+'</div>'):'')+body+'</div>'+
     ownerSetupCard()+
     '<p class="foot">كل صلاة بتتسجل بتوصل للمشرف بالوقت.</p>'+
     '<p class="hint" style="text-align:center;margin-top:6px;font-size:11.5px;opacity:.6">نسخة <span id="verLbl"></span></p>'+
@@ -2381,7 +2382,7 @@ document.addEventListener('click', function(e){
   if (t.id==='doLogin'){ doLogin(); return }
   if (t.id==='bootRetry'){ S.sessionNote=null; location.reload(); return }
   if (t.getAttribute && t.getAttribute('data-role')){
-    S.loginRole = t.getAttribute('data-role');
+    S.loginRole = t.getAttribute('data-role'); S.loginMsg='';
     S.loginMode = 'new';
     render();
     return;
@@ -2681,6 +2682,7 @@ function doAdminLogin(){
 }
 
 function enterAdmin(r){
+  S.loginMsg = '';
   S.adminToken=r.token; S.role=r.role; S.adminName=r.name||'';
   S.groupIds=(r&&r.groupIds)||S.groupIds||[];
   localStorage.setItem('salah_admin', JSON.stringify({token:r.token, role:r.role, name:r.name||''}));
@@ -3009,7 +3011,9 @@ function chPull(first){
     if (!b) return;
     b.innerHTML = '<div class="empty" style="padding:22px 12px;text-align:center">'+
       '<div style="color:var(--miss);font-weight:800;margin-bottom:12px">'+esc(msg||'مش قادر أفتح المحادثة')+'</div>'+
-      '<button class="btn" id="chatRetry" style="width:auto;padding:10px 22px">حاول تاني</button></div>';
+      '<button class="btn" id="chatRetry" style="width:auto;padding:10px 22px">حاول تاني</button>'+
+      (String(msg||'').indexOf('انتهت')>-1 ? '<div style="margin-top:10px"><button class="btn sm ghost" id="reloginBtn" style="width:auto;padding:8px 18px">دخل تاني</button></div>' : '')+
+      '</div>';
   };
   setTimeout(function(){ if (!_done && CH.last < 0) _fail('المحادثة بتاخد وقت — جرّب تاني') }, 12000);
   chCall(chListName()).then(function(r){
@@ -3026,7 +3030,9 @@ function chPull(first){
         }
         b0.innerHTML = '<div class="empty" style="padding:22px 12px;text-align:center">'+
           '<div style="color:var(--miss);font-weight:800;margin-bottom:12px">'+esc(msg)+'</div>'+
-          '<button class="btn" id="chatRetry" style="width:auto;padding:10px 22px">حاول تاني</button></div>';
+          '<button class="btn" id="chatRetry" style="width:auto;padding:10px 22px">حاول تاني</button>'+
+          (String(msg).indexOf('انتهت')>-1 ? '<div style="margin-top:10px"><button class="btn sm ghost" id="reloginBtn" style="width:auto;padding:8px 18px">دخل تاني</button></div>' : '')+
+          '</div>';
       }
       return;
     }
