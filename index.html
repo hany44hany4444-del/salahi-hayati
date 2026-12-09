@@ -293,13 +293,15 @@
 
   /* ===== تصميم المحادثة (فقاعات أوضح + أفاتار + مسافات) ===== */
   .msgs{gap:12px;padding:14px 12px 18px;background:linear-gradient(#fbf7ec,#f8f3e6)}
-  .msg{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:3px;max-width:88%;
+  .msg{position:relative;display:flex;flex-direction:row;align-items:flex-start;gap:6px;max-width:92%;
        background:none;box-shadow:none;padding:0;border-radius:0;align-self:flex-start}
-  .msg.me{align-self:flex-end;align-items:flex-end}
+  .msg.me{flex-direction:row-reverse;align-self:flex-end}
+  .mcol{display:flex;flex-direction:column;align-items:flex-start;min-width:0;max-width:100%}
+  .msg.me .mcol{align-items:flex-end}
   .mhead{display:flex;align-items:center;gap:7px;width:100%;max-width:100%;padding:0 2px}
   .msg.me .mhead{flex-direction:row-reverse}
   .mhead .av{width:26px;height:26px;flex:0 0 26px;font-size:12px;margin:0}
-  .mname{font-size:12.5px;font-weight:800;color:#0b6b4f;max-width:58%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .mname{font-size:12.5px;font-weight:800;margin:0 0 3px 7px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .mtime{font-size:11px;color:#7d8c85;margin-inline-start:auto;flex:0 0 auto}
   .msg.me .mtime{margin-inline-start:0;margin-inline-end:auto}
   .botav{background:#e9eef2;color:#3c4a56;font-size:13px}
@@ -310,7 +312,7 @@
        display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:800;
        margin-bottom:2px;box-shadow:0 1px 2px rgba(13,79,60,.18)}
   .msg .av img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
-  .msg.me .av{display:flex}
+  .msg.me .av{display:none}
   .seg2{display:flex;gap:6px;background:#eef5ef;border-radius:14px;padding:4px;margin:0 0 14px}
   .seg-b{flex:1;border:0;background:transparent;font:inherit;font-weight:800;font-size:14px;padding:10px 8px;border-radius:11px;color:#2b5a49;cursor:pointer}
   .seg-b.on{background:#fff;box-shadow:0 1px 3px rgba(13,79,60,.16);color:#0b6b4f}
@@ -318,7 +320,7 @@
   .prof-img.ph{background:#0d4f3c;color:#fbf7ec;display:flex;align-items:center;justify-content:center;font-weight:800}
   .msg .who{font-size:12.5px;font-weight:800;color:#0b6b4f;margin-bottom:3px}
   .msg .txt{font-size:16px;line-height:1.62;color:#12261d}
-  .msg .at{font-size:11px;color:#7d8c85;margin-top:5px;gap:6px}
+  .msg .at{font-size:11px;color:#7d8c85;margin-top:5px;gap:6px;justify-content:flex-end;align-items:center}
   .msg .tick{font-size:11.5px}
   .msg .tick.read{color:#2ea8e0}
   .msg.bot{align-self:center;max-width:94%}
@@ -419,13 +421,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="126">
-<script>window.APP_VERSION="126";</script>
-<script src="fb-sdk-10.12.2.min.js?v=126"></script>
+<meta name="app-version" content="127">
+<script>window.APP_VERSION="127";</script>
+<script src="fb-sdk-10.12.2.min.js?v=127"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=126"></script>
-<script src="cloud.js?v=126"></script>
-<script src="notify.js?v=126"></script>
+<script src="localdb.js?v=127"></script>
+<script src="cloud.js?v=127"></script>
+<script src="notify.js?v=127"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -1180,6 +1182,12 @@ function qText(o){
   var k = o.kind || 'text';
   return k==='image' ? '\u{1F5BC}\uFE0F صورة' : (k==='file' ? '\u{1F4CE} ملف' : (k==='voice' ? '\u{1F3A4} رسالة صوتية' : (k==='sticker' ? '\u2B50 ستيكر' : 'رسالة')));
 }
+var MCOLORS = ['#0b6b4f','#1f7a8c','#b5561b','#7a3fa0','#0f6fa8','#a4362b','#8a6a12','#2f7d32'];
+function mnameColor(uid){
+  var s = String(uid||''); if (!s) return MCOLORS[0];
+  var h = 0; for (var i=0;i<s.length;i++){ h = (h*31 + s.charCodeAt(i)) >>> 0 }
+  return MCOLORS[h % MCOLORS.length];
+}
 function msgHtml(m, me, delAttr, tapDm){
   var bot = !!m.bot, kind = m.kind || 'text';
   var body;
@@ -1211,16 +1219,16 @@ function msgHtml(m, me, delAttr, tapDm){
   var av = bot
     ? '<div class="av botav">\u{1F916}</div>'
     : '<div class="av">'+(mph?('<img src="'+esc(mph)+'" alt="">'):esc(initial))+'</div>';
-  var head = '<div class="mhead">'+av+
-      '<span class="mname'+(tapDm?' tapname':'')+'"'+(tapDm?(' data-dm="'+esc(m.uid||'')+'" data-name="'+esc(m.name)+'"'):'')+'>'+esc(m.name)+
-        (bot?' <span class="tag">'+(kind==='bless'?'آلي':'تطبيق')+'</span>':'')+'</span>'+
-      '<span class="mtime">'+esc(m.time)+'</span>'+
-    '</div>';
+  var nm = (me && !bot) ? '' : ('<span class="mname'+(tapDm?' tapname':'')+'" style="color:'+mnameColor(m.uid)+'"'+
+      (tapDm?(' data-dm="'+esc(m.uid||'')+'" data-name="'+esc(m.name)+'"'):'')+'>'+esc(m.name)+
+        (bot?' <span class="tag">'+(kind==='bless'?'آلي':'تطبيق')+'</span>':'')+'</span>');
+  var at = '<div class="at"><span class="mtime">'+esc(m.time)+'</span>'+(ticks||'')+'</div>';
   return '<div class="msg '+(me?'me':'')+(bot?' bot':'')+(kind==='sticker'?' stkmsg':'')+'" data-mid="'+esc(m.id)+'">'+
-    head+
-    '<div class="bub">'+
-      fwdq+q+body+
-      (ticks?('<div class="at">'+ticks+'</div>'):'')+
+    (me && !bot ? '' : av)+
+    '<div class="mcol">'+nm+
+      '<div class="bub">'+
+        fwdq+q+body+at+
+      '</div>'+
     '</div>'+
     menu+
   '</div>';
