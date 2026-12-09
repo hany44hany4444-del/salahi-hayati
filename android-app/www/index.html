@@ -1168,6 +1168,8 @@ function ownerSetupCard(){
 // الجلسة الحقيقية ضاعت (التطبيق كان بيدخل مجهول بالغلط في نسخة قديمة).
 // بنشيل الهوية المحفوظة ونرجّعه يدخل بالاسم وكلمة السر بدل ما كل شاشة تفشل.
 function forceRelogin(msg){
+  // لو فيه تسجيل محفوظ مستني الرفع، منخرجش بيه: بنقول للمستخدم ونكمل
+  try{ if (obRead().length){ toast('فيه تسجيل محفوظ مستني الرفع — اتأكد من النت الأول، وبعدها اعمل خروج.'); return } }catch(e){}
   var wasOwner = true;
   try{ var a=JSON.parse(localStorage.getItem('salah_admin')||'{}'); wasOwner = !a || !a.role || a.role==='owner' }catch(e){}
   try{
@@ -2012,7 +2014,8 @@ function viewAdminHome(){
     return '<button class="grow" id="'+id+'"><b>'+title+'</b><span>'+sub+'</span></button>';
   };
   var roleTxt = ({owner:'المالك', manager:'مدير', supervisor:'مشرف'}[a.role] || a.role || '');
-  return '<div class="wrap wide">'+brand()+ownerSetupCard()+
+  var note = S.sessionNote ? ('<div class="card" style="border:1px solid #e6b8b2;background:#fff6f4;margin-bottom:10px"><div style="font-size:13px;font-weight:800;color:#a4362b">'+esc(S.sessionNote)+'</div><div style="margin-top:8px"><button class="btn sm" id="bootRelogin" type="button" style="width:auto;padding:8px 18px">دخل تاني</button></div></div>') : '';
+  return '<div class="wrap wide">'+brand()+note+ownerSetupCard()+
     '<div class="admin-head"><h2 style="font-size:19px;color:var(--green)">لوحة التحكم</h2>'+
       '<button class="link-btn" id="logout">خروج</button></div>'+
     '<div style="text-align:center;font-size:12.5px;color:var(--muted);margin:-4px 0 10px;background:#fff;border:1px solid #e8e2cf;border-radius:12px;padding:7px 10px">'+
@@ -2696,6 +2699,7 @@ document.addEventListener('click', function(e){
   if (t.id==='lmHave'){ S.loginMode='have'; render(); return }
   if (t.id==='doLogin'){ doLogin(); return }
   if (t.id==='bootRetry'){ S.sessionNote=null; location.reload(); return }
+  if (t.id==='bootRelogin'){ forceRelogin('الجلسة على الجهاز خلصت — دخل تاني.'); return }
   if (t.id==='obFlushNow'){ obFlush(); return }
   if (t.id==='retryKidHome'){ S.homeErr=null; loadHome(); return }
   if (t.id==='kidLogout'){ doLogout(); return }
@@ -5140,28 +5144,44 @@ function stopRoomTimers(){ chStop(); }
   // (تغيير حساب على نفس الجهاز)، فبنزامنه قبل أي قراءة.
   API.call('authReady',{}).then(function(r){
     var live = (r && r.uid) || '';
-    if (adm && (!live || (r && r.anon))){
-      forceRelogin('الجلسة على الجهاز خلصت — دخل بالاسم وكلمة السر تاني.');
-      return;
-    }
     if (adm){
-      var openAdmin = function(){
-        if (live) adm.token = live;
+      var openAdmin = function(uid){
+        if (uid) adm.token = uid;
         S.adminToken=adm.token; S.role=adm.role; S.adminName=adm.name||'';
-        if (live) localStorage.setItem('salah_admin', JSON.stringify(adm));
+        if (uid) localStorage.setItem('salah_admin', JSON.stringify(adm));
         perfMark('boot:admin-session'); loadAdminHome();
       };
-      if (!live){ openAdmin(); return }
+      // قاعدة هاني: مفيش خروج تلقائي. لو جلسة فايربيز لسه مش جاهزة بنحاول تاني
+      // وبعدها بنفتح بلوحة الإدارة بالتوكن المحفوظ، مش نرميه على شاشة الدخول.
+      if (!live || (r && r.anon)){
+        var tries=0;
+        var retryAuth=function(){
+          tries++;
+          API.call('authReady',{}).then(function(r2){
+            var l2=(r2&&r2.uid)||'';
+            if (l2 && !(r2&&r2.anon)){ S.sessionNote=null; openAdmin(l2); return }
+            if (tries<3){ setTimeout(retryAuth, 800*tries); return }
+            S.sessionNote='الجلسة على الجهاز مش متأكدة — لو حصلت مشكلة اضغط «دخل تاني» في الإعدادات.';
+            openAdmin('');
+          }).catch(function(){
+            if (tries<3){ setTimeout(retryAuth, 800*tries); return }
+            openAdmin('');
+          });
+        };
+        retryAuth(); return;
+      }
       // نتأكد إن الجلسة اللي على الجهاز فعلًا جلسة إدارة، مش جلسة طالب من تجربة سابقة
       API.call('whoAmI',{}).then(function(w){
         if (w && w.ok && (!w.exists || w.role==='child')){
-          forceRelogin(w.exists
-            ? 'الحساب اللي على الجهاز بقى حساب طالب — ادخل بحساب المالك تاني.'
-            : 'الجلسة اللي على الجهاز مش مربوطة بعضوية — ادخل تاني.');
+          // مش بنطرده: بنفتح بلوحة الإدارة ونحط ملاحظة واضحة فيها زرار خروج
+          S.sessionNote = w.exists
+            ? 'الحساب اللي على الجهاز بقى حساب طالب — اعمل خروج ودخل بحساب المالك تاني.'
+            : 'الجلسة اللي على الجهاز مش مربوطة بعضوية — اعمل خروج ودخل تاني.';
+          openAdmin('');
           return;
         }
-        openAdmin();
-      }).catch(function(){ openAdmin() });
+        openAdmin(live);
+      }).catch(function(){ openAdmin(live) });
       return;
     }
     S.token = live || tok; S.name=localStorage.getItem('salah_name')||'';
