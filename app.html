@@ -3884,7 +3884,7 @@ function chatMic(){
         var prayer = micPrayer();
         // الأول: يتكتب في السجل (لو عارفين الصلاة)، وبعدها: رسالة صوتية في المحادثة
         var save = prayer ? API.call('voiceReport',{token:S.token, prayer:prayer, parsedPrayer:prayer,
-            heard:'', confirm:true, audio:b64, mime:mime, text:(SPEECH.text||''),
+            heard:'', confirm:true, audio:b64, mime:mime, text:(SPEECH.text||''), noBless:true,
             groupId:(CH.gid||S.groupId||'')}).catch(function(){ return {ok:false} })
           : Promise.resolve({ok:false, skipped:true});
         save.then(function(vr){
@@ -4834,7 +4834,7 @@ function sendAudio(confirmed){
   var reader=new FileReader();
   reader.onloadend=function(){
     var base64=String(reader.result).split(',')[1]||'';
-    API.call('voiceReport',{token:S.token, prayer:REC.prayer, parsedPrayer:parsedPrayer, heard:heard, confirm:!!confirmed, audio:base64, mime:REC.blob.type, text:SPEECH.text||'', groupId:(REC.gid||S.groupId||(S.group&&S.group.id)||'')}).then(function(r){
+    API.call('voiceReport',{token:S.token, prayer:REC.prayer, parsedPrayer:parsedPrayer, heard:heard, confirm:!!confirmed, audio:base64, mime:REC.blob.type, text:SPEECH.text||'', noBless:(S.view==='chat'||S.view==='room'||S.view==='proom'), groupId:(REC.gid||S.groupId||(S.group&&S.group.id)||'')}).then(function(r){
       if (r && r.ok){
         try{ if (REC.outboxId){ obRemove(REC.outboxId); REC.outboxId=null } }catch(e){}
         var inChat = isChatView();
