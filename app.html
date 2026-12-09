@@ -2343,7 +2343,24 @@ function openLogTab(range){
     cacheWrite(ck, r);
     if (S.gtab!=='log' || S.logRange!==rg) return;
     S.logData=r; render(); perfMark('log:paint(server)');
+    // قاعدة هاني: «فاتت» تتقلب قدامه من غير refresh — مؤقت كل دقيقة وهو فاتح السجل بس
+    if (rg==='day') logTickStart();
   }).catch(function(e){ if (!fromCache){ S.logErr=(e&&e.message)||'حصلت مشكلة'; render() } });
+}
+
+// تحديث حالة الشيت كل دقيقة وهو في شاشة سجل اليوم، وبيقف لوحده أول ما يسيبها
+var LOG_TICK = {t:null};
+function logTickStop(){ if (LOG_TICK.t){ clearInterval(LOG_TICK.t); LOG_TICK.t=null } }
+function logTickStart(){
+  logTickStop();
+  LOG_TICK.t = setInterval(function(){
+    if (S.view!=='group' || S.gtab!=='log' || S.logRange!=='day' || !S.adminToken){ logTickStop(); return }
+    API.call('groupLog',{token:S.adminToken, groupId:S.groupId, range:'day'}).then(function(r){
+      if (!r||!r.ok) return;
+      if (S.view!=='group' || S.gtab!=='log' || S.logRange!=='day'){ logTickStop(); return }
+      S.logData=r; render();
+    }).catch(function(){});
+  }, 60000);
 }
 
 function openRank(range){
@@ -2670,6 +2687,7 @@ function goBackTo(v){
 }
 
 function goBack(){
+  try{ logTickStop() }catch(e){}
   chStop(); stopRoomTimers();
   var v = S.view;
   if (v==='room'){ var f=(S.room&&S.room.from)||'adminHome';
