@@ -470,13 +470,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="174">
-<script>window.APP_VERSION="174";</script>
-<script src="fb-sdk-10.12.2.min.js?v=174"></script>
+<meta name="app-version" content="175">
+<script>window.APP_VERSION="175";</script>
+<script src="fb-sdk-10.12.2.min.js?v=175"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=174"></script>
-<script src="cloud.js?v=174"></script>
-<script src="notify.js?v=174"></script>
+<script src="localdb.js?v=175"></script>
+<script src="cloud.js?v=175"></script>
+<script src="notify.js?v=175"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -1964,8 +1964,11 @@ function myDayCard(){
   }
   var rows = d.today.map(function(p){
     var st = STATUS[p.status] || STATUS.pending;
+    // زرار السماع يظهر بس لو فيه ملف صوت فعلًا (تسجيل صوتي) — دوسة «صلّيت» بتسجل الحالة بس
+    var _hasA = !!p.hasAudio;
+    try { if (!_hasA) _hasA = obRead().some(function(x){ return x && x.prayer===p.key }) } catch(e){}
     var btn = p.recordedAt ? ('<span class="chip '+st.cls+'">'+st.text+'</span>'+
-        '<button class="playbtn" data-playaudio="'+p.key+'">\u25B6 اسمع تسجيلي</button>'+
+        (_hasA ? '<button class="playbtn" data-playaudio="'+p.key+'">\u25B6 اسمع تسجيلي</button>' : '')+
         '<button class="pray-btn" data-edit-pray="'+p.key+'" style="margin-top:6px;background:#fff;color:#0b6b4f;border:1px solid #0b6b4f">تعديل التسجيل</button>')
       : (p.status==='pending' ? '<button class="pray-btn" data-pray="'+p.key+'">صلّيت</button>'
                               : '<button class="pray-btn" disabled>'+(p.status==='notyet'?'لم يحن':'فات وقته')+'</button>');

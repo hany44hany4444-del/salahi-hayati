@@ -1954,8 +1954,11 @@ function myDayCard(){
   }
   var rows = d.today.map(function(p){
     var st = STATUS[p.status] || STATUS.pending;
+    // زرار السماع يظهر بس لو فيه ملف صوت فعلًا (تسجيل صوتي) — دوسة «صلّيت» بتسجل الحالة بس
+    var _hasA = !!p.hasAudio;
+    try { if (!_hasA) _hasA = obRead().some(function(x){ return x && x.prayer===p.key }) } catch(e){}
     var btn = p.recordedAt ? ('<span class="chip '+st.cls+'">'+st.text+'</span>'+
-        '<button class="playbtn" data-playaudio="'+p.key+'">\u25B6 اسمع تسجيلي</button>'+
+        (_hasA ? '<button class="playbtn" data-playaudio="'+p.key+'">\u25B6 اسمع تسجيلي</button>' : '')+
         '<button class="pray-btn" data-edit-pray="'+p.key+'" style="margin-top:6px;background:#fff;color:#0b6b4f;border:1px solid #0b6b4f">تعديل التسجيل</button>')
       : (p.status==='pending' ? '<button class="pray-btn" data-pray="'+p.key+'">صلّيت</button>'
                               : '<button class="pray-btn" disabled>'+(p.status==='notyet'?'لم يحن':'فات وقته')+'</button>');

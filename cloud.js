@@ -284,7 +284,8 @@
           else if (now > windowEnd(t,p.key)) st = 'missing';
           else if (now < t[p.key]) st = 'notyet';
           else st = 'pending';
-          return {key:p.key, label:p.label, adhan:t[p.key], recordedAt:rec?rec.time:null, status:st};
+          return {key:p.key, label:p.label, adhan:t[p.key], recordedAt:rec?rec.time:null, status:st,
+                  hasAudio:!!(rec && rec.audio), hasText:!!(rec && rec.text)};
         });
         return {ok:true, name:nm(m.name), group:nm(g.name), today:today};
       });
@@ -319,7 +320,8 @@
             else if (now > windowEnd(t,p.key)) st='missing';
             else if (now < t[p.key]) st='notyet';
             else st='pending';
-            return {key:p.key, label:p.label, adhan:t[p.key], recordedAt:rec?rec.time:null, status:st};
+            return {key:p.key, label:p.label, adhan:t[p.key], recordedAt:rec?rec.time:null, status:st,
+                    hasAudio:!!(rec && rec.audio), hasText:!!(rec && rec.text)};
           });
           return {ok:true, groups:gs, groupId:gid, today:today};
         });
