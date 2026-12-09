@@ -341,7 +341,11 @@
 .dm-row{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;border-bottom:1px solid #f0ece0;padding:10px 6px;text-align:right;font-family:inherit;cursor:pointer}
 .dm-row:last-child{border-bottom:0}
 .dm-row:active{background:#f7f4ea}
-.dm-av{width:38px;height:38px;border-radius:50%;background:linear-gradient(180deg,#0d4f3c,#116b51);color:#fbf7ec;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px;flex:0 0 auto}
+.dm-row.unread .dm-bd b{font-weight:900;color:#0b6b4f}
+.dm-dot{position:absolute;top:-4px;inset-inline-end:-4px;min-width:16px;height:16px;border-radius:8px;background:#e8453c;color:#fff;font-size:10px;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 3px}
+.pm-dot{position:absolute;top:-5px;inset-inline-end:-5px;min-width:17px;height:17px;border-radius:9px;background:#e8453c;color:#fff;font-size:10px;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 3px}
+.pm-card.unread .pm-name{font-weight:900}
+.dm-av{position:relative;width:38px;height:38px;border-radius:50%;background:linear-gradient(180deg,#0d4f3c,#116b51);color:#fbf7ec;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px;flex:0 0 auto}
 .dm-bd{flex:1 1 auto;display:flex;flex-direction:column;gap:2px;min-width:0}
 .dm-bd b{font-size:15px;color:#14342a}
 .dm-bd i{font-size:11.5px;color:#8a9a94;font-style:normal}
@@ -1271,8 +1275,9 @@ function viewPMsgs(){
     var k = p[0], label = p[1], n = pc.c[k]||0, lm = pc.last[k], ad = '';
     for (var i=0;i<today.length;i++){ if (today[i].key===k) ad = today[i].adhan }
     var sub = lm ? ((lm.name||'') + ': ' + String(lm.text||'').slice(0,44)) : 'مفيش رسايل لسه \u2014 ابدأ انت';
-    return '<button class="pm-card'+(k===nowKey?' cur':'')+'" data-prayer-msgs="'+k+'">'+
-      '<div class="pm-ic">'+prayerIcon(k)+'</div>'+
+    var un = ((S.roomUnread||{})[k]||0);
+    return '<button class="pm-card'+(k===nowKey?' cur':'')+(un?' unread':'')+'" data-prayer-msgs="'+k+'">'+
+      '<div class="pm-ic">'+prayerIcon(k)+(un?'<span class="pm-dot">'+(un>9?'9+':arNum(un))+'</span>':'')+'</div>'+
       '<div class="pm-body">'+
         '<div class="pm-name">'+esc(label)+(ad?'<span class="ad">'+esc(arClock(ad))+'</span>':'')+'</div>'+
         '<div class="pm-sub">'+esc(sub)+'</div>'+
@@ -1294,6 +1299,8 @@ function viewPMsgs(){
 function openMsgs(){
   S.view='msgs'; render();
   loadPeople();
+  dmUnreadSync();
+  roomUnreadSync();
 }
 function loadPeople(){
   var tok = S.adminToken || S.token;
@@ -1311,10 +1318,13 @@ function loadPeople(){
 function viewMsgs(){
   var list = S.people || [];
   var roleTxt = {owner:'مالك', manager:'مدير', supervisor:'مشرف', child:'طفل'};
+  var dmc = {};
+  (S.dmThreads||[]).forEach(function(t){ if (t && t.peer) dmc[t.peer] = t.count||0 });
   var rows = list.map(function(p){
     var initial = String(p.name||'?').trim().charAt(0);
-    return '<button class="dm-row" type="button" data-dm="'+esc(p.uid)+'" data-name="'+esc(p.name)+'">'+
-      '<span class="dm-av">'+esc(initial)+'</span>'+
+    var n = dmc[p.uid] || 0;
+    return '<button class="dm-row'+(n?' unread':'')+'" type="button" data-dm="'+esc(p.uid)+'" data-name="'+esc(p.name)+'">'+
+      '<span class="dm-av">'+esc(initial)+(n?('<span class="dm-dot">'+(n>9?'9+':arNum(n))+'</span>'):'')+'</span>'+
       '<span class="dm-bd"><b>'+esc(p.name||'بدون اسم')+'</b>'+(roleTxt[p.role]?'<i>'+esc(roleTxt[p.role])+'</i>':'')+'</span>'+
       '<span class="dm-go">\u2039</span></button>';
   }).join('');
@@ -3729,6 +3739,15 @@ function dmUnreadSync(){
     S.dmThreads = r.threads || []; S.dmUnread = r.total || 0;
     inboxBadge();
     if (S.view==='inbox') render();
+  }).catch(function(){});
+}
+function roomUnreadSync(){
+  var tok = S.adminToken || S.token; if (!tok) return;
+  var gid = (S.role==='child') ? (S.groupId||null) : (S.groupId || (S.home&&S.home.groups&&S.home.groups[0]?S.home.groups[0].id:null));
+  API.call('roomUnread', {token: tok, groupId: gid||''}).then(function(r){
+    if (!r || !r.ok) return;
+    S.roomUnread = r.rooms || {};
+    if (S.view==='msgs' || S.view==='pmsgs') render();
   }).catch(function(){});
 }
 function inboxBadge(){

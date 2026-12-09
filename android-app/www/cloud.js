@@ -611,6 +611,25 @@
     });
     });
   };
+  // عدد الرسايل اللي لسه متقريتش في غرفة المجموعة، مقسومة على الصلوات
+  Cloud.roomUnread = function(arg){
+    var uid = arg && arg.token, gid = String((arg&&arg.groupId)||'');
+    return requireMember(uid).then(function(m){
+      if (!gid) gid = (m.role==='child') ? (m.groupId||'') : ((m.groupIds||[])[0]||'');
+      if (!gid) return {ok:true, rooms:{}, total:0};
+      return db.collection('groups').doc(gid).collection('chat').orderBy('ts').limitToLast(120).get()
+        .then(function(q){
+          var rooms={}, total=0;
+          q.forEach(function(d){ var r=d.data()||{};
+            if (r.uid===uid || r.uid==='app') return;
+            if ((r.seen||[]).indexOf(uid)>-1) return;
+            var k = String(r.prayer||'') || 'other';
+            rooms[k] = (rooms[k]||0)+1; total++;
+          });
+          return {ok:true, rooms:rooms, total:total};
+        });
+    }).catch(function(){ return {ok:false, rooms:{}, total:0} });
+  };
   // عدد رسايل المحادثات المباشرة اللي لسه متقريتش (للجرس والوارد)
   Cloud.dmUnread = function(arg){
     var uid = arg && arg.token;
