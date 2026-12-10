@@ -55,9 +55,11 @@
   }
   // الجهاز ده كان عليه حساب قبل كده؟
   function hadSavedAccount(){
+    // لازم مفتاح حساب حقيقي — أي مفتاح بيبدأ بـ salah_ (زي الكاش أو الإعدادات) مش دليل
+    var KEYS = ['salah_admin','salah_token','salah_role','salah_name','salah_kid','salah_session'];
     try{
-      for (var i=0;i<localStorage.length;i++){
-        if (String(localStorage.key(i)||'').indexOf('salah_')===0) return true;
+      for (var i=0;i<KEYS.length;i++){
+        if (localStorage.getItem(KEYS[i])) return true;
       }
     }catch(e){}
     return false;
@@ -1377,6 +1379,16 @@
     return {id:String(rp.id||'').slice(0,80), name:String(rp.name||'').slice(0,40),
             text:String(rp.text||'').slice(0,140), kind:String(rp.kind||'text').slice(0,10)};
   }
+  // ترجمة أخطاء فايربيز من غير ما نضيّع الكود
+  function fbErr(e){
+    var code = String((e && (e.code || e.message)) || e || '');
+    if (code.indexOf('permission-denied') > -1 || code.indexOf('insufficient') > -1) return 'permission: السيرفر رفض العملية (permission-denied)';
+    if (code.indexOf('unavailable') > -1) return 'unavailable: النت أو السيرفر مش متاح دلوقتي';
+    if (code.indexOf('failed-precondition') > -1) return 'failed-precondition: العملية محتاجة خطوة قبلها (فهرس/ترتيب)';
+    if (code.indexOf('unauthenticated') > -1) return 'unauthenticated: الجلسة خلصت';
+    return code || 'خطأ غير معروف';
+  }
+
   function gidFor(m, arg){
     // المشرف/المدير مش دايمًا معاه groupId واحد — بناخد أول مجموعة من مجموعاته
     var gid = (arg && arg.groupId) || m.groupId || (((m.groupIds||[])[0]) || '');
@@ -1742,7 +1754,7 @@
             a.push({id:d.id, from:r.from||'', fromName:r.fromName||'', text:r.text||'', ts:r.ts||0, kind:r.kind||'dm'}) });
           return {ok:true, items:a};
         });
-    }).catch(function(){ return {ok:true, items:[]} });
+    }).catch(function(e){ return {ok:false, error:fbErr(e), items:[]} });
     });
   };
 

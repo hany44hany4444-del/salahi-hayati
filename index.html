@@ -506,17 +506,15 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="219">
-<script>window.APP_VERSION="219";</script>
-<script src="fb-sdk-10.12.2.min.js?v=219"></script>
+<meta name="app-version" content="220">
+<script>window.APP_VERSION="220";</script>
+<script src="fb-sdk-10.12.2.min.js?v=220"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=219"></script>
-<script src="cloud.js?v=219"></script>
-<script src="notify.js?v=219"></script>
+<script src="localdb.js?v=220"></script>
+<script src="cloud.js?v=220"></script>
+<script src="notify.js?v=220"></script>
 <script>
-window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
-  d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
-  d.textContent='خطأ: '+((ev.reason&&(ev.reason.message||ev.reason))||'unknown');document.body.appendChild(d)}catch(e){}});
+/* المعالج الوحيد لـ unhandledrejection تحت — كان فيه اتنين بيرسموا حاجتين مختلفين */
 
 /* ============ ثوابت ============ */
 var PRAYERS = [
@@ -581,7 +579,7 @@ window.addEventListener('error', function(e){ showErrBanner((e && e.message) || 
 window.addEventListener('unhandledrejection', function(e){
   var r = e && e.reason;
   var m = (r && (r.message || r.error || r.code)) || r || '';
-  if (String(m).indexOf('permission') > -1 || String(m).indexOf('missing or insufficient') > -1) m = 'مش مسموح تقرا البيانات دي';
+  if (String(m).indexOf('missing or insufficient') > -1) m = 'مش مسموح تقرا البيانات دي (permission-denied)';
   showErrBanner(m || 'طلب اتلغى');
 });
 
@@ -3815,6 +3813,7 @@ function chPull(first){
       }
       return;
     }
+    try{
     var list = r.messages || [];
     // مفيش جديد: مفيش رسم ولا صوت ولا كتابة على الجهاز
     if (!list.length && _newest) return;
@@ -3832,7 +3831,15 @@ function chPull(first){
       if (S.view==='pmsgs') render();
       if (S.view==='proom') updatePRoomTitle();
     }
-  }).catch(function(){});
+    }catch(_e){
+      // أي غلط في الرسم أو التخزين كان بيطلع شاشة فاضية بدون كلمة
+      _done = false;
+      _fail('حصلت مشكلة في عرض المحادثة'+((_e&&_e.message)?(' — '+String(_e.message).slice(0,50)):''));
+    }
+  }).catch(function(e){
+    _done = false;
+    _fail('مش قادر أفتح المحادثة'+((e&&e.message)?(' — '+String(e.message).slice(0,50)):''));
+  });
 }
 
 function chatDenied(box, w, gid){
