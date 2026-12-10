@@ -1,0 +1,295 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function me() { return get(/databases/$(db)/documents/members/$(request.auth.uid)).data; }
+    function role() { return signedIn() ? me().role : ''; }
+    function isAdmin() { return signedIn() && (role() == 'owner' || role() == 'manager'); }
+    function isStaff() { return signedIn() && (role() == 'owner' || role() == 'manager' || role() == 'supervisor'); }
+    function isSupOf(gid) { return signedIn() && role() == 'supervisor' && gid in me().groupIds; }
+    function isChildOf(gid) { return signedIn() && role() == 'child' && me().groupId == gid; }
+    // المالك الوحيد: الجيميل المربوط، ومتأكد منه
+    function isOwnerEmail() {
+      return signedIn()
+        && request.auth.token.get('email', '') == 'hany44hany4444@gmail.com';
+    }
+
+    // إعدادات عامة للقراءة (زي إعدادات التفريغ)، والتعديل للإدارة بس
+    match /config/{docId} {
+      allow get: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    // أكواد الدعوة: القراءة بالكود نفسه بس (مفيش list)، والتحديد إنه استُخدم مرة واحدة
+    match /codes/{code} {
+      // الكود اللي لسه ما استخدمش أي حد مسجل يقراه عشان يدخل بيه.
+      // الكود المستخدم: صاحبه أو الإدارة بس (مايتقريش عشان ما يتسرّبش دوره/مجموعته)
+      // resource == null معناها الكود لسه مش موجود (فحص إن الكود الجديد فاضي)
+      allow get: if signedIn() && (resource == null || resource.data.get('used', false) == false
+        || isAdmin() || resource.data.get('usedBy', '') == request.auth.uid);
+      allow list: if isAdmin();
+      // المالك ينشئ أي كود، المدير ينشئ أطفال ومشرفين، المشرف أطفال مجموعته بس
+      allow create: if (role() == 'owner' && request.resource.data.role != 'owner')
+        || (isAdmin() && request.resource.data.role in ['child','supervisor'])
+        || (isSupOf(request.resource.data.groupId) && request.resource.data.role == 'child');
+      allow update: if signedIn()
+        && resource.data.get('used', false) == false
+        && request.resource.data.used == true
+        && request.resource.data.get('usedBy', '') == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used','usedBy','usedAt','groupIds']);
+      allow update: if isAdmin();
+      // المالك والمديرين يحذفوا أي كود، وصاحب الكود يقدر يحذف كوده هو (حذف حسابي)
+      allow delete: if isAdmin() || (signedIn() && code == me().get('code', ''));
+    }
+
+    // الأعضاء: كل واحد بيقرا نفسه، والمدير بيقرا الكل. الإنشاء بكود صالح، والمالك بجيميله المتأكد
+    match /members/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && !exists(/databases/$(db)/documents/members/$(uid))
+        && (
+          (exists(/databases/$(db)/documents/codes/$(request.resource.data.code))
+            && get(/databases/$(db)/documents/codes/$(request.resource.data.code)).data.get('used', false) == false
+            && get(/databases/$(db)/documents/codes/$(request.resource.data.code)).data.role == request.resource.data.role)
+          || (request.resource.data.role == 'owner'
+              && request.resource.data.get('code', '') == ''
+              && isOwnerEmail())
+        );
+      // المالك بجيميله المتأكد يقدر يرقّي حسابه هو لمالك
+      allow update: if isAdmin()
+        || (request.auth.uid == uid
+            && request.resource.data.role == 'owner'
+            && isOwnerEmail());
+      // أي حد يعدّل اسمه هو بس — مش الدور ولا المجموعة ولا أي حقل تاني
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
+        && request.resource.data.get('name', '') is string
+        && request.resource.data.get('name', '').size() >= 2
+        && request.resource.data.get('name', '').size() <= 40;
+
+      // أي حد يعدّل صورته الشخصية هو بس
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photo'])
+        && request.resource.data.get('photo', '') is string
+        && request.resource.data.get('photo', '').size() < 90000;
+      // اسم المستخدم اللي بيدخل بيه (مش سر) — بيظهر للمالك في قائمة الناس
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['username'])
+        && request.resource.data.get('username', '') is string
+        && request.resource.data.get('username', '').size() <= 20;
+
+      // المشرف يعدّل اسم الطفل اللي في مجموعته هو بس (اسم بس، مفيش دور ولا مجموعة)
+      allow update: if signedIn()
+        && resource.data.get('role', '') == 'child'
+        && isSupOf(resource.data.get('groupId', ''))
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
+        && request.resource.data.get('name', '') is string
+        && request.resource.data.get('name', '').size() >= 2
+        && request.resource.data.get('name', '').size() <= 40;
+      // المالك مش بيتحذف من أي حد. المشرف يقدر يحذف حساب طفل في مجموعته بس
+      allow delete: if (isAdmin() && resource.data.get('role', '') != 'owner')
+        || (request.auth.uid == uid && resource.data.get('role', '') != 'owner')
+        || (isSupOf(resource.data.get('groupId', '')) && resource.data.get('role', '') == 'child');
+    }
+
+    // مالك واحد: مربوط بجيميل متأكد
+    match /meta/{docId} {
+      allow get: if signedIn();
+      allow create: if docId == 'owner' && isOwnerEmail()
+        && request.resource.data.uid == request.auth.uid;
+      allow update: if isAdmin()
+        || (docId == 'owner' && isOwnerEmail() && request.resource.data.uid == request.auth.uid);
+      allow delete: if isAdmin();
+    }
+
+    // اسم المستخدم -> الجيميل، عشان المالك يدخل باسم مستخدم
+    match /loginmap/{h} {
+      allow get: if true;
+      // كل واحد بيسجّل اسم المستخدم بتاعه هو (مربوط بالـuid بتاعه)
+      allow create: if signedIn() && request.resource.data.get('uid', '') == request.auth.uid;
+      allow create, update: if isOwnerEmail();
+      allow delete: if isAdmin();
+    }
+
+
+    // المحادثات المباشرة: مجموعة منفصلة، ومفيش حد غير الطرفين يقدر يقراها
+    // معرّف المحادثة نفسها مبني من الـuidين (الترتيب أبجدي + __)،
+    // فبنعتمد عليه مباشرة بدل ما نقرا المستند الأب — عشان القراءة متبقاش معتمدة
+    // على وجود مستند الأب، ولا على نجاح get() جواه.
+    function dmUidInPair(pairId) {
+      // matches() لازم يطابق النص كله، فبنقسّم على __ وندور على الـuid جوه الأجزاء
+      return signedIn() && request.auth.uid in pairId.split('__');
+    }
+    match /dms/{pairId} {
+      allow get: if dmUidInPair(pairId);
+      // كل واحد يقدر يسأل عن محادثاته هو بس (عشان عدّاد الجرس)
+      allow list: if signedIn() && request.auth.uid in resource.data.members;
+      allow create: if signedIn()
+        && request.auth.uid in request.resource.data.members
+        && request.resource.data.members.size() == 2
+        && request.resource.data.members[0] != request.resource.data.members[1];
+      allow update: if signedIn()
+        && request.auth.uid in resource.data.members
+        && request.resource.data.members == resource.data.members;
+      allow delete: if isAdmin();
+      match /msgs/{msgId} {
+        allow read: if dmUidInPair(pairId);
+        allow create: if dmUidInPair(pairId)
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.get('kind', 'text') in ['text','sticker','image','voice','file']
+          && request.resource.data.get('media', '').size() < 800000;
+        allow update: if dmUidInPair(pairId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen']);
+        allow delete: if isAdmin();
+        // صاحب الرسالة يقدر يمسح رسالته هو في المحادثة المباشرة
+        allow delete: if dmUidInPair(pairId) && resource.data.get('uid', '') == request.auth.uid;
+      }
+    }
+
+    // وارد كل شخص: هو بس اللي يقراه، وأي عضو مسجل يقدر يبعتله إشعار
+    match /inbox/{uid}/items/{itemId} {
+      allow read, delete: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn() && request.resource.data.get('from', '') == request.auth.uid;
+      allow update: if false;
+    }
+
+    match /groups/{gid} {
+      allow get: if isAdmin() || isSupOf(gid) || isChildOf(gid);
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin();
+      // المشرف يعدّل قوالب رسايل أوقات الصلاة لمجموعته بس
+      allow update: if isSupOf(gid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['templates']);
+
+      match /children/{cid} {
+        // الطفل يقرا سطره هو بس (مش كل سطور المجموعة)
+        allow get: if isAdmin() || isSupOf(gid) || (isChildOf(gid) && (resource == null || resource.data.uid == request.auth.uid));
+        allow list: if isAdmin() || isSupOf(gid);
+        allow create, delete: if isAdmin() || isSupOf(gid);
+        // الطفل يعلّم سطره هو بس إنه اتفتح
+        allow update: if isAdmin() || isSupOf(gid)
+          || (isChildOf(gid)
+              && (!('uid' in resource.data) || resource.data.uid == request.auth.uid)
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used','uid']));
+      }
+
+      match /log/{logId} {
+        allow read: if isAdmin() || isSupOf(gid)
+          || (isChildOf(gid) && (resource == null || resource.data.uid == request.auth.uid));
+
+        // المالك/المدير: أي صف (تعديل الشيت بإيد)
+        allow create, update, delete: if isAdmin();
+
+        // الطفل: سطره هو بس، بمعرّف ثابت uid_التاريخ_الصلاة، وصلاة من الخمسة،
+        // وكتابة جديدة (createdAt) خلال ٢٤ ساعة — يعني مايعدّلش سجل قديم. مفيش حذف.
+        allow create, update: if isChildOf(gid)
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.get('prayer', '') in ['fajr','dhuhr','asr','maghrib','isha']
+          && request.resource.data.get('date', '') is string
+          && request.resource.data.date.size() == 10
+          && logId == request.auth.uid + '_' + request.resource.data.date + '_' + request.resource.data.prayer
+          && request.resource.data.get('createdAt', 0) > request.time.toMillis() - 86400000;
+
+        // المشرف: قراءة بس
+      }
+
+      match /chat/{msgId} {
+        allow read: if isAdmin() || isSupOf(gid) || isChildOf(gid);
+        allow create: if (isChildOf(gid) || isSupOf(gid) || isAdmin())
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.get('kind', 'text') in ['text','sticker','image','voice','file']
+          && request.resource.data.get('media', '').size() < 800000;
+        // رسالة الأذان التلقائية: معرّف ثابت لكل صلاة في اليوم (مستحيل تتكرر)
+        allow create: if (isChildOf(gid) || isSupOf(gid) || isAdmin())
+          && request.resource.data.get('bot', false) == true
+          && request.resource.data.uid == 'app'
+          && request.resource.data.get('kind', '') == 'adhan'
+          && msgId.matches('adhan_(fajr|dhuhr|asr|maghrib|isha)_[0-9]{4}-[0-9]{2}-[0-9]{2}');
+        // رد المساعد الآلي على تسجيل الصلاة: معرّف ثابت لكل طفل/يوم/صلاة (مستحيل يتكرر)
+        allow create: if (isChildOf(gid) || isSupOf(gid) || isAdmin())
+          && request.resource.data.get('bot', false) == true
+          && request.resource.data.uid == 'app'
+          && request.resource.data.get('kind', '') == 'bless'
+          && request.resource.data.get('text', '').size() <= 200
+          && msgId.matches('bless_[A-Za-z0-9]{1,40}_[0-9]{4}-[0-9]{2}-[0-9]{2}_(fajr|dhuhr|asr|maghrib|isha)(_[a-z0-9]{4,16})?');
+        allow update: if isAdmin() || isSupOf(gid);
+        // علامات القراءة: أي عضو في الغرفة يعلّم إنه شاف الرسالة
+        allow update: if (isChildOf(gid) || isSupOf(gid) || isAdmin())
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen']);
+        // قاعدة هاني: الطفل ما يمسحش رسايله خالص. الحذف موديريشن للمشرف/المدير/المالك بس.
+        allow delete: if isAdmin() || isSupOf(gid);
+      }
+
+      match /supchat/{msgId} {
+        allow read, create, update, delete: if isAdmin() || isSupOf(gid);
+      }
+
+      // دليل الأشخاص: كل واحد بيسجّل اسمه ودوره بس (مفيش أكواد)،
+      // وكل أعضاء المجموعة يقدروا يقرأوه عشان يفتحوا محادثة مباشرة.
+      match /people/{puid} {
+        allow get, list: if isAdmin() || isSupOf(gid) || isChildOf(gid);
+        allow create, update: if signedIn()
+          && (request.auth.uid == puid
+              || isAdmin()
+              || (isSupOf(gid)
+                  && request.resource.data.get('role', '') == 'child'
+                  && (!exists(/databases/$(db)/documents/groups/$(gid)/people/$(puid))
+                      || resource.data.get('role', '') == 'child')))
+          && (isAdmin() || isSupOf(gid) || isChildOf(gid))
+          && request.resource.data.get('name', '').size() < 60
+          && request.resource.data.get('role', '') in ['child','supervisor','manager','owner'];
+        allow delete: if isAdmin() || isSupOf(gid);
+      }
+    }
+
+    // محادثة المديرين: المالك والمديرين بس
+    match /adminchat/{msgId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && request.resource.data.uid == request.auth.uid;
+      allow update: if isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen']);
+      allow delete: if isAdmin();
+    }
+
+    // الغرفة الإدارية: مديرين ومشرفين بس، والأطفال ممنوعين
+    match /staffchat/{msgId} {
+      allow read, create, update: if isStaff() && request.resource.data.uid == request.auth.uid;
+      allow read: if isStaff();
+      allow update: if isStaff() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen']);
+      allow delete: if isStaff();
+    }
+
+    // بيانات المشرفين والمديرين
+    match /staff/{sid} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin();
+      // المالك مش بيتحذف، وصاحب الحساب يقدر يحذف سطر نفسه بس (حذف حسابي)
+      allow delete: if isAdmin() && resource.data.get('role', '') != 'owner';
+      allow delete: if signedIn()
+        && resource.data.get('role', '') != 'owner'
+        && resource.data.get('code', '') != ''
+        && resource.data.get('code', '') == me().get('code', '');
+    }
+
+    // مكالمات صوتية بين اتنين من الإدارة/المشرفين (WebRTC، الإشارات بس هنا)
+    match /calls/{callId} {
+      allow create: if isStaff()
+        && request.resource.data.from == request.auth.uid
+        && request.resource.data.to is string
+        && request.resource.data.to != request.auth.uid;
+      allow get: if isStaff() && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
+      allow list: if isStaff() && resource.data.to == request.auth.uid;
+      allow update, delete: if isStaff() && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
+      match /cand/{cid} {
+        allow read, delete: if isStaff()
+          && (get(/databases/$(db)/documents/calls/$(callId)).data.from == request.auth.uid
+              || get(/databases/$(db)/documents/calls/$(callId)).data.to == request.auth.uid);
+        allow create: if isStaff()
+          && request.resource.data.from == request.auth.uid
+          && (get(/databases/$(db)/documents/calls/$(callId)).data.from == request.auth.uid
+              || get(/databases/$(db)/documents/calls/$(callId)).data.to == request.auth.uid);
+      }
+    }
+  }
+}
