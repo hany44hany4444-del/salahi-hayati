@@ -305,6 +305,9 @@ function seedChild(){
   // ===== 36) موديل الفهم لازم يكون موديل شغال على الحساب (llama-3.1 اتقفل) =====
   const cl = fs.readFileSync(path.join(__dirname,'..','cloud.js'),'utf8');
   ok('T36 موديل التصنيف مش الموديل المقفول', cl.indexOf("llama-3.1-8b-instant")<0 && /model:'qwen\/qwen3\.8-27b'/.test(cl));
+  // ===== 37) فتح الشات ماينتهيش على لوحة التحكم + حارس تحميل عام =====
+  ok('T37 فتح الشات بيجيب المجموعة من السيرفر مش بيرمي على اللوحة', /بجيب مجموعتك…/.test(h2) && h2.indexOf("S.view='adminHome'; render(); loadAdminHome();\n    toast('مش لاقي")<0);
+  ok('T37b حارس تحميل عام بيقفل السبينر', /function homeWatchTick\(/.test(h2) && /homeWatchInit\(\)/.test(h2) && /homeWatchStart\(\); homeWatchInit\(\);/.test(h2));
   // ===== 32) الشات مايفضلش ساكت: رد محلي + رسالة لو حصلت مشكلة + سقف ٢٠ ثانية =====
   ok('T32 رد المساعد بيبان محليًا لو الكتابة فشلت', /function showBotLocal\(/.test(h2) && /paintMsgs\(ms\)/.test(h2));
   ok('T32b فيه رسالة بديلة بدل السكوت', /var QA_FAIL = 'معلش، حصلت مشكلة وأنا برد/.test(h2) && /showBotLocal\(QA_FAIL\)/.test(h2));
