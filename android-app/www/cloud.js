@@ -872,6 +872,18 @@
     if (!n) return false;
     return /(امبارح|امس|اول\s+امس)/.test(n);
   }
+  // الجملة فيها فعل تسجيل في أي مكان؟ (حتى لو مش في الأول)
+  function qaHasRecVerb(text){
+    var n = qaNorm(text);
+    if (!n) return false;
+    return /(صليت|مصليتش|ما\s+صليت|مش\s+صليت|هصلي|خلصت)/.test(n);
+  }
+  // رد قصير بدل السكوت: الطفل لازم يعرف إن المايك شغال والكلام مفهمش
+  var QA_HINT_REC = 'معلش مفهمتش. قول: صليت الظهر.';
+  function qaNeedsHint(text){
+    if (qaHasRecVerb(text)) return true;
+    return qaIsQuestion(text) && !!qaPrayerIn(text);
+  }
   // النفي من النص نفسه، مش من الموديل. «ما صليتش العصر» لازم تبقى missed
   // حتى لو الموديل قال «صلّى».
   function qaNegated(text){
@@ -1281,10 +1293,13 @@
         return p.then(function(it){
           if (!it) it = qaRegex(text);
           if (!it || !it.intent){
-            // من غير تصنيف: لو بينادي عليه بالاسم بنقول مش قادر، وإلا سكوت
+            // من غير تصنيف: سؤال عن صلاة أو جملة فيها فعل تسجيل → رد قصير بدل السكوت
+            if (!named && qaNeedsHint(text)) return qaSay(gid, m, uid, cur||'fajr', QA_HINT_REC);
             return named ? qaSay(gid, m, uid, cur||'fajr', QA_CANT) : {ok:true, handled:false};
           }
           if (it.intent==='other'){
+            // سؤال عن صلاة أو جملة فيها فعل تسجيل ومفهومتش؟ رد قصير بدل السكوت
+            if (!named && qaNeedsHint(text)) return qaSay(gid, m, uid, cur||'fajr', QA_HINT_REC);
             // كلام عادي: سكوت، إلا لو ناداه بالاسم
             if (!named) return {ok:true, handled:false};
             var bare = qaNorm(text).replace(/مراقب/g,'').replace(/^(يا|هيا|من فضلك|لو سمحت)\s*/,'').replace(/\s+/g,' ').trim();
@@ -1325,6 +1340,8 @@
                 return (isStaff ? qaRankStaff(gid, qr3) : qaRankChild(gid, uid, qr3))
                   .then(function(ans){ return qaPost(gid, m, uid, cur||'fajr', ans).then(function(del){ return {ok:true, handled:true, answer:ans, delivered:!!del} }) });
               }
+              // مفيش سكوت: جملة فيها فعل تسجيل أو سؤال عن صلاة ومفهومتش → رد قصير
+              if (qaNeedsHint(text)) return qaSay(gid, m, uid, cur||'fajr', QA_HINT_REC);
               return named ? qaSay(gid, m, uid, cur||'fajr', QA_CANT) : {ok:true, handled:false};
             }
             // كلام عن يوم فات: التسجيل لليوم بس

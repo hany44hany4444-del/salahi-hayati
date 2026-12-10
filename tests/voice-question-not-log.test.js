@@ -165,6 +165,23 @@ const NEGATIVES = ['مصليتش', 'ما صليتش', 'مش صليت', 'لسه �
   await Cloud.ask({ token:'u_kid', text:'أنا صليت الظهر ولا لأ', groupId:'g1', audio:'BBBB', mime:'audio/webm' });
   ok('سؤال بعد التسجيل مايغيّرش سطر السجل', JSON.stringify(logDocs('g1'))===before, {before, after:JSON.stringify(logDocs('g1'))});
 
+  // ===== ٧ب) مفيش سكوت: جملة فيها فعل تسجيل ومفهومتش لازم تاخد رد قصير =====
+  for (const q of ['بص صليت الظهر', 'طب انا صليت', 'يعني صليت الظهر كده']){
+    reset();
+    GROQ = { intent:'other' };
+    const rr = await Cloud.ask({ token:'u_kid', text:q, groupId:'g1' });
+    ok('رد قصير بدل السكوت: '+q, !!(rr && rr.answer) && String(rr.answer).indexOf('قول')>-1, rr);
+    ok('والرد مش تسجيل: '+q, logDocs('g1').length===0, logDocs('g1'));
+  }
+  reset();
+  GROQ = { intent:'other' };
+  let rq = await Cloud.ask({ token:'u_kid', text:'هو انا صليت الظهر ولا لأ', groupId:'g1' });
+  ok('سؤال مش مفهوم بياخد رد قصير', !!(rq && rq.answer) && logDocs('g1').length===0, rq);
+  reset();
+  GROQ = { intent:'other' };
+  rq = await Cloud.ask({ token:'u_kid', text:'الجو حر النهاردة', groupId:'g1' });
+  ok('كلام عادي مالوش علاقة: سكوت', !(rq && rq.answer) && !(rq && rq.handled), rq);
+
   // ===== ٨) مايك الشات مابقاش يحط تسجيل صلاة في الطابور =====
   const html = fs.readFileSync(path.join(__dirname,'..','app.html'),'utf8');
   const calls = (html.match(/obAdd\s*\(/g)||[]).length;
