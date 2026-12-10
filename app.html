@@ -1252,10 +1252,12 @@ function viewLogin(){
   if (isOwner){
     body = '<h2 style="font-size:20px;color:var(--green)">دخول المالك</h2>'+
       '<p class="lead">اسم المستخدم وكلمة السر اللي عملتهم أول مرة.</p>'+
-      '<div style="margin-top:14px"><input id="ownerLoginUser" type="text" placeholder="اسم المستخدم أو الجيميل" autocapitalize="none" autocomplete="username"></div>'+
-      '<div class="pw" style="margin-top:8px"><input id="ownerLoginPass" type="password" placeholder="كلمة السر" autocomplete="current-password"><button class="eye" type="button" data-eye="ownerLoginPass">👁</button></div>'+
+      '<form id="ownerForm" autocomplete="on" novalidate style="margin:0">'+
+      '<div style="margin-top:14px"><input id="ownerLoginUser" name="username" type="text" placeholder="اسم المستخدم أو الجيميل" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username"></div>'+
+      '<div class="pw" style="margin-top:8px"><input id="ownerLoginPass" name="password" type="password" placeholder="كلمة السر" autocomplete="current-password"><button class="eye" type="button" data-eye="ownerLoginPass">👁</button></div>'+
       '<div id="loginMsg"></div>'+
-      '<div style="margin-top:14px"><button class="btn" id="doOwnerLogin">دخول</button></div>'+
+      '<div style="margin-top:14px"><button class="btn" id="doOwnerLogin" type="submit">دخول</button></div>'+
+      '</form>'+
       '<div style="margin-top:10px;text-align:center"><button class="link-btn" id="forgotPass">نسيت كلمة السر؟</button></div>'+
       '<p class="hint">الاسترجاع بيتبعت على جيميل '+esc(OWNER_MAIL)+' بس.</p>';
   } else {
@@ -1269,10 +1271,12 @@ function viewLogin(){
     if (mode==='have'){
       body = seg+'<h2 style="font-size:20px;color:var(--green)">عندي حساب</h2>'+
         '<p class="lead">اسم المستخدم وكلمة السر اللي عملتهم أول مرة.</p>'+
-        '<div style="margin-top:12px"><input id="credUser" type="text" placeholder="اسم المستخدم" autocapitalize="none" autocomplete="username"></div>'+
-        '<div class="pw" style="margin-top:8px"><input id="credPass" type="password" placeholder="كلمة السر" autocomplete="current-password"><button class="eye" type="button" data-eye="credPass">\u{1F441}</button></div>'+
+        '<form id="credForm" autocomplete="on" novalidate style="margin:0">'+
+        '<div style="margin-top:12px"><input id="credUser" name="username" type="text" placeholder="اسم المستخدم" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username"></div>'+
+        '<div class="pw" style="margin-top:8px"><input id="credPass" name="password" type="password" placeholder="كلمة السر" autocomplete="current-password"><button class="eye" type="button" data-eye="credPass">\u{1F441}</button></div>'+
         '<div id="credMsg"></div>'+
-        '<div style="margin-top:14px"><button class="btn" id="doCredLogin" type="button">دخول</button></div>'+
+        '<div style="margin-top:14px"><button class="btn" id="doCredLogin" type="submit">دخول</button></div>'+
+        '</form>'+
         (isStudent ? '<p class="hint">لو معاكش اسم مستخدم وكلمة سر، ارجع لـ«دخول بالكود». ولو نسيتهم، اطلب كود جديد من المشرف.</p>' : '');
     } else {
       body = seg+'<h2 style="font-size:20px;color:var(--green)">'+(isStudent?'دخول الطالب':'حساب جديد')+'</h2>'+
@@ -5169,6 +5173,13 @@ function stopRoomTimers(){ chStop(); }
   });
 })();
 (function boot(){
+  // الفورم بتبعت submit (زرار «دخول» أو Enter) عشان أندرويد يعرض «تحفظ كلمة السر؟»
+  document.addEventListener('submit', function(ev){
+    var f = ev.target;
+    if (!f || !f.id) return;
+    if (f.id==='credForm'){ ev.preventDefault(); doCredLogin(); return }
+    if (f.id==='ownerForm'){ ev.preventDefault(); doOwnerLogin(); return }
+  }, true);
   var m = /[?&]code=(\d{6})/.exec(location.search);
   if (m){
     API.call('loginWithCode',{code:m[1]}).then(function(r){
