@@ -833,7 +833,7 @@
       return {intent:'time_question', qkind:'all', prayer:pk, day:day};
     if (/فاضل|باقي|بعد كام|كام علي|كام على/.test(n) && pk)
       return {intent:'time_question', qkind:'left', prayer:pk, day:day};
-    if (/متي|امتي|امته|وقت|ساعه|الساعه|كام/.test(n) && pk)
+    if (/متي|امتي|امته|(?:^|\s)وقت|ساعه|الساعه|كام/.test(n) && pk)
       return {intent:'time_question', qkind:'at', prayer:pk, day:day};
     if (/الجاي|الجاية|القادمه/.test(n))
       return {intent:'time_question', qkind:'next', prayer:'', day:'today'};
@@ -847,7 +847,7 @@
   // كلمة تمهيد واحدة مسموحة قبل فعل التسجيل («أنا صليت»، «الحمد لله صليت»).
   // «هصلي» مش من أفعال التسجيل — دي نية لمستقبل، مش صلاة اتعملت.
   // «خلصت» لوحدها مش تسجيل — لازم معاها اسم الصلاة، عشان «خلصت الواجب» مايبقاش صلاة.
-  var QA_REC_START = /^(?:يا\s+)?(?:مراقب\s+)?(?:(?:انا|احنا|الحمد\s+لله|خلاص|دلوقتي|تمام)\s+)?(?:لسه\s+ما\s+صليتش|لسه\s+ما\s+صليت|صليت|مصليتش|مش\s+صليت|ما\s+صليت|خلصت\s+(?:صلاه\s+)?(?:ال)?(?:صلاه|فجر|ظهر|عصر|مغرب|عشاء))/;
+  var QA_REC_START = /^(?:يا\s+)?(?:مراقب\s+)?(?:(?:انا|احنا|الحمد\s+لله|خلاص|دلوقتي|تمام)\s+){0,2}(?:لسه\s+ما\s+صليتش|لسه\s+ما\s+صليت|صليت|مصليتش|مش\s+صليت|ما\s+صليت|خلصت\s+(?:صلاه\s+)?(?:ال)?(?:صلاه|فجر|ظهر|عصر|مغرب|عشاء))/;
   // كلمات بتخلّي الجملة سؤال حتى لو بدأت بفعل تسجيل
   // كل النصوص هنا بعد qaNorm: الهمزات بتبقى ا، فالكتابة لازم تكون مطبَّعة
   // «صح» مش علامة سؤال لما تيجي بعد فعل تسجيل مباشرة («صليت صح» تقرير).
@@ -860,17 +860,22 @@
   function qaPrayerIn(text){
     var n = qaNorm(text);
     if (!n) return '';
+    // أول صلاة بحسب موضعها في الكلام، مش بحسب ترتيب QA_KEYS
+    var best = '', bestPos = -1;
     for (var i=0;i<QA_KEYS.length;i++){
       var ws = QA_WORDS[QA_KEYS[i]]||[];
-      for (var j=0;j<ws.length;j++){ if (n.indexOf(qaNorm(ws[j]))>-1) return QA_KEYS[i] }
+      for (var j=0;j<ws.length;j++){
+        var p = n.indexOf(qaNorm(ws[j]));
+        if (p>=0 && (bestPos<0 || p<bestPos)){ bestPos = p; best = QA_KEYS[i]; }
+      }
     }
-    return '';
+    return best;
   }
   // كلام عن يوم فات؟ التسجيل لليوم بس
   function qaPastDay(text){
     var n = qaNorm(text);
     if (!n) return false;
-    return /(امبارح|امس|اول\s+امس)/.test(n);
+    return /(?:^|\s)(?:امبارح|امس|اول\s+امس)(?:\s|$)/.test(n);
   }
   // الجملة فيها فعل تسجيل في أي مكان؟ (حتى لو مش في الأول)
   function qaHasRecVerb(text){
@@ -886,18 +891,27 @@
   }
   // النفي من النص نفسه، مش من الموديل. «ما صليتش العصر» لازم تبقى missed
   // حتى لو الموديل قال «صلّى».
+  var QA_NEG_RE = /(مصليتش|ما\s+صليت|مش\s+صليت|لسه\s+ما\s+صليت|لسه\s+ما\s+صليتش)/;
   function qaNegated(text){
     var n = qaNorm(text);
     if (!n) return false;
-    return /(مصليتش|ما\s+صليت|مش\s+صليت|لسه\s+ما\s+صليت|لسه\s+ما\s+صليتش)/.test(n);
+    if (!QA_NEG_RE.test(n)) return false;
+    // فيه فعل تسجيل موجب في الجملة كمان؟ الموجب بيكسب:
+    // «الحمد لله صليت الظهر ومصليتش العصر» مش معناها إن الظهر missed.
+    var pos = n.replace(QA_NEG_RE, ' ');
+    if (/(صليت|خلصت)/.test(pos)) return false;
+    return true;
   }
   // لازم فعل تسجيل صريح في أول الجملة عشان أي حاجة تتكتب في السجل
   function qaRecordPhrase(text){
     var n = qaNorm(text);
     if (!n) return false;
     if (QA_REC_START.test(n)) return true;
-    // «خلصت الواجب وصليت الظهر»: بدأت بـ«خلصت» بس اسم الصلاة جاي في النص
-    return /^(?:يا\s+)?(?:مراقب\s+)?(?:(?:انا|احنا|الحمد\s+لله|خلاص|دلوقتي|تمام)\s+)?خلصت\s/.test(n) && !!qaPrayerIn(text);
+    // «خلصت الواجب وصليت الظهر»: بدأت بـ«خلصت» وبعدها فعل تسجيل ملاصق لاسم صلاة.
+    // «خلصت المذاكرة والعصر جاي» مش تسجيل، و«هو انا صليت الظهر صح» برضه مش تسجيل
+    // لأن الجملة مش بادئة بفعل تسجيل.
+    if (!/^(?:يا\s+)?(?:مراقب\s+)?(?:(?:انا|احنا|الحمد\s+لله|خلاص|دلوقتي|تمام)\s+){0,2}خلصت\s/.test(n)) return false;
+    return /(?:صليت|خلصت)\s+(?:صلاه\s+)?(?:ال)?(?:فجر|ظهر|عصر|مغرب|عشاء)/.test(n);
   }
   // سؤال ولا كلام عادي؟ السؤال عمره ما يبقى تسجيل صلاة.
   // (الباج اللي هاني لقاه: فويس سؤال عن المغرب اتسجل في سجل الظهر)
@@ -1274,8 +1288,9 @@
         var pre = (arg && arg.cls) ? arg.cls : null;
         // سؤال مواعيد واضح في الكلام؟ بنرد من مواعيد التطبيق على طول — مش مستنيين الموديل
         var quick = qaRegex(text);
-        // سؤال واضح في الكلام؟ بنرد من بيانات التطبيق على طول — مش بنوصل للموديل ولا للسجل
-        if (!pre && quick){
+        // سؤال واضح في الكلام؟ بنرد من بيانات التطبيق على طول — مش بنوصل للموديل ولا للسجل.
+        // إلا لو الجملة تسجيل صريح («صليت الظهر في وقتها») — التسجيل بيكسب على كلمة زي «وقت».
+        if (!pre && quick && !qaRecordPhrase(text)){
           if (quick.intent==='time_question') return qaAnswerAndPost(gid, m, uid, quick, t, hm);
           if (quick.intent==='record_question'){
             var qk0 = quick.rkind || 'today';
@@ -1426,7 +1441,7 @@
         var negText = qaNegated(_txt);
         if (negText) neg = true;
         var vquick = qaRegex(_txt);
-        if (!pre && vquick){
+        if (!pre && vquick && !qaRecordPhrase(_txt)){
           if (vquick.intent==='time_question')
             return qaAnswerAndPost(gid, m, uid, vquick, t, time).then(function(r){
               return {ok:true, answered:true, answer:r.answer, prayer:cur||''};
