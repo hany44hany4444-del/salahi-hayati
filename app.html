@@ -605,6 +605,12 @@ var API = {
           .withFailureHandler(function(e){rej(new Error((e && e.message) || 'خطأ في الاتصال'))})[fn](arg);
       });
     }
+    // فيه إعداد سيرفر حقيقي بس ملف الاتصال ما حمّلش: ممنوع نروح لباك إند محلي ونقول «تم»
+    if (window.FIREBASE_CONFIG && !window.Cloud){
+      var _why = window.CLOUD_DOWN || '';
+      return Promise.reject(new Error('مفيش اتصال بالسيرفر'+(('no-sdk'===_why)?' (مكتبة فايربيز ما حمّلتش)':('no-config'===_why)?' (إعدادات السيرفر مش موجودة)':'')+' — قفل التطبيق من قائمة البرامج وافتحه تاني'));
+    }
+    if (!DEMO) return Promise.reject(new Error('مفيش اتصال بالسيرفر'));
     try { return Promise.resolve(Local[fn](arg)); }
     catch (e) { return Promise.reject(e); }
   }

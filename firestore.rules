@@ -11,8 +11,10 @@ service cloud.firestore {
     function isChildOf(gid) { return signedIn() && role() == 'child' && me().groupId == gid; }
     // المالك الوحيد: الجيميل المربوط، ومتأكد منه
     function isOwnerEmail() {
+      // لازم الجيميل يكون متأكد منه السيرفر نفسه — مش بس مكتوب في التوكن
       return signedIn()
-        && request.auth.token.get('email', '') == 'hany44hany4444@gmail.com';
+        && request.auth.token.get('email', '') == 'hany44hany4444@gmail.com'
+        && request.auth.token.get('email_verified', false) == true;
     }
 
     // إعدادات عامة للقراءة (زي إعدادات التفريغ)، والتعديل للإدارة بس
@@ -64,6 +66,14 @@ service cloud.firestore {
             && isOwnerEmail());
       // أي حد يعدّل اسمه هو بس — مش الدور ولا المجموعة ولا أي حقل تاني
       allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
+        && request.resource.data.get('name', '') is string
+        && request.resource.data.get('name', '').size() >= 2
+        && request.resource.data.get('name', '').size() <= 40;
+      // المشرف يغيّر اسم أطفال مجموعته هو بس — الاسم لوحده
+      allow update: if signedIn() && role() == 'supervisor'
+        && resource.data.get('role', '') == 'child'
+        && resource.data.get('groupId', '') in me().groupIds
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
         && request.resource.data.get('name', '') is string
         && request.resource.data.get('name', '').size() >= 2
@@ -159,9 +169,11 @@ service cloud.firestore {
       allow get: if isAdmin() || isSupOf(gid) || isChildOf(gid);
       allow list: if isAdmin();
       allow create, update, delete: if isAdmin();
-      // المشرف يعدّل قوالب رسايل أوقات الصلاة لمجموعته بس
+      // المشرف يعدّل قوالب رسايل أوقات الصلاة لمجموعته بس، وعدّاد الأطفال اللي بيتحدّث مع الإضافة/الحذف
       allow update: if isSupOf(gid)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['templates']);
+      allow update: if isSupOf(gid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['kidsCount']);
 
       match /children/{cid} {
         // الطفل يقرا سطره هو بس (مش كل سطور المجموعة)

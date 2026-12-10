@@ -1,7 +1,11 @@
 /* باك إند Firebase (Firestore) — نفس واجهة الـ API بتاعة النسخة التجريبية */
 (function(){
   var cfg = window.FIREBASE_CONFIG;
-  if (!cfg || !cfg.projectId || !window.firebase) return;
+  if (!cfg || !cfg.projectId || !window.firebase){
+    // بنسجّل سبب الخروج بدل ما نختفي في هدوء: التطبيق يستخدمها في رسالة واضحة
+    try{ window.CLOUD_DOWN = !cfg ? 'no-config' : (!cfg.projectId ? 'no-project' : 'no-sdk'); }catch(e){}
+    return;
+  }
 
   if (!firebase.apps.length) firebase.initializeApp(cfg);
   var db = firebase.firestore();
@@ -2000,11 +2004,15 @@
   function finishOwner(u, name, username, email, fresh){
     return u.reload().then(function(){
       var verified = !!u.emailVerified;
+      // ممنوع نسجّل مالك قبل ما السيرفر نفسه يقول إن الجيميل متأكد — وإلا أي حد بيعمل
+      // حساب بنفس الجيميل يبقى مالك. بنبعت اللينك ونستنى التأكيد.
+      if (!verified){
+        try{ u.sendEmailVerification().catch(function(){}) }catch(e){}
+        return {ok:false, pendingVerify:true, email:(u.email||email),
+          error:'بعتنا لينك تأكيد على '+String(u.email||email)+'. افتحه، وبعدها اضغط «تحققت من الإيميل».'};
+      }
       return u.getIdToken(true).then(function(){
-        return writeOwnerDocs(u, name, username, email).then(function(r){
-          if (r && r.ok && !verified) r.unverified = true;
-          return r;
-        });
+        return writeOwnerDocs(u, name, username, email);
       });
     });
   }
