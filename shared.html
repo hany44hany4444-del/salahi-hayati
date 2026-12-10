@@ -5760,29 +5760,5 @@ function stopRoomTimers(){ chStop(); }
   document.addEventListener('visibilitychange', function(){ if (!document.hidden) checkVer() });
 })();
 </script>
-<!--UPDATER-START--><script>
-(function(){
-  var V=window.APP_VERSION;
-  function check(){
-    fetch("version.json?ts="+Date.now(),{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
-      if (!j || !j.v) return;
-      if (String(j.v)===String(V)) return;
-      var k="salah_try_"+j.v;
-      try{ if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k,"1") }catch(e){}
-      location.replace(location.pathname+"?v="+j.v+"&t="+Date.now());
-    }).catch(function(){});
-  }
-  document.addEventListener("visibilitychange", function(){ if(!document.hidden) check() });
-  window.addEventListener("focus", check);
-  window.addEventListener("pageshow", check);
-  try{
-    if (window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.App && Capacitor.Plugins.App.addListener){
-      Capacitor.Plugins.App.addListener("appStateChange", function(st){ if (!st || st.isActive) check() });
-      Capacitor.Plugins.App.addListener("resume", check);
-    }
-  }catch(e){}
-  setTimeout(check, 4000);
-})();
-</script>
-<!--UPDATER-END--></body>
+</body>
 </html>

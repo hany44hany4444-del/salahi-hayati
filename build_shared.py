@@ -15,32 +15,8 @@ head = (
  '<script src="notify.js?v=' + VER + '"></script>\n'
 )
 s = s.replace('<script>', head + '<script>', 1)
-updater = """<script>
-(function(){
-  var V=window.APP_VERSION;
-  function check(){
-    fetch("version.json?ts="+Date.now(),{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
-      if (!j || !j.v) return;
-      if (String(j.v)===String(V)) return;
-      var k="salah_try_"+j.v;
-      try{ if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k,"1") }catch(e){}
-      location.replace(location.pathname+"?v="+j.v+"&t="+Date.now());
-    }).catch(function(){});
-  }
-  document.addEventListener("visibilitychange", function(){ if(!document.hidden) check() });
-  window.addEventListener("focus", check);
-  window.addEventListener("pageshow", check);
-  try{
-    if (window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.App && Capacitor.Plugins.App.addListener){
-      Capacitor.Plugins.App.addListener("appStateChange", function(st){ if (!st || st.isActive) check() });
-      Capacitor.Plugins.App.addListener("resume", check);
-    }
-  }catch(e){}
-  setTimeout(check, 4000);
-})();
-</script>
-"""
-s = s.replace('</body>', "<!--UPDATER-START-->" + updater + "<!--UPDATER-END-->" + '</body>', 1)
+# اتشال الـupdater القديم (v195): كان بيقارن النسخة كنص وبيعمل location.replace من غير
+# ضغطة المستخدم، وكان شغال جنب الفحص الرقمي في app.html. البانر الرقمي هو الوحيد دلوقتي.
 open('shared.html','w',encoding='utf-8').write(s)
 open('version.json','w',encoding='utf-8').write('{"v":"%s"}' % VER)
 sw = io.open('sw.template.js', encoding='utf-8').read().replace('__VER__', VER)
