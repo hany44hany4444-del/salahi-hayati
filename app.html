@@ -1182,6 +1182,8 @@ function notifSync(){
           if (d.getTime() <= now + 60000) return;
           plan.push({ id: base + i, title:'صلاتي حياتي', body:'حان وقت '+AR[k]+'، صلّيت؟',
                       schedule:{ at: d, allowWhileIdle:true },
+                      // extra: عشان الضغط على الإشعار يفتح على الصلاة الصح (handleNotifTap بيقرا ex.kind/ex.prayer)
+                      extra:{ kind:'prayer', prayer:k },
                       channelId:'prayer' });
         });
       };
@@ -2379,7 +2381,7 @@ function viewGroup(){
       '<div class="card"><div style="color:var(--miss);font-weight:800;margin-bottom:10px">'+esc(e0.msg)+'</div>'+
       '<div class="row" style="gap:8px"><button class="btn" id="retryGroup" data-gid="'+esc(e0.gid)+'" style="flex:0 0 auto;width:auto;padding:10px 22px">حاول تاني</button>'+
       '<button class="btn ghost" id="backBtn2" style="flex:0 0 auto;width:auto;padding:10px 22px">رجوع للجروبات</button></div>'+
-      '<p class="hint" style="margin-top:10px;direction:ltr;text-align:left;font-size:11px;word-break:break-all">v'+(window.APP_VERSION||'')+' | '+esc(String(e0.msg).slice(0,120))+'</p></div></div>';
+      '<p class="hint" style="margin-top:10px;direction:ltr;text-align:left;font-size:11px;word-break:break-all">v'+(window.APP_VERSION||'')+' | '+esc(String(e0.raw||e0.msg).slice(0,120))+'</p></div></div>';
   }
   var g = S.group || {group:{name:''}, children:[], log:[], chat:[], supervisors:[]};
   var gname = esc(g.group.name||'الجروب');
@@ -3347,7 +3349,7 @@ function loadHome(keepView){
     try{ API.call('dmRegister',{token:tk}).catch(function(){}) }catch(e){}
     try{ if (r && r.role==='child') syncTally() }catch(e){}
     try{ setTimeout(obFlush, 1200) }catch(e){}
-    // إشعارات مواعيد الصلاة بتتجدول من notifSync (Capacitor) — مش من notify.js
+    try{ if (window.NOTIF && typeof NOTIF.schedulePrayers==='function') NOTIF.schedulePrayers(10) }catch(e){}
     setTimeout(function(){ try{ inboxSyncAll() }catch(e){} }, 3500);
     try{
       var pend = localStorage.getItem('salah_open_prayer');
@@ -3463,7 +3465,7 @@ function loadAdminHome(){ /* menu */
     S.homeStale = false; S.homeLoading = false; S.homeErr = null; S.sessionNote = null;
     S.home=r; writeHomeCache(r);
     try{ API.call('dmRegister',{token:S.adminToken}).catch(function(){}) }catch(e){}
-    try{ refreshSupervisorReminder() }catch(e){}
+    try{ if (window.NOTIF && typeof NOTIF.scheduleWeekly==='function') NOTIF.scheduleWeekly(); refreshSupervisorReminder(); }catch(e){}
     setTimeout(function(){ try{ inboxSyncAll() }catch(e){} }, 3500);
     if (S.view!=='groups') S.view='adminHome';
     render();
@@ -3502,8 +3504,9 @@ function openGroup(gid){
   API.call('groupData',{token:S.adminToken, groupId:gid}).then(function(r){
     if (!r||!r.ok){
       try{ LDB.del(ck) }catch(e){}
-      var _m=(r&&r.error)||'مش قادر أفتح المجموعة';
-      S.groupErr = {gid:gid, msg:_m};
+      var _raw=(r&&r.error)||'مش قادر أفتح المجموعة';
+      var _m=errText(_raw);
+      S.groupErr = {gid:gid, msg:_m, raw:_raw};
       S.view='group'; render();
       toast(_m);
       return;
@@ -3513,7 +3516,12 @@ function openGroup(gid){
     if (S.groupId!==gid) return;
     S.group=r; render(); perfMark('group:paint(server)');
   }).catch(function(e){
-    if (!painted) toast((e&&e.message)||'النت مش راضي يجيب بيانات الجروب');
+    // رفض النداء (صلاحيات، جلسة، نت) ماكانش بيوصل للشاشة خالص: السبينر كان بيفضل يلف للأبد.
+    var _raw=(e&&e.message)||'النت مش راضي يجيب بيانات الجروب';
+    var _m=errText(_raw);
+    S.groupErr = {gid:gid, msg:_m, raw:_raw};
+    S.view='group'; render();
+    if (!painted) toast(_m);
   });
 }
 
@@ -4003,14 +4011,21 @@ function liveTok(){
   return '';
 }
 // ترجمة رسايل الأخطاء في مكان واحد — كل شاشة تستخدمها
+// النص اللي المستخدم بيقراه عربي دايمًا. النص الإنجليزي الخام بيتحفظ في raw
+// وبيظهر بس في السطر الصغير تحت (مع رقم النسخة) لو احتجناه للتشخيص.
 function errText(m){
   m = String(m||'');
   if (m==='no-group') return 'مفيش مجموعة محددة على حسابك — اختار مجموعة من اللوحة الأول';
-  if (m.indexOf('permission')>-1 || m.indexOf('insufficient')>-1) return 'السيرفر رفض العملية (permission-denied) — اعمل خروج وادخل تاني';
-  if (m.indexOf('unavailable')>-1) return 'النت أو السيرفر مش متاح دلوقتي (unavailable) — جرّب تاني';
-  if (m.indexOf('failed-precondition')>-1) return 'محتاج فهرس في قاعدة البيانات (failed-precondition)';
-  if (m.indexOf('unauthenticated')>-1) return 'الجلسة خلصت (unauthenticated) — دخل تاني';
+  if (m.indexOf('session-mismatch')>-1) return 'الجلسة اللي على الجهاز مش مربوطة بحسابك — اعمل خروج ودخل تاني';
+  if (m==='مش مسموح') return 'الحساب ده مش من الإدارة — دخل بحساب المالك أو المشرف';
+  if (m.indexOf('مش تحت إشرافك')>-1) return 'المجموعة دي مش تحت إشرافك — اختار مجموعة من قايمتك';
+  if (m.indexOf('الجلسة انتهت')>-1) return 'الجلسة انتهت — اعمل خروج ودخل تاني';
+  if (m.indexOf('permission')>-1 || m.indexOf('insufficient')>-1) return 'السيرفر رفض العملية — اعمل خروج ودخل تاني';
+  if (m.indexOf('unavailable')>-1) return 'النت أو السيرفر مش متاح دلوقتي — جرّب تاني';
+  if (m.indexOf('failed-precondition')>-1) return 'محتاج فهرس في قاعدة البيانات — كلم الدعم';
+  if (m.indexOf('unauthenticated')>-1) return 'الجلسة خلصت — دخل تاني';
   if (m.indexOf('Invalid document reference')>-1) return 'مفيش مجموعة محددة — اختار مجموعة الأول';
+  if (/Failed to fetch|NetworkError|network|timeout|offline|Load failed/i.test(m)) return 'النت مش متاح دلوقتي — جرّب تاني';
   return m;
 }
 function bellToken(){
@@ -5223,7 +5238,7 @@ function inboxSyncPrayers(){
     var raw = S.session && S.session.today;
     var list = Array.isArray(raw) ? raw : ((raw && raw.prayers) || []);
     var now = new Date(), hm = ('0'+now.getHours()).slice(-2)+':'+('0'+now.getMinutes()).slice(-2);
-    var day = (window.NOTIFQ && NOTIFQ.iso) ? NOTIFQ.iso(now) : '';
+    var day = (window.NOTIF && typeof NOTIF.iso==='function') ? NOTIF.iso(now) : '';
     list.forEach(function(p){
       if (!p || p.recordedAt) return;
       if (!p.adhan || p.adhan > hm) return;
@@ -5261,7 +5276,7 @@ function inboxSyncWeekly(){
   if (!S.adminToken) return;
   var d = new Date();
   if (d.getDay() !== 5 || d.getHours() < 19) return;
-  var wk = (window.NOTIFQ && NOTIFQ.iso) ? NOTIFQ.iso(d) : '';
+  var wk = (window.NOTIF && typeof NOTIF.iso==='function') ? NOTIF.iso(d) : '';
   inboxAdd({id:'wk-'+wk, ts:Date.now(), kind:'weekly', read:false,
     title:'ملخص الأسبوع جاهز', body:'اضغط يفتح السجلات ويطلعلك PDF', ref:{}});
 }
@@ -5337,6 +5352,7 @@ function refreshSupervisorReminder(){
   if (!S.adminToken) return;
   computeMissing().then(function(names){
     if (names === null) return;
+    try{ if (window.NOTIF && typeof NOTIF.setSupervisorReminder==='function') NOTIF.setSupervisorReminder(names) }catch(e){}
   }).catch(function(){});
 }
 

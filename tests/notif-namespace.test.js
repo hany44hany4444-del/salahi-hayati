@@ -15,9 +15,9 @@ ok('التطبيق بيستخدم NOTIFQ', /var\s+NOTIFQ\s*=\s*\{/.test(app), 'N
 // ٢) النداء محمي بفحص نوع الدالة
 ok('النداء محمي بـtypeof', /if\s*\(\s*window\.NOTIF\s*&&\s*typeof\s+NOTIF\.init\s*===\s*'function'\s*\)\s*NOTIF\.init\(/.test(app), 'guard missing');
 
-// ٣) مفيش نداءات تانية داخلة على notify.js (عشان مايبقاش فيه جدولة مكررة)
+// ٣) نداءات notify.js التانية موجودة ومحمية بنوع (وظايف حقيقية: صلاة، أسبوعي، تذكير المشرف)
 ['schedulePrayers','scheduleWeekly','setSupervisorReminder'].forEach(function(fn){
-  ok('مفيش NOTIF.'+fn+' في app.html', app.indexOf('NOTIF.'+fn+'(')<0, 'still called');
+  ok('NOTIF.'+fn+' موجود ومحمي', new RegExp("typeof NOTIF\\."+fn+"==='function'\\s*\\)?\\s*NOTIF\\."+fn+"\\(").test(app), 'not guarded/found');
 });
 
 // ٤) notify.js لسه بيصدّر init (يعني الحماية مش بتقفل الإشعارات)
