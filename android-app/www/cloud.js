@@ -482,7 +482,9 @@
         if (had && !reset) return {ok:false, error:'الحساب ده عليه كلمة سر بالفعل'};
         return hashName(un).then(function(h){
           return db.collection('loginmap').doc(h).get().then(function(d){
-            if (d && d.exists && String(((d.data()||{}).u)||'') !== uidTag(u.uid)) return {ok:false, error:'اسم المستخدم ده محجوز — جرّب غيره'};
+            var _dm = (d && d.exists) ? (d.data()||{}) : null;
+            var _tag = _dm ? String(_dm.u || _dm.uid || '') : '';
+            if (_dm && _tag !== uidTag(u.uid) && _tag !== String(u.uid)) return {ok:false, error:'اسم المستخدم ده محجوز — جرّب غيره'};
             var email = had ? String(u.email||'') : ('u' + h.slice(0,20) + '@salahi.app');
             var setPw = had
               ? u.updatePassword(pw).catch(function(e){
@@ -2276,7 +2278,8 @@
         return Promise.all(needCount.map(function(g){
           return db.collection('groups').doc(g.id).collection('children').get().then(function(q){
             kids[g.id]=q.size;
-            try{ db.collection('groups').doc(g.id).update({kidsCount:q.size}).catch(function(){}) }catch(e){}
+            // التصحيح التلقائي للعدّاد للمالك/المدير بس (المشرف ما يقدرش يكتبه)
+            if (admin){ try{ db.collection('groups').doc(g.id).update({kidsCount:q.size}).catch(function(){}) }catch(e){} }
             return q.size;
           }).catch(function(){ kids[g.id]=kids[g.id]||0; return 0 });
         })).then(function(){
