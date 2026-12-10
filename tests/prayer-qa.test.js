@@ -292,7 +292,10 @@ function seedChild(){
   // ===== 34) تنزيل أحدث نسخة من جوه التطبيق، من غير رقم نسخة في اللينك =====
   ok('T34 لينك ثابت لأحدث نسخة (latest/download)', /releases\/latest\/download\/app-release\.apk/.test(h2) && !/download\/apk-\d+/.test(h2));
   ok('T34b لينك التنزيل في صفحة الحساب وشاشة الدخول', (h2.match(/APK_URL/g)||[]).length>=3);
-  ok('T34c النسخة الحالية معروضة', /الإصدار اللي على الجهاز/.test(h2) && /verLbl/.test(h2));
+  ok('T34c التنبيه الأحمر هو زرار التحديث', /اضغط للتحديث/.test(h2) && /<a href="'\+APK_URL\+'" target="_blank" rel="noopener" style="display:block;color:#a4362b/.test(h2));
+  ok('T34d التنبيه بيختفي لما النسخة تتطابق', /else if \(S\.updateAvail\)\{ S\.updateAvail = 0;/.test(h2));
+  ok('T34e مفيش كارت تنزيل مكرر في صفحة الحساب', h2.indexOf('نزّل أحدث نسخة')<0);
+  ok('T34f نسخة صغيرة ظاهرة في شاشة الدخول', /verLbl/.test(h2));
   // ===== 32) الشات مايفضلش ساكت: رد محلي + رسالة لو حصلت مشكلة + سقف ٢٠ ثانية =====
   ok('T32 رد المساعد بيبان محليًا لو الكتابة فشلت', /function showBotLocal\(/.test(h2) && /paintMsgs\(ms\)/.test(h2));
   ok('T32b فيه رسالة بديلة بدل السكوت', /var QA_FAIL = 'معلش، حصلت مشكلة وأنا برد/.test(h2) && /showBotLocal\(QA_FAIL\)/.test(h2));

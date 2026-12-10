@@ -552,6 +552,7 @@ function checkLatest(){
         var live = parseInt(String((j&&j.v)||'').replace(/[^0-9]/g,''),10) || 0;
         var mine = parseInt(String(window.APP_VERSION||'').replace(/[^0-9]/g,''),10) || 0;
         if (live && mine && live > mine){ S.updateAvail = live; if (S.view==='login'||S.view==='adminHome'||S.view==='home'||S.view==='profile') render() }
+        else if (S.updateAvail){ S.updateAvail = 0; if (S.view==='login'||S.view==='adminHome'||S.view==='home'||S.view==='profile') render() }
       }).catch(function(){});
   }catch(e){}
 }
@@ -1831,10 +1832,6 @@ function viewProfile(){
       '<div id="profNameMsg" class="hint" style="margin-top:6px;min-height:14px"></div>'+
       '<div style="margin-top:8px"><button class="btn" id="profNameSave" type="button">حفظ الاسم</button></div></div>'+
     '<div class="card"><h2 style="font-size:17px;color:var(--green);margin-bottom:8px">الدخول</h2>'+cred+'</div>'+
-    '<div class="card"><h2 style="font-size:17px;color:var(--green);margin-bottom:6px">التطبيق</h2>'+
-      '<p class="hint">الإصدار اللي على الجهاز: <b dir="ltr">'+esc(String(window.APP_VERSION||''))+'</b></p>'+
-      '<div style="margin-top:8px"><a class="btn sm ghost" href="'+APK_URL+'" target="_blank" rel="noopener" style="width:auto;padding:9px 16px;display:inline-block;text-decoration:none">نزّل أحدث نسخة</a></div>'+
-      updateBannerHtml()+'</div>'+
     '<div class="card"><h2 style="font-size:17px;color:var(--green);margin-bottom:6px">الخروج</h2>'+
       '<p class="hint">هترجع لشاشة الدخول (كود/حساب). التسجيلات المحفوظة على الموبايل مش هتتمسح.</p>'+
       '<div style="margin-top:8px"><button class="btn ghost" id="profLogout" type="button">تسجيل خروج</button></div></div>'+
@@ -2058,8 +2055,8 @@ function loadingHtml(text){
 // بانر التحديث من مكان واحد، عشان مايبقاش فيه نسختين ممكن يختلفوا
 function updateBannerHtml(){
   if (!S.updateAvail) return '';
-  return '<span style="display:block;color:#a4362b;font-weight:800;margin-top:4px">فيه نسخة أحدث ('+esc(String(S.updateAvail))+') — '+
-    '<a href="'+APK_URL+'" target="_blank" rel="noopener" style="color:#a4362b;text-decoration:underline">نزّلها من هنا</a></span>';
+  return '<a href="'+APK_URL+'" target="_blank" rel="noopener" style="display:block;color:#a4362b;font-weight:800;margin-top:4px;text-decoration:none">'+
+    'فيه نسخة أحدث ('+esc(String(S.updateAvail))+') — اضغط للتحديث</a>';
 }
 function homeStatusHtml(){
   if (S.homeLoading) return '<p class="hint" id="homeStatus" style="display:flex;align-items:center;gap:7px;margin:8px 2px 0">'+
