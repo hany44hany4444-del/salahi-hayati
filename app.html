@@ -3175,13 +3175,16 @@ function forgotPass(){
 
 // دخول طالب بكود: لازم كل أثر لهوية المالك/المشرف يتشال من الذاكرة والتخزين، وإلا التطبيق يفتح لوحة التحكم بجلسة طالب
 function dropAdminIdentity(){
+  // مفتاح الكاش مربوط بتوكن الإدارة — لازم يتقري قبل ما التوكن يتشال
+  var oldHomeKey = '';
+  try{ oldHomeKey = homeCacheKey() }catch(e){}
   S.adminToken=null; S.adminName=''; S.role='child'; S.home=null; S.myDay=null; S.myGid=''; S.group=null; S.groupId=null;
   chReset();
   try{ localStorage.removeItem('salah_admin') }catch(e){}
   try{ sessionStorage.removeItem('salah_admin') }catch(e){}
   // كاش لوحة الإدارة كان بيفضل على الجهاز، فطالب يدخل بعده يشوف لوحة المالك بجروباته
+  if (oldHomeKey){ try{ localStorage.removeItem(oldHomeKey) }catch(e){} }
   try{ localStorage.removeItem(homeCacheKey()) }catch(e){}
-  try{ sessionStorage.removeItem('salah_try_home') }catch(e){}
 }
 function doLogin(){
   S.loginVia = 'code';
