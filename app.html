@@ -3964,11 +3964,14 @@ function showBotLocal(txt){
 }
 var QA_FAIL = 'معلش، حصلت مشكلة وأنا برد. جرّب تبعت تاني بعد لحظة.';
 function askAssistant(txt, kind, cls){
-  var gid = CH.gid || (S.group&&S.group.group&&S.group.group.id) || S.groupId || '';
+  var gid = CH.gid || (S.group&&S.group.group&&S.group.group.id) || S.groupId || S.myGid || '';
   // المالك والمشرف داخلين بـadminToken مش S.token — قبل كده النداء كان بيرجع ساكت من غير أي أثر
   var tok = S.token || S.adminToken || '';
-  if (!gid || !tok || !String(txt||'').trim()) return;
-  var key = String(tok)+'|'+gid;
+  // الطالب مش معاه groupId على الجهاز خالص (الغرفة بتفتح بـnull، وS.groupId/S.myGid فاضيين).
+  // القاعدة في السيرفر بتعرف مجموعته من عضويته (gidFor بيرجع m.groupId)، فمن غير gid النداء بيكمل.
+  // قبل كده الشرط كان بيرجّع ساكت على طول، فالمراقب ماكانش بيتنده أصلًا لأي طالب.
+  if (!tok || !String(txt||'').trim()) return;
+  var key = String(tok)+'|'+(gid||'-');
   // رسالة واحدة = نداء واحد. ولو نداء علّق أكتر من ٨ ثواني، الحارس بيفك لوحده (مايقفلش الشات)
   if (QA_BUSY[key] && (Date.now()-QA_BUSY[key]) < 8000) return;
   QA_BUSY[key] = Date.now();
@@ -3985,7 +3988,8 @@ function askAssistant(txt, kind, cls){
     // سكوت مقصود (مفيش حاجة تتقال) مش مشكلة. إنما رفض/تعليق = لازم رسالة
     else if (failed || !r || r.ok === false) showBotLocal(QA_FAIL);
   };
-  var arg = {token:tok, text:txt, groupId:gid, kind:kind||'text'};
+  var arg = {token:tok, text:txt, kind:kind||'text'};
+  if (gid) arg.groupId = gid;
   if (cls) arg.cls = {intent:cls.intent, prayer:cls.prayer||''};
   // ٢٠ ثانية سقف: لو النداء علّق، الطفل يشوف رسالة مش علامة انتظار
   setTyping(true, 'مراقب');
