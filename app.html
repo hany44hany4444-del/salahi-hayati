@@ -137,6 +137,14 @@
   .msg.bot .who{color:#8a6a12;text-align:center}
   .msg .tag{display:inline-block;font-size:9.5px;font-weight:800;background:#0b6b4f;color:#fff;border-radius:6px;padding:1px 5px;margin-inline-start:4px;vertical-align:middle}
   .msg.bot .tag{background:#c79a24}
+  .msg.typing{padding:8px 12px 10px;min-width:74px}
+  .msg.typing .who{margin-bottom:4px}
+  .msg.typing .dots{display:inline-flex;gap:4px;align-items:center;height:10px}
+  .msg.typing .dots i{width:6px;height:6px;border-radius:50%;background:#b08a2a;opacity:.35;animation:qadot 1.1s infinite}
+  .msg.typing .dots i:nth-child(2){animation-delay:.18s}
+  .msg.typing .dots i:nth-child(3){animation-delay:.36s}
+  @keyframes qadot{0%,60%,100%{opacity:.3;transform:translateY(0)}30%{opacity:1;transform:translateY(-2px)}}
+  @media (prefers-reduced-motion: reduce){ .msg.typing .dots i{animation:none;opacity:.6} }
   .msg.stkmsg{background:transparent;box-shadow:none;padding:0}
   .msg.stkmsg .who{display:none}
   .msg.stkmsg .at{justify-content:flex-end}
@@ -1437,7 +1445,7 @@ function msgHtml(m, me, delAttr, tapDm){
   var nmTxt = personName(m.uid, m.name);
   var nm = (me && !bot) ? '' : ('<span class="mname'+(tapDm?' tapname':'')+'" style="color:'+mnameColor(m.uid)+'"'+
       (tapDm?(' data-dm="'+esc(m.uid||'')+'" data-name="'+esc(nmTxt)+'"'):'')+'>'+esc(nmTxt)+
-        (bot?' <span class="tag">'+(kind==='bless'?'آلي':'تطبيق')+'</span>':'')+'</span>');
+        '</span>');
   var at = '<div class="at"><span class="mtime">'+esc(m.time)+'</span>'+(ticks||'')+'</div>';
   return '<div class="msg '+(me?'me':'')+(bot?' bot':'')+(kind==='sticker'?' stkmsg':'')+'" data-mid="'+esc(m.id)+'">'+
     (me && !bot ? '' : av)+
@@ -3645,6 +3653,18 @@ function chPull(first){
     var list = r.messages || [];
     var sig = list.length ? (list.length + ':' + list[list.length-1].id) : '0';
     if (sig !== CH.last || first){
+      // صوت الاستقبال: رسالة جديدة من حد تاني — مش أول فتح ومش رسايلي
+      try{
+        var known = CH._ids || {}; var fresh = false;
+        for (var q=0;q<list.length;q++){
+          var mm=list[q];
+          if (!mm || known[mm.id]) continue;
+          known[mm.id]=1;
+          if (!first && mm.uid && String(mm.uid)!==String(CH.token)) fresh = true;
+        }
+        CH._ids = known;
+        if (fresh) sfxRecv();
+      }catch(e){}
       CH.last = sig; CH.msgs = list;
       paintMsgs(list);
       if (S.view==='pmsgs') render();
@@ -3825,6 +3845,47 @@ function qaMaybeLocal(txt){
   return /صلا|صلي|فجر|ظهر|عصر|مغرب|عشاء|فاضل|باقي|متى|متي|امتى|امتي|امته|وقت|مواعيد|مواقيت|ساعة|ساعه|سجل|ترتيب|كام|فاتني|ناقص/.test(n);
 }
 function qaIsAsk(cls){ return !!(cls && ['time_question','record_question','rank_question'].indexOf(cls.intent)>=0) }
+// مؤشر «يكتب…»: عنصر واحد في الشات، بيتشال في نفس البلوك اللي بيفك الحارس
+function setTyping(on, who){
+  try{
+    var box=$('msgs'); if (!box) return;
+    var el=$('qaTyping');
+    if (!on){ if (el && el.parentNode) el.parentNode.removeChild(el); return }
+    if (!el){
+      el=document.createElement('div');
+      el.id='qaTyping'; el.className='msg bot typing';
+      el.innerHTML='<span class="who">'+esc(who||'مراقب')+'</span><span class="dots"><i></i><i></i><i></i></span>';
+      box.appendChild(el);
+    }
+    box.scrollTop = box.scrollHeight;
+  }catch(e){}
+}
+// أصوات خفيفة من غير أي ملفات: نغمة قصيرة بالويب أوديو، وبتحترم صامت/فوليوم الجهاز
+var SFX = {ctx:null};
+function sfxCtx(){
+  try{
+    if (!SFX.ctx){ var C = window.AudioContext || window.webkitAudioContext; if (!C) return null; SFX.ctx = new C() }
+    if (SFX.ctx.state==='suspended'){ try{ SFX.ctx.resume() }catch(e){} }
+    return SFX.ctx;
+  }catch(e){ return null }
+}
+function sfxTone(freqs, dur, vol){
+  var c=sfxCtx(); if (!c) return;
+  try{
+    var t0=c.currentTime;
+    for (var i=0;i<freqs.length;i++){
+      var o=c.createOscillator(), g=c.createGain(), st=t0+i*0.085;
+      o.type='sine'; o.frequency.value=freqs[i];
+      g.gain.setValueAtTime(0, st);
+      g.gain.linearRampToValueAtTime(vol, st+0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, st+dur);
+      o.connect(g); g.connect(c.destination); o.start(st); o.stop(st+dur+0.03);
+    }
+  }catch(e){}
+}
+function sfxSend(){ sfxTone([620, 880], 0.09, 0.03) }     // رسالة طلعت
+function sfxRecv(){ sfxTone([784, 1046], 0.12, 0.04) }    // رد وصل
+
 // رد المساعد لازم يبان في الشات حتى لو الكتابة في قاعدة البيانات فشلت أو النداء اتأخر
 function showBotLocal(txt){
   var t = String(txt||'').trim(); if (!t) return;
@@ -3855,7 +3916,8 @@ function askAssistant(txt, kind, cls){
   var end = function(r, failed){
     if (settled) return; settled = true;
     if (to) clearTimeout(to);
-    QA_BUSY[key] = 0;
+    // الحارس ومؤشر «يكتب» بيتقفلوا مع بعض دايمًا — مايقدروش يختلفوا
+    QA_BUSY[key] = 0; setTyping(false);
     var ans = (r && r.answer) ? String(r.answer) : '';
     if (ans) showBotLocal(ans);
     if (r && r.handled) setTimeout(function(){ try{ chPull(true) }catch(e){} }, 250);
@@ -3865,6 +3927,7 @@ function askAssistant(txt, kind, cls){
   var arg = {token:S.token, text:txt, groupId:gid, kind:kind||'text'};
   if (cls) arg.cls = {intent:cls.intent, prayer:cls.prayer||''};
   // ٢٠ ثانية سقف: لو النداء علّق، الطفل يشوف رسالة مش علامة انتظار
+  setTyping(true, 'مراقب');
   to = setTimeout(function(){ try{ end({ok:false}, true) }catch(e){} }, 20000);
   try{
     API.call('ask', arg).then(function(r){ end(r, false) }).catch(function(){ end(null, true) });
@@ -3884,6 +3947,7 @@ function sendMsg(){
   chCall(chSendName(), payload).then(function(r){
     if (!r||!r.ok){ toast((r&&r.error)||'الرسالة مبعتتش'); if(el) el.value=txt; return }
     REPLY=null; setReplyStrip();
+    try{ sfxSend() }catch(e){}
     chPull(true);
     // مراقب يرد بس على سؤال عن الصلاة/السجل/الترتيب أو لو الكلام بيناديه بالاسم
     if (chSendName()==='chatSend' && qaMaybeLocal(txt)) askAssistant(txt, 'text');
@@ -4187,7 +4251,7 @@ function chatMic(){
           };
           if (data.length>780000){ toast('التسجيل طويل للشات — بيتحفظ في السجل بس'); after(); return }
           chCall(chSendName(), {kind:'voice', media:data, dur:sec+'ث', text:cap, prayer:pr}).then(function(r){
-            if(!r||!r.ok){ toast((r&&r.error)||'الصوت مبعتش') } else { chatOk=true; chPull(true) }
+            if(!r||!r.ok){ toast((r&&r.error)||'الصوت مبعتش') } else { chatOk=true; try{ sfxSend() }catch(e){}; chPull(true) }
             after();
           }).catch(function(er){ toast((er&&er.message)||'الصوت مبعتش'); after() });
         };

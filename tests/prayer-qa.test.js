@@ -283,6 +283,12 @@ function seedChild(){
   ok('T30g مفيش طبقة إعادة كتابة للنص بعد التفريغ', !/egySpell|EGY_SPELL|replaceSpell/.test(h2));
   ok('T31 الاسم «ملخص المراقب» ومفيش «ملخص جروك»', /ملخص المراقب/.test(h2) && !/ملخص جروك/.test(h2));
   ok('T31b حارس التزامن بيفك لوحده', /\(Date\.now\(\)-QA_BUSY\[key\]\) < 8000/.test(h2));
+  // ===== 33) مؤشر «يكتب» والأصوات والاسم في الشات =====
+  ok('T33 مؤشر «يكتب» بيتقفل مع الحارس في نفس البلوك', /QA_BUSY\[key\] = 0; setTyping\(false\);/.test(h2) && /setTyping\(true, 'مراقب'\)/.test(h2));
+  ok('T33b صوت إرسال وصوت استقبال', /function sfxSend\(\)/.test(h2) && /function sfxRecv\(\)/.test(h2) && /sfxRecv\(\)/.test(h2) && /sfxSend\(\)/.test(h2));
+  ok('T33c الأصوات من غير ملفات (ويب أوديو)', /AudioContext/.test(h2) && !/new Audio\(.{0,20}\.mp3/.test(h2));
+  ok('T33d اسم البوت «مراقب» من غير بادج «آلي» ولا تكرار للاسم', h2.indexOf("'آلي'")<0 && h2.indexOf("'تطبيق'")<0);
+  ok('T33e مفيش «المساعد الآلي» في أي نص', h2.indexOf('المساعد الآلي')<0);
   // ===== 32) الشات مايفضلش ساكت: رد محلي + رسالة لو حصلت مشكلة + سقف ٢٠ ثانية =====
   ok('T32 رد المساعد بيبان محليًا لو الكتابة فشلت', /function showBotLocal\(/.test(h2) && /paintMsgs\(ms\)/.test(h2));
   ok('T32b فيه رسالة بديلة بدل السكوت', /var QA_FAIL = 'معلش، حصلت مشكلة وأنا برد/.test(h2) && /showBotLocal\(QA_FAIL\)/.test(h2));
