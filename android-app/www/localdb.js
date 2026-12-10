@@ -25,9 +25,11 @@
     });
   }
   window.LDB = {
-    get: function(k){ return run('readonly', function(st){ return st.get(k) }).catch(function(){ return null }) },
-    put: function(k, v){ return run('readwrite', function(st){ st.put(v, k) }).catch(function(){ return null }) },
-    del: function(k){ return run('readwrite', function(st){ st.delete(k) }).catch(function(){}) },
+    lastErr: null,
+    // فشل التخزين لازم يبان: بدل ما نرجّع null ونخلي اللي المستخدم فاكره محفوظ يتبخر
+    get: function(k){ return run('readonly', function(st){ return st.get(k) }).catch(function(e){ LDB.lastErr = 'get:'+((e&&e.message)||e); try{ console.warn('[LDB]', LDB.lastErr) }catch(_){}; return null }) },
+    put: function(k, v){ return run('readwrite', function(st){ st.put(v, k) }).catch(function(e){ LDB.lastErr = 'put:'+((e&&e.message)||e); try{ console.warn('[LDB]', LDB.lastErr) }catch(_){}; return null }) },
+    del: function(k){ return run('readwrite', function(st){ st.delete(k) }).catch(function(e){ LDB.lastErr = 'del:'+((e&&e.message)||e); try{ console.warn('[LDB]', LDB.lastErr) }catch(_){} }) },
     clearPrefix: function(p, keep){
       return open().then(function(db){
         return new Promise(function(res){
@@ -40,7 +42,7 @@
           };
           t.oncomplete = function(){ res(true) };
         });
-      }).catch(function(){});
+      }).catch(function(e){ LDB.lastErr = 'clearPrefix:'+((e&&e.message)||e); try{ console.warn('[LDB]', LDB.lastErr) }catch(_){} });
     },
     keys: function(p){
       return open().then(function(db){

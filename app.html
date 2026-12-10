@@ -3827,9 +3827,10 @@ function chPull(first){
     var have = {}; base.forEach(function(m){ if (m && m.id) have[m.id]=1 });
     var add = list.filter(function(m){ return m && m.id && !have[m.id] });
     var merged = base.concat(add).sort(function(a,b){ return (a.ts||0)-(b.ts||0) });
-    if (list.length && merged.length){
-      // أي رسالة عندنا جوه نطاق اللي رجع ومش موجودة في الرد = اتمسحت
-      var minTs = list[0].ts||0;
+    // فلتر المسح بيشتغل على القراءة الكاملة بس — القراءة الجزئية (after) ممكن تمسح رسايل بسبب فرق توقيت
+    if (_full && list.length && merged.length){
+      // أقدم وقت في الرد (مش أول عنصر: الترتيب مش مضمون)
+      var minTs = list.reduce(function(x,m){ return Math.min(x, (m&&m.ts)||x) }, list[0].ts||0);
       var ids = {}; list.forEach(function(x){ ids[x.id]=1 });
       merged = merged.filter(function(m){ return !(m && (m.ts||0) >= minTs && !ids[m.id]) });
       // واللي موجودة في الاتنين بناخد نسخة السيرفر (seen / نص معدّل)

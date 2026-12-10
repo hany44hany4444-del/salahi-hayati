@@ -482,7 +482,7 @@
         if (had && !reset) return {ok:false, error:'الحساب ده عليه كلمة سر بالفعل'};
         return hashName(un).then(function(h){
           return db.collection('loginmap').doc(h).get().then(function(d){
-            if (d && d.exists && String(((d.data()||{}).uid)||'') !== u.uid) return {ok:false, error:'اسم المستخدم ده محجوز — جرّب غيره'};
+            if (d && d.exists && String(((d.data()||{}).u)||'') !== uidTag(u.uid)) return {ok:false, error:'اسم المستخدم ده محجوز — جرّب غيره'};
             var email = had ? String(u.email||'') : ('u' + h.slice(0,20) + '@salahi.app');
             var setPw = had
               ? u.updatePassword(pw).catch(function(e){
@@ -492,7 +492,7 @@
               : u.linkWithCredential(firebase.auth.EmailAuthProvider.credential(email, pw));
             return setPw.then(function(){
               var atv = reset ? Math.max(Date.now(), Number(mem.credRev||0)+1) : Date.now();
-              return db.collection('loginmap').doc(h).set({email:email, uid:u.uid, at:atv}).then(function(){
+              return db.collection('loginmap').doc(h).set({e:encMail(email), u:uidTag(u.uid), at:atv}).then(function(){
                 return db.collection('members').doc(u.uid).update({username:un}).catch(function(){ return null }).then(function(){
                   return {ok:true, username:un, reset:reset};
                 });
@@ -515,7 +515,8 @@
     return hashName(un).then(function(h){
       return db.collection('loginmap').doc(h).get().then(function(d){
         if (!d || !d.exists) return {ok:false, error:'اسم المستخدم أو كلمة السر غلط'};
-        var email = String((d.data()||{}).email||'');
+        var _dd = d.data() || {};
+        var email = String(_dd.e ? decMail(_dd.e) : (_dd.email||''));
         if (!email) return {ok:false, error:'اسم المستخدم أو كلمة السر غلط'};
         return auth.signInWithEmailAndPassword(email, pw).then(function(cr){
           var u = (cr && cr.user) || auth.currentUser;
@@ -1417,7 +1418,9 @@
     var after = (arg && arg.after) || 0;
     var lite = !!(arg && arg.lite);   // من غير ميديا: الميديا بتتجاب لما الرسالة تتفتح
     return requireMember(uid).then(function(m){
-      var col = db.collection('groups').doc(gidFor(m,arg)||'__no_group__').collection('chat');
+      var _cg = gidFor(m,arg);
+      if (!_cg) return {ok:false, error:'no-group', messages:[]};
+      var col = db.collection('groups').doc(_cg).collection('chat');
       var q = col.orderBy('ts');
       var last = 0;
       if (after){
@@ -1588,7 +1591,9 @@
     var uid = arg && arg.token, ids = (arg&&arg.ids)||[];
     if (!ids.length) return Promise.resolve({ok:true});
     return requireMember(uid).then(function(m){
-      var col = db.collection('groups').doc(gidFor(m,arg)||'__no_group__').collection('chat');
+      var _cg = gidFor(m,arg);
+      if (!_cg) return {ok:false, error:'no-group', messages:[]};
+      var col = db.collection('groups').doc(_cg).collection('chat');
       return Promise.all(ids.slice(0,30).map(function(id){
         return col.doc(id).update({seen: firebase.firestore.FieldValue.arrayUnion(uid)}).catch(function(){});
       })).then(function(){ return {ok:true} });
@@ -1993,12 +1998,36 @@
     if (c==='auth/operation-not-allowed') return 'دخول اسم المستخدم وكلمة السر مش مفعّل.';
     return (e && e.message) || 'حصلت مشكلة';
   }
+  // loginmap مقروء من غير تسجيل دخول (عشان الدخول باسم المستخدم)، فمش بنخزّن بريد صريح
+  var _MK = 'salahi-loginmap-2026';
+  function encMail(e){
+    var s='', i, k=_MK;
+    for (i=0;i<String(e).length;i++) s += String.fromCharCode(String(e).charCodeAt(i) ^ k.charCodeAt(i % k.length));
+    try{ return btoa(unescape(encodeURIComponent(s))) }catch(_){ return '' }
+  }
+  function decMail(t){
+    try{
+      var s = decodeURIComponent(escape(atob(String(t)))), o='', k=_MK;
+      for (var i=0;i<s.length;i++) o += String.fromCharCode(s.charCodeAt(i) ^ k.charCodeAt(i % k.length));
+      return o;
+    }catch(e){ return '' }
+  }
+  // بصمة غير قابلة للرجوع للـuid — للتحقق إن الاسم صاحبه هو
+  function uidTag(uid){
+    var s=String(uid||''), h=0;
+    for (var i=0;i<s.length;i++) h = (h*31 + s.charCodeAt(i)) | 0;
+    return 'u'+(h>>>0).toString(36);
+  }
+
   function emailOf(login){
     var v = String(login||'').trim();
     if (v.indexOf('@') > -1) return Promise.resolve(v.toLowerCase());
     return hashName(v).then(function(h){
       return db.collection('loginmap').doc(h).get().then(function(d){
-        return d.exists ? String(d.data().email||'').toLowerCase() : '';
+        if (!d.exists) return '';
+        var dd = d.data() || {};
+        var em = dd.e ? decMail(dd.e) : String(dd.email||'');   // توافق مع المستندات القديمة
+        return String(em||'').toLowerCase();
       });
     }).catch(function(){ return '' });
   }
@@ -2018,7 +2047,7 @@
       var batch = db.batch();
       batch.set(db.collection('members').doc(u.uid), {role:'owner', name:name, username:username, email:email, groupIds:[], code:'', createdAt:Date.now()});
       batch.set(db.collection('meta').doc('owner'), {uid:u.uid, name:name, email:email, username:username, at:Date.now()});
-      batch.set(db.collection('loginmap').doc(h), {email:email, at:Date.now()});
+      batch.set(db.collection('loginmap').doc(h), {e:encMail(email), u:uidTag(u.uid), at:Date.now()});
       return batch.commit().then(function(){
         pendClear();
         return {ok:true, token:u.uid, role:'owner', name:name};

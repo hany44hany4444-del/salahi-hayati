@@ -42,7 +42,11 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used','usedBy','usedAt','groupIds']);
       allow update: if isAdmin();
       // المالك والمديرين يحذفوا أي كود، وصاحب الكود يقدر يحذف كوده هو (حذف حسابي)
-      allow delete: if isAdmin() || (signedIn() && code == me().get('code', ''));
+      allow delete: if isAdmin()
+        || (signedIn() && code == me().get('code', ''))
+        || (signedIn() && isSupOf(resource.data.get('groupId', ''))
+            && resource.data.get('role', '') == 'child'
+            && resource.data.get('used', false) == false);
     }
 
     // الأعضاء: كل واحد بيقرا نفسه، والمدير بيقرا الكل. الإنشاء بكود صالح، والمالك بجيميله المتأكد
@@ -132,7 +136,11 @@ service cloud.firestore {
       allow create: if signedIn()
         && request.auth.uid in request.resource.data.members
         && request.resource.data.members.size() == 2
-        && request.resource.data.members[0] != request.resource.data.members[1];
+        && request.resource.data.members[0] != request.resource.data.members[1]
+        // المعرّف لازم يكون هو الزوج نفسه مرتب أبجديًا — مفيش كونتينر بين اتنين تانيين
+        && pairId == (request.resource.data.members[0] < request.resource.data.members[1]
+              ? request.resource.data.members[0] + '__' + request.resource.data.members[1]
+              : request.resource.data.members[1] + '__' + request.resource.data.members[0]);
       allow update: if signedIn()
         && request.auth.uid in resource.data.members
         && request.resource.data.members == resource.data.members;
@@ -168,6 +176,9 @@ service cloud.firestore {
       // المشرف يزوّد أو ينقّص واحد بس — مش أي رقم يحبه
       allow update: if isSupOf(gid)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['kidsCount'])
+        && request.resource.data.kidsCount is int
+        && request.resource.data.kidsCount >= 0
+        && request.resource.data.kidsCount <= 500
         && (request.resource.data.kidsCount == resource.data.get('kidsCount', 0) + 1
             || request.resource.data.kidsCount == resource.data.get('kidsCount', 1) - 1);
 
@@ -176,7 +187,14 @@ service cloud.firestore {
         allow get: if isAdmin() || isSupOf(gid)
           || (isChildOf(gid) && (resource.data.uid == request.auth.uid || resource == null));
         allow list: if isAdmin() || isSupOf(gid);
-        allow create, delete: if isAdmin() || isSupOf(gid);
+        allow create: if isAdmin()
+          || (isSupOf(gid)
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','code','used','createdAt','by'])
+              && request.resource.data.get('name', '') is string
+              && request.resource.data.get('name', '').size() >= 2
+              && request.resource.data.get('name', '').size() <= 40
+              && request.resource.data.get('code', '') is string);
+        allow delete: if isAdmin() || isSupOf(gid);
         // الطفل يعلّم سطره هو بس إنه اتفتح
         allow update: if isAdmin() || isSupOf(gid)
           || (isChildOf(gid)
@@ -192,9 +210,10 @@ service cloud.firestore {
         // المالك/المدير يقدر يكتب سطر أي طفل — لازم لنقل الطفل بسجلاته بين الجروبات
         allow create: if isAdmin()
           || ((isChildOf(gid) || isSupOf(gid)) && request.resource.data.uid == request.auth.uid);
-        allow update: if isAdmin() || isSupOf(gid)
+        // المشرف قراءة بس — مفيش تعديل ولا مسح لسجل صلاة طفل
+        allow update: if isAdmin()
           || (isChildOf(gid) && resource.data.uid == request.auth.uid);
-        allow delete: if isAdmin() || isSupOf(gid);
+        allow delete: if isAdmin();
       }
 
       match /chat/{msgId} {
@@ -237,12 +256,20 @@ service cloud.firestore {
               || isAdmin()
               || (isSupOf(gid)
                   && request.resource.data.get('role', '') == 'child'
+                  && exists(/databases/$(db)/documents/members/$(puid))
+                  && get(/databases/$(db)/documents/members/$(puid)).data.get('role', '') == 'child'
+                  && get(/databases/$(db)/documents/members/$(puid)).data.get('groupId', '') == gid
                   && (!exists(/databases/$(db)/documents/groups/$(gid)/people/$(puid))
                       || resource.data.get('role', '') == 'child')))
           && (isAdmin() || isSupOf(gid) || isChildOf(gid))
           && request.resource.data.get('name', '').size() < 60
           && request.resource.data.get('role', '') in ['child','supervisor','manager','owner'];
-        allow delete: if isAdmin() || isSupOf(gid);
+        // المشرف يمسح سطور أطفال مجموعته بس — مش المالك ولا مشرف تاني
+        allow delete: if isAdmin()
+          || (isSupOf(gid)
+              && exists(/databases/$(db)/documents/members/$(puid))
+              && get(/databases/$(db)/documents/members/$(puid)).data.get('role', '') == 'child'
+              && get(/databases/$(db)/documents/members/$(puid)).data.get('groupId', '') == gid);
       }
     }
 
@@ -256,8 +283,9 @@ service cloud.firestore {
 
     // الغرفة الإدارية: مديرين ومشرفين بس، والأطفال ممنوعين
     match /staffchat/{msgId} {
-      allow read, create, update: if isStaff() && request.resource.data.uid == request.auth.uid;
       allow read: if isStaff();
+      allow create: if isStaff() && request.resource.data.uid == request.auth.uid;
+      // التعديل: صاحب الرسالة يعلّم «مقروء» بس — مش يغيّر نص
       allow update: if isStaff() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen']);
       allow delete: if isStaff();
     }
