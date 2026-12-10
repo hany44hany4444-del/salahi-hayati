@@ -494,7 +494,7 @@
               : u.linkWithCredential(firebase.auth.EmailAuthProvider.credential(email, pw));
             return setPw.then(function(){
               var atv = reset ? Math.max(Date.now(), Number(mem.credRev||0)+1) : Date.now();
-              return db.collection('loginmap').doc(h).set({e:encMail(email), u:uidTag(u.uid), at:atv}).then(function(){
+              return db.collection('loginmap').doc(h).set({e:encMail(email), u:uidTag(u.uid), uid:u.uid, at:atv}).then(function(){
                 return db.collection('members').doc(u.uid).update({username:un}).catch(function(){ return null }).then(function(){
                   return {ok:true, username:un, reset:reset};
                 });
@@ -2049,7 +2049,7 @@
       var batch = db.batch();
       batch.set(db.collection('members').doc(u.uid), {role:'owner', name:name, username:username, email:email, groupIds:[], code:'', createdAt:Date.now()});
       batch.set(db.collection('meta').doc('owner'), {uid:u.uid, name:name, email:email, username:username, at:Date.now()});
-      batch.set(db.collection('loginmap').doc(h), {e:encMail(email), u:uidTag(u.uid), at:Date.now()});
+      batch.set(db.collection('loginmap').doc(h), {e:encMail(email), u:uidTag(u.uid), uid:u.uid, at:Date.now()});
       return batch.commit().then(function(){
         pendClear();
         return {ok:true, token:u.uid, role:'owner', name:name};
