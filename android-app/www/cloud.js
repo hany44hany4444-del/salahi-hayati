@@ -846,8 +846,11 @@
   // بس دي أسئلة تأكيد مش تسجيل — والفعل في النص مش كفاية.
   var QA_REC_START = /^(يا\s+)?(مراقب\s+)?(لسه\s+ما\s+صليتش|لسه\s+ما\s+صليت|صليت|هصلي|مصليتش|مش\s+صليت|ما\s+صليت|خلصت)/;
   // كلمات بتخلّي الجملة سؤال حتى لو بدأت بفعل تسجيل
-  var QA_TAIL_Q = /(ولا\s+لأ|ولا\s+لا|ولا\s+لسه|ولا\s+نسيت|مش\s+فاكر|مش\s+متأكد|صح)/;
-  var QA_ASK_WORDS = /(امتي|امته|متي|كام|فاضل|باقي|هل|ايه|مين|ازاي|ليه|مواعيد|مواقيت|سجلي|سجلت|ترتيب|ترتيبي|قبل\s+مني|فوقي)/;
+  // كل النصوص هنا بعد qaNorm: الهمزات بتبقى ا، فالكتابة لازم تكون مطبَّعة
+  var QA_TAIL_Q = /(مش\s+متاكد|مش\s+عارف|مش\s+فاكر|ولا\s+لا|ولا\s+لسه|ولا\s+نسيت|صح)/;
+  // «سجلت» لوحدها مش كلمة سؤال: «صليت وسجلت الظهر» تقرير مش سؤال.
+  // الأسئلة عن السجل بتتكتب «سجلي» أو «سجلت كام».
+  var QA_ASK_WORDS = /(امتي|امته|متي|كام|فاضل|باقي|هل|ايه|مين|ازاي|ليه|مواعيد|مواقيت|سجلي|سجلت\s+كام|ترتيب|ترتيبي|قبل\s+مني|فوقي)/;
   // لازم فعل تسجيل صريح في أول الجملة عشان أي حاجة تتكتب في السجل
   function qaRecordPhrase(text){
     var n = qaNorm(text);
@@ -1333,6 +1336,18 @@
   }
   Cloud.voiceReport = function(arg){
     var uid = arg && arg.token, tapped = arg && arg.prayer, parsed = arg && arg.parsedPrayer;
+    // عنصر قديم في الطابور جاي بصوت من غير نص؟ بنفرّغ الصوت الأول، وبعدها البوابة
+    // بتحكم على الكلام نفسه — مش بنسقطه أعمى ومش بنسجله أعمى.
+    var _inTxt = String((arg && arg.text)||'').trim();
+    if (!_inTxt && arg && arg.audio){
+      return transcribeAudio(arg.audio, arg.mime).then(function(raw){
+        var heardTxt = String(raw||'').replace(/\s+/g,' ').trim().slice(0,300);
+        if (!heardTxt) return {ok:true, answered:false, skipped:'empty-voice'};
+        var a2 = {}; for (var k in arg){ a2[k] = arg[k] }
+        a2.text = heardTxt;
+        return Cloud.voiceReport(a2);
+      }).catch(function(){ return {ok:true, answered:false, skipped:'transcribe-failed'} });
+    }
     // اللي الكلام قاله الأول، وبعده اختيار الشخص. heard بتيجي من الكلام بس،
     // ولو الكلام مفيهوش صلاة مبنكتبش سطر من نفسنا — بنسأل الأول.
     var heard = (PKEYS.indexOf(arg && arg.heard)>=0) ? arg.heard : '';
