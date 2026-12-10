@@ -550,9 +550,15 @@
       var staffP = staffId
         ? db.collection('staff').doc(staffId).get().then(function(d){ return (d && d.exists) ? {id:d.id, d:d.data()||{}} : null })
         : Promise.resolve(null);
+      // المشرف ممكن يتبعت بـstaffId بس من غير uid — لازم نجيب عضويته الأول عشان نعرف اسم المستخدم
       var memP = target
         ? db.collection('members').doc(target).get().then(function(d){ return (d && d.exists) ? {id:d.id, d:d.data()||{}} : null })
-        : Promise.resolve(null);
+        : (staffId
+          ? db.collection('members').where('staffId','==',staffId).limit(1).get().then(function(q){
+              var hit = null; q.forEach(function(d){ if (!hit) hit = d });
+              return hit ? {id:hit.id, d:hit.data()||{}} : null;
+            }).catch(function(){ return null })
+          : Promise.resolve(null));
       return Promise.all([staffP, memP]).then(function(res){
         var st = res[0], mem = res[1];
         if (!st && !mem) return {ok:false, error:'الشخص مش موجود'};
@@ -575,7 +581,7 @@
         return batch.commit().then(function(){
           var jobs = [];
           // الريست بيمسح مستند الاسم عشان الشخص يقدر يعمل create جديد بكلمة السر الجديدة
-          var _uname = String((mem && mem.username) || (st && st.username) || '');
+          var _uname = String((mem && mem.d && mem.d.username) || (st && st.d && st.d.username) || '');
           if (_uname){
             jobs.push(hashName(_uname).then(function(hh){
               return db.collection('loginmap').doc(hh).delete().catch(function(){});
