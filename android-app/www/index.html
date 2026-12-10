@@ -506,13 +506,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="208">
-<script>window.APP_VERSION="208";</script>
-<script src="fb-sdk-10.12.2.min.js?v=208"></script>
+<meta name="app-version" content="209">
+<script>window.APP_VERSION="209";</script>
+<script src="fb-sdk-10.12.2.min.js?v=209"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=208"></script>
-<script src="cloud.js?v=208"></script>
-<script src="notify.js?v=208"></script>
+<script src="localdb.js?v=209"></script>
+<script src="cloud.js?v=209"></script>
+<script src="notify.js?v=209"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -3823,7 +3823,9 @@ function paintMsgs(list){
   }).join('')+'';
   function msgOne(m){
     // «أنا» بالـuid مش بالاسم — اسمين متطابقين أو تغيير الاسم ميكسروش الشات
-    var mine = (m.uid && CH.token) ? (String(m.uid)===String(CH.token)) : (m.name===CH.me);
+    // نفس الجهاز ممكن يبقى عليه أكتر من هوية (طالب قبل كده، وبعدها مالك) — الاتنين «أنا»
+    var myIds = [CH.token, S.token, S.adminToken].filter(function(x){ return !!x }).map(String);
+    var mine = (m.uid && myIds.length) ? (myIds.indexOf(String(m.uid))>-1) : (m.name===CH.me);
     // قاعدة هاني: الطفل ما يمسحش رسايله. الموديريشن للمشرف/المدير/المالك بس.
     var canDelMsg = !!CH.canDel;
     return msgHtml(m, mine, canDelMsg ? 'data-delmsg' : null, tapDm && !!(m.uid && m.uid!==CH.token));
@@ -3972,9 +3974,11 @@ function showBotLocal(txt){
 }
 var QA_FAIL = 'معلش، حصلت مشكلة وأنا برد. جرّب تبعت تاني بعد لحظة.';
 function askAssistant(txt, kind, cls){
-  var gid = CH.gid || S.groupId || '';
-  if (!gid || !S.token || !String(txt||'').trim()) return;
-  var key = String(S.token)+'|'+gid;
+  var gid = CH.gid || (S.group&&S.group.group&&S.group.group.id) || S.groupId || '';
+  // المالك والمشرف داخلين بـadminToken مش S.token — قبل كده النداء كان بيرجع ساكت من غير أي أثر
+  var tok = S.token || S.adminToken || '';
+  if (!gid || !tok || !String(txt||'').trim()) return;
+  var key = String(tok)+'|'+gid;
   // رسالة واحدة = نداء واحد. ولو نداء علّق أكتر من ٨ ثواني، الحارس بيفك لوحده (مايقفلش الشات)
   if (QA_BUSY[key] && (Date.now()-QA_BUSY[key]) < 8000) return;
   QA_BUSY[key] = Date.now();
@@ -3991,7 +3995,7 @@ function askAssistant(txt, kind, cls){
     // سكوت مقصود (مفيش حاجة تتقال) مش مشكلة. إنما رفض/تعليق = لازم رسالة
     else if (failed || !r || r.ok === false) showBotLocal(QA_FAIL);
   };
-  var arg = {token:S.token, text:txt, groupId:gid, kind:kind||'text'};
+  var arg = {token:tok, text:txt, groupId:gid, kind:kind||'text'};
   if (cls) arg.cls = {intent:cls.intent, prayer:cls.prayer||''};
   // ٢٠ ثانية سقف: لو النداء علّق، الطفل يشوف رسالة مش علامة انتظار
   setTyping(true, 'مراقب');

@@ -308,6 +308,9 @@ function seedChild(){
   // ===== 37) فتح الشات ماينتهيش على لوحة التحكم + حارس تحميل عام =====
   ok('T37 فتح الشات بيجيب المجموعة من السيرفر مش بيرمي على اللوحة', /بجيب مجموعتك…/.test(h2) && h2.indexOf("S.view='adminHome'; render(); loadAdminHome();\n    toast('مش لاقي")<0);
   ok('T37b حارس تحميل عام بيقفل السبينر', /function homeWatchTick\(/.test(h2) && /homeWatchInit\(\)/.test(h2) && /homeWatchStart\(\); homeWatchInit\(\);/.test(h2));
+  // ===== 38) المساعد بيشتغل للمالك والمشرف (adminToken) وللطالب =====
+  ok('T38 المساعد بياخد توكن الإدارة لو S.token فاضي', /var tok = S\.token \|\| S\.adminToken \|\| '';/.test(h2) && /var arg = \{token:tok,/.test(h2));
+  ok('T38b رسايلي القديمة بأي هوية على الجهاز تتحسب «أنا»', /var myIds = \[CH\.token, S\.token, S\.adminToken\]/.test(h2));
   // ===== 32) الشات مايفضلش ساكت: رد محلي + رسالة لو حصلت مشكلة + سقف ٢٠ ثانية =====
   ok('T32 رد المساعد بيبان محليًا لو الكتابة فشلت', /function showBotLocal\(/.test(h2) && /paintMsgs\(ms\)/.test(h2));
   ok('T32b فيه رسالة بديلة بدل السكوت', /var QA_FAIL = 'معلش، حصلت مشكلة وأنا برد/.test(h2) && /showBotLocal\(QA_FAIL\)/.test(h2));
