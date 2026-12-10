@@ -3801,8 +3801,9 @@ function chPull(first){
             .catch(function(){ chatDenied(b0, null, CH.gid) });
           return;
         }
+        var _shown = (msg==='no-group') ? 'مفيش مجموعة محددة على حسابك — اختار مجموعة من اللوحة الأول' : msg;
         b0.innerHTML = '<div class="empty" style="padding:22px 12px;text-align:center">'+
-          '<div style="color:var(--miss);font-weight:800;margin-bottom:12px">'+esc(msg)+'</div>'+
+          '<div style="color:var(--miss);font-weight:800;margin-bottom:12px">'+esc(_shown)+'</div>'+
           '<button class="btn" id="chatRetry" style="width:auto;padding:10px 22px">حاول تاني</button>'+
           (String(msg).indexOf('انتهت')>-1 ? '<div style="margin-top:10px"><button class="btn sm ghost" id="reloginBtn" style="width:auto;padding:8px 18px">دخل تاني</button></div>' : '')+
           '</div>';
@@ -5676,7 +5677,7 @@ function stopRoomTimers(){ chStop(); }
   }
 })();
 </script>
-<script>try{initBackButton()}catch(e){};try{if(window.NOTIF)NOTIF.init(handleNotifTap)}catch(e){};try{setTimeout(checkLatest,1200)}catch(e){};try{window.addEventListener('online',function(){try{obFlush()}catch(e){}});document.addEventListener('visibilitychange',function(){if(!document.hidden){try{obFlush()}catch(e){}}});setInterval(function(){if(!document.hidden){try{obFlush()}catch(e){}}},60000)}catch(e){}</script>
+<script>try{initBackButton()}catch(e){};try{if(window.NOTIF)NOTIF.init(handleNotifTap)}catch(e){};try{setTimeout(checkLatest,1200)}catch(e){};try{window.addEventListener('online',function(){try{obFlush()}catch(e){}});document.addEventListener('visibilitychange',function(){if(!document.hidden){try{obFlush()}catch(e){};try{checkLatest()}catch(e){}}});setInterval(function(){if(!document.hidden){try{obFlush()}catch(e){}}},60000)}catch(e){}</script>
 <script>
 /* v195: تحديث قسري — عامل خدمة بياخد الملكية فورًا، وفحص نسخة صريح */
 (function(){

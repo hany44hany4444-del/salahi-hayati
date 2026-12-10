@@ -506,13 +506,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="222">
-<script>window.APP_VERSION="222";</script>
-<script src="fb-sdk-10.12.2.min.js?v=222"></script>
+<meta name="app-version" content="223">
+<script>window.APP_VERSION="223";</script>
+<script src="fb-sdk-10.12.2.min.js?v=223"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=222"></script>
-<script src="cloud.js?v=222"></script>
-<script src="notify.js?v=222"></script>
+<script src="localdb.js?v=223"></script>
+<script src="cloud.js?v=223"></script>
+<script src="notify.js?v=223"></script>
 <script>
 /* المعالج الوحيد لـ unhandledrejection تحت — كان فيه اتنين بيرسموا حاجتين مختلفين */
 
@@ -3811,8 +3811,9 @@ function chPull(first){
             .catch(function(){ chatDenied(b0, null, CH.gid) });
           return;
         }
+        var _shown = (msg==='no-group') ? 'مفيش مجموعة محددة على حسابك — اختار مجموعة من اللوحة الأول' : msg;
         b0.innerHTML = '<div class="empty" style="padding:22px 12px;text-align:center">'+
-          '<div style="color:var(--miss);font-weight:800;margin-bottom:12px">'+esc(msg)+'</div>'+
+          '<div style="color:var(--miss);font-weight:800;margin-bottom:12px">'+esc(_shown)+'</div>'+
           '<button class="btn" id="chatRetry" style="width:auto;padding:10px 22px">حاول تاني</button>'+
           (String(msg).indexOf('انتهت')>-1 ? '<div style="margin-top:10px"><button class="btn sm ghost" id="reloginBtn" style="width:auto;padding:8px 18px">دخل تاني</button></div>' : '')+
           '</div>';
@@ -5686,7 +5687,7 @@ function stopRoomTimers(){ chStop(); }
   }
 })();
 </script>
-<script>try{initBackButton()}catch(e){};try{if(window.NOTIF)NOTIF.init(handleNotifTap)}catch(e){};try{setTimeout(checkLatest,1200)}catch(e){};try{window.addEventListener('online',function(){try{obFlush()}catch(e){}});document.addEventListener('visibilitychange',function(){if(!document.hidden){try{obFlush()}catch(e){}}});setInterval(function(){if(!document.hidden){try{obFlush()}catch(e){}}},60000)}catch(e){}</script>
+<script>try{initBackButton()}catch(e){};try{if(window.NOTIF)NOTIF.init(handleNotifTap)}catch(e){};try{setTimeout(checkLatest,1200)}catch(e){};try{window.addEventListener('online',function(){try{obFlush()}catch(e){}});document.addEventListener('visibilitychange',function(){if(!document.hidden){try{obFlush()}catch(e){};try{checkLatest()}catch(e){}}});setInterval(function(){if(!document.hidden){try{obFlush()}catch(e){}}},60000)}catch(e){}</script>
 <script>
 /* v195: تحديث قسري — عامل خدمة بياخد الملكية فورًا، وفحص نسخة صريح */
 (function(){

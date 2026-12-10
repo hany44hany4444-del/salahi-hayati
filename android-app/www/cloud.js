@@ -603,6 +603,7 @@
       // كل واحد يقدر يسجل صلاته هو (المالك والمشرف كمان) — كان مقفول على الأطفال بس.
       // المجموعة بتيجي من الشاشة المفتوحة، مش من «أول مجموعة في الحساب».
       var gid = gidFor(m, arg);
+      if (!gid) return {ok:false, error:'no-group'};
       return adhanTimes().then(function(t){
         var time = nowHM();
         // قاعدة هاني: مينفعش تسجل صلاة لسه ما جاءش وقتها
@@ -631,6 +632,7 @@
     return requireMember(uid).then(function(m){
       // نفس القاعدة: السطر في المجموعة المفتوحة على الشاشة (المالك مش عنده groupId)
       var gid = gidFor(m, arg);
+      if (!gid) return {ok:false, error:'no-group'};
       var ref = db.collection('groups').doc(gid).collection('log').doc(uid+'_'+todayKey()+'_'+prayer);
       return ref.get().catch(function(){ return {exists:false} }).then(function(d){
         if (!d || !d.exists) return {ok:false, error:'سجّل الصلاة الأول'};
@@ -1263,6 +1265,7 @@
     return requireMember(uid).then(function(m){
       // نفس القاعدة: أي حد يسجل صلاته هو، والمجموعة هي المفتوحة على الشاشة
       var gid = gidFor(m, arg);
+      if (!gid) return {ok:false, error:'no-group'};
       // والتسجيل للطلاب بس — غير الطالب بياخد رد من غير أي تسجيل
       if (m.role!=='child')
         return {ok:true, answered:true, answer:'التسجيل للطلاب بس — حسابك '+(m.role==='owner'?'مالك':(m.role==='manager'?'مدير مشرفين':'مشرف'))+'، فمفيش تسجيل.'};
@@ -1442,6 +1445,7 @@
     if (!id) return Promise.resolve({ok:false, error:'مفيش رسالة'});
     return requireMember(uid).then(function(m){
       var gid = gidFor(m, arg);
+      if (!gid) return {ok:false, error:'no-group'};
       return db.collection('groups').doc(gid).collection('chat').doc(id).get().then(function(d){
         if (!d || !d.exists) return {ok:false, error:'الرسالة مش موجودة'};
         var r = d.data()||{};

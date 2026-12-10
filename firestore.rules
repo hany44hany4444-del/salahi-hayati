@@ -70,14 +70,6 @@ service cloud.firestore {
         && request.resource.data.get('name', '') is string
         && request.resource.data.get('name', '').size() >= 2
         && request.resource.data.get('name', '').size() <= 40;
-      // المشرف يغيّر اسم أطفال مجموعته هو بس — الاسم لوحده
-      allow update: if signedIn() && role() == 'supervisor'
-        && resource.data.get('role', '') == 'child'
-        && resource.data.get('groupId', '') in me().groupIds
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
-        && request.resource.data.get('name', '') is string
-        && request.resource.data.get('name', '').size() >= 2
-        && request.resource.data.get('name', '').size() <= 40;
 
       // أي حد يعدّل صورته الشخصية هو بس
       allow update: if signedIn() && request.auth.uid == uid
