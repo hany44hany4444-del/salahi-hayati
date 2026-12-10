@@ -19,7 +19,9 @@ service cloud.firestore {
 
     // إعدادات عامة للقراءة (زي إعدادات التفريغ)، والتعديل للإدارة بس
     match /config/{docId} {
-      allow get: if signedIn();
+      // v252: أسرار الإعدادات (منها مفتاح Groq) للإدارة بس — أي حساب طالب/ولي أمر بياخد
+      // permission-denied. الصوت والموديل بقوا يمرّوا على بروكسي (workers/ai) شايل المفتاح.
+      allow get: if isAdmin();
       allow write: if isAdmin();
     }
 

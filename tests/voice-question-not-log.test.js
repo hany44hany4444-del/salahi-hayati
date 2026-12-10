@@ -305,13 +305,21 @@ const NEGATIVES = ['مصليتش', 'ما صليتش', 'مش صليت', 'لسه �
     reset(); GROQ = { intent:'prayed', prayer:'' };
     rv = await runPath(path, 'ما صليتش الظهر والعصر', 'asr');
     dv = logDocs('g1');
-    ok('نفي موروث: «ما صليتش الظهر والعصر» → العصر missed ('+path+')',
-       dv.length===1 && dv[0].v.prayer==='asr' && dv[0].v.status==='missed', {path, logs:dv, rv});
+    // قاعدة v252: «العصر» هنا اسم صلاة من غير فعل ماضٍ في مقطعها → مفيش سطر خالص.
+    // (قبل كده كان النفي بيورّث من مقطع الظهر ويسجل العصر missed — ده اللي هاني عكسه.)
+    ok('«ما صليتش الظهر والعصر» → العصر من غير سطر ('+path+')',
+       dv.length===0, {path, logs:dv, rv});
     // تلات صلوات
     reset(); GROQ = { intent:'prayed', prayer:'' };
     rv = await runPath(path, 'ما صليتش الظهر والعصر والمغرب', 'asr');
     dv = logDocs('g1');
-    ok('نفي موروث تلات صلوات ('+path+')', dv.every(x=>x.v.status==='missed'), {path, logs:dv, rv});
+    ok('تلات صلوات من غير فعل ماضٍ → مفيش سطور ('+path+')', dv.length===0, {path, logs:dv, rv});
+    // ولو قال النفي على صلاة الوقت بنفسها بيتسجل missed
+    reset(); GROQ = { intent:'prayed', prayer:'' };
+    rv = await runPath(path, 'ما صليتش العصر', 'asr');
+    dv = logDocs('g1');
+    ok('«ما صليتش العصر» → العصر missed ('+path+')',
+       dv.length===1 && dv[0].v.prayer==='asr' && dv[0].v.status==='missed', {path, logs:dv, rv});
     Cloud.__testNow('12:30');
   }
 

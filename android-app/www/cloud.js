@@ -663,6 +663,18 @@
 
   /* ---------- Groq: فهم الكلام + رد المساعد (المسار الأساسي، والregex بديل) ---------- */
   var AI = {key:'', at:0};
+  // بروكسي Groq (workers/ai على Cloudflare). لما يتظبط، التطبيق مابيقراش أي مفتاح
+  // من Firestore — الـWorker هو اللي شايل المفتاح. سيبها فاضية لحد ما الـWorker يترفع.
+  var AI_PROXY = '';
+  var AI_PROXY_TOKEN = '';
+  function proxyPost(path, payload){
+    if (!AI_PROXY) return null;
+    return fetch(AI_PROXY + path, {
+      method:'POST',
+      headers:{ 'Content-Type':'application/json', 'x-app':AI_PROXY_TOKEN },
+      body: JSON.stringify(payload||{})
+    }).then(function(r){ return r.json() }).catch(function(){ return null });
+  }
   function aiKey(){
     if (AI.key && (Date.now()-AI.at) < 3600000) return Promise.resolve(AI.key);
     return db.collection('config').doc('transcribe').get().then(function(d){
@@ -672,6 +684,17 @@
     }).catch(function(){ return '' });
   }
   function aiJSON(sys, user, maxTok){
+    if (AI_PROXY){
+      return proxyPost('/chat', {sys:sys, user:String(user||'').slice(0,600), maxTok:(maxTok||120)}).then(function(j){
+        var t = j && j.text;
+        if (!t) return null;
+        try{ return JSON.parse(t) }catch(e){
+          var m = String(t).match(/\{[\s\S]*\}/);
+          if (m){ try{ return JSON.parse(m[0]) }catch(e2){ return null } }
+          return null;
+        }
+      });
+    }
     return aiKey().then(function(k){
       if (!k) return null;
       var body = {
@@ -766,11 +789,18 @@
   var QA_NODATA   = 'البيانات مش متاحة دلوقتي، جرّب تاني بعد شوية.';
   var QA_THIN     = 'لسه مفيش بيانات كفاية عن الجروب دلوقتي، جرّب تاني بعد شوية.';
   var QA_KEYS = ['fajr','dhuhr','asr','maghrib','isha'];
-  var QA_WORDS = {fajr:['الفجر','فجر','الصبح'], dhuhr:['الظهر','ظهر'], asr:['العصر','عصر'],
-                  maghrib:['المغرب','مغرب'], isha:['العشاء','عشاء']};
+  var QA_WORDS = {
+    fajr:['الفجر','فجر','الصبح','صبح'],
+    dhuhr:['الظهر','ظهر','الضهر','ضهر'],
+    asr:['العصر','عصر','العصر'],
+    maghrib:['المغرب','مغرب'],
+    isha:['العشاء','عشاء','العشا','عشا']
+  };
 
   function qaNorm(v){
     return String(v||'')
+      // الفاصلة اللاتينية كانت بتتشال فيتلكم المقطع الواحد ويقرا النفي على الصلاة الغلط
+      .replace(/[,;]/g,'\u060C')
       .replace(/[\u064B-\u0652\u0670\u0640]/g,'')
       .replace(/[\u0623\u0625\u0622\u0671]/g,'\u0627')
       .replace(/\u0649/g,'\u064A')
@@ -847,7 +877,7 @@
   // كلمة تمهيد واحدة مسموحة قبل فعل التسجيل («أنا صليت»، «الحمد لله صليت»).
   // «هصلي» مش من أفعال التسجيل — دي نية لمستقبل، مش صلاة اتعملت.
   // «خلصت» لوحدها مش تسجيل — لازم معاها اسم الصلاة، عشان «خلصت الواجب» مايبقاش صلاة.
-  var QA_REC_START = /^(?:يا\s+)?(?:مراقب\s+)?(?:(?:انا|احنا|الحمد\s+لله|خلاص|دلوقتي|تمام)\s+){0,2}(?:لسه\s+ما\s+صليتش|لسه\s+ما\s+صليت|صليت|مصليتش|مش\s+صليت|ما\s+صليت|خلصت\s+(?:صلاه\s+)?(?:ال)?(?:صلاه|فجر|ظهر|عصر|مغرب|عشاء))/;
+  var QA_REC_START = /^(?:يا\s+)?(?:مراقب\s+)?(?:(?:لا|انا|احنا|الحمد\s+لله|خلاص|دلوقتي|تمام)\s+){0,2}(?:لسه\s+مصليتش|لسه\s+مصليت|لسه\s+ما\s+صليتش|لسه\s+ما\s+صليت|صليت|مصليتش|ماصليتش|مش\s+صليت|ما\s+صليت|خلصت\s+(?:صلاه\s+)?(?:ال)?(?:صلاه|فجر|ظهر|عصر|مغرب|عشاء))/;
   // كلمات بتخلّي الجملة سؤال حتى لو بدأت بفعل تسجيل
   // كل النصوص هنا بعد qaNorm: الهمزات بتبقى ا، فالكتابة لازم تكون مطبَّعة
   // «صح» مش علامة سؤال لما تيجي بعد فعل تسجيل مباشرة («صليت صح» تقرير).
@@ -855,7 +885,8 @@
   var QA_TAIL_Q = /(مش\s+متاكد|مش\s+عارف|مش\s+فاكر|ولا\s+لا|ولا\s+لسه|ولا\s+نسيت)/;
   // «سجلت» لوحدها مش كلمة سؤال: «صليت وسجلت الظهر» تقرير مش سؤال.
   // الأسئلة عن السجل بتتكتب «سجلي» أو «سجلت كام».
-  var QA_ASK_WORDS = /(امتي|امته|متي|كام|فاضل|باقي|هل|ايه|مين|ازاي|ليه|مواعيد|مواقيت|سجلي|سجلت\s+كام|ترتيب|ترتيبي|قبل\s+مني|فوقي)/;
+  // حدود كلمة: «هل» جوه «الأهل» و«كام» جوه «كلام» مكانوش أسئلة
+  var QA_ASK_WORDS = /(?:(?:^|\s)(?:امتي|امته|متي|كام|فاضل|باقي|هل|ايه|مين|ازاي|ليه)(?:\s|$)|مواعيد|مواقيت|سجلي|سجلت\s+كام|ترتيب|ترتيبي|قبل\s+مني|فوقي)/;
   // اسم الصلاة اللي في الكلام نفسه (بيتقدم على صلاة الموديل)
   function qaPrayerIn(text){
     var n = qaNorm(text);
@@ -917,6 +948,44 @@
     // «و» في العربي بتبقى ملزوقة بالكلمة اللي بعدها: «الظهر ومصليتش» لازم تتقسم
     return qaNorm(text).split(/\s+و\s*|\s+ثم\s+|\s+بعدين\s+|\s+بس\s+|\s+لكن\s+|[,\u060C]/).filter(function(x){ return !!x.trim() });
   }
+  // قاعدة هاني (v252): أي مقطع فيه اسم صلاة من غير فعل ماضٍ صريح ما يكتبش سطر.
+  // بترجع 'pos' (صليت/خلصت) أو 'neg' (مصليتش...) أو '' (اسم صلاة لوحده → مفيش سطر).
+  function qaSegState(text, key){
+    var segs = qaSegments(text), words = (QA_WORDS[key]||[]).map(qaNorm);
+    var allWords = [];
+    QA_KEYS.forEach(function(k){ (QA_WORDS[k]||[]).forEach(function(w){ allWords.push(qaNorm(w)) }) });
+    var hasPrayer = function(seg){ for (var z=0;z<allWords.length;z++){ if (seg.indexOf(allWords[z])>-1) return true } return false };
+    var prevState = '';   // حالة مقطع فيه فعل تسجيل من غير أي اسم صلاة («صليت وسجلت الظهر»)
+    for (var i=0;i<segs.length;i++){
+      var seg = segs[i], hit = false;
+      for (var j=0;j<words.length;j++){ if (seg.indexOf(words[j])>-1){ hit = true; break } }
+      if (!hit){
+        // التوريث بس من مقطع مفيهوش أي اسم صلاة («صليت وسجلت الظهر»).
+        // مقطع فيه صلاة تانية مايورّثش حاجة — ده اللي كان بيسجل العصر في
+        // «صليت الظهر وهصلي العصر» و«مصليتش الظهر وانا هصلي العصر».
+        if (hasPrayer(seg)) prevState = '';
+        else if (/(?:ما|مش)\s+صليت\s+غير/.test(seg)) prevState = '';
+        else if (QA_NEG_RE.test(seg)) prevState = 'neg';
+        else if (/(صليت|خلصت)/.test(seg)) prevState = 'pos';
+        else prevState = '';
+        continue;
+      }
+      // «ما صليت غير الظهر» معناها صليت الظهر بس — مش نفي
+      if (/(?:ما|مش)\s+صليت\s+غير/.test(seg)) return 'pos';
+      if (QA_NEG_RE.test(seg)) return 'neg';
+      if (/(?:^|\s)لا\s*$/.test(seg)) return 'neg';   // «الظهر لا» / «بس الظهر لأ»
+      if (/(صليت|خلصت)/.test(seg)) return 'pos';
+      // «صليت وسجلت الظهر»: الفعل في مقطع قبله من غير اسم صلاة — بيكمل عليه.
+      // لكن «صليت الظهر وهصلي العصر»: المقطع اللي قبله فيه صلاة تانية، فمفيش توريث.
+      if (prevState) return prevState;
+      return '';
+    }
+    // الكلام مافيهوش اسم صلاة خالص: الفعل الماضي لوحده هو التسجيل (صلاة الوقت)
+    var whole = qaNorm(text);
+    if (QA_NEG_RE.test(whole)) return 'neg';
+    if (/(صليت|خلصت)/.test(whole)) return 'pos';
+    return '';
+  }
   function qaNegForPrayer(text, key){
     var segs = qaSegments(text), words = (QA_WORDS[key]||[]).map(qaNorm);
     var prevNeg = false;
@@ -938,7 +1007,7 @@
     }
     return false;
   }
-  var QA_NEG_RE = /(مصليتش|ما\s+صليت|مش\s+صليت|لسه\s+ما\s+صليت|لسه\s+ما\s+صليتش)/;
+  var QA_NEG_RE = /(مصليتش|مصليت|ماصليتش|ماصليت|ما\s+صليت|مش\s+صليت|لسه\s+ما\s+صليت|لسه\s+ما\s+صليتش|لسه\s+مصليتش|لسه\s+مصليت)/;
   function qaNegated(text){
     var n = qaNorm(text);
     if (!n) return false;
@@ -1235,6 +1304,14 @@
   }
   var ASR_PROMPT = 'تفريغ صوتي لطفل مصري بيتكلم بالعامية المصرية زي ما بينطقها بالظبط، مش بالفصحى. صليت الفجر، صليت الظهر، ما صليتش، لسه ما صليت، هصلي بعدين. هيبأي إيه دلوقتي؟ أنا هصلي الظهر. امتى صلاة المغرب؟ فاضل كام على العصر؟ حاجه زي كده.';
   function transcribeAudio(dataUrl, mime){
+    if (AI_PROXY){
+      var _b64 = String(dataUrl||'');
+      if (_b64.indexOf(',')>-1) _b64 = _b64.split(',')[1] || '';
+      if (_b64.length < 8000) return Promise.resolve('');   // أقل من ~٦ كيلو بايت = تسجيل فاضي
+      return proxyPost('/asr', {audio:_b64, mime:mime||'audio/webm'}).then(function(j){
+        return String((j && j.text) || '').replace(/\s+/g,' ').trim().slice(0,300);
+      }).catch(function(){ return '' });
+    }
     var blob = b64Blob(dataUrl, mime);
     if (!blob) return Promise.resolve('');
     if (blob.size < 6000) return Promise.resolve('');
@@ -1467,18 +1544,19 @@
               var msgN = 'مش هسجل حاجة — إنت قلت ما صليتش '+prayerAr(_first)+'. سجل الصلاة اللي صليتها لوحدها.';
               return qaSay(gid, m, uid, cur||'fajr', msgN);
             }
-            if (cur && _mentioned.indexOf(cur)>=0){
-              said = cur;
-              _negRow = qaNegForPrayer(text, cur);
-            }
+            if (cur && _mentioned.indexOf(cur)>=0) said = cur;
+            var prayer = said || cur;
+            if (!prayer) return {ok:true, handled:false};
+            // قاعدة هاني (v252): المقطع لازم فيه فعل ماضٍ صريح (صليت/مصليتش/خلصت).
+            // اسم صلاة لوحده («صليت الظهر والعصر لسه» / «وهصلي العصر») مايكتبش أي سطر.
+            var _st = qaSegState(text, prayer);
+            if (!_st) return qaSay(gid, m, uid, cur||prayer, QA_HINT_REC);
             // اسم صلاة غير صلاة وقتها؟ ما بنسجلهاش على صلاة الوقت
             if (said && cur && said!==cur){
               var otherMsg = 'وقت '+prayerAr(cur)+' دلوقتي. تسجيل '+prayerAr(said)+' بيتسجل في وقته.';
               return qaSay(gid, m, uid, cur, otherMsg);
             }
-            var prayer = said || cur;
-            if (!prayer) return {ok:true, handled:false};
-            var _negFinal = (_negRow === null) ? ((it.intent==='not_prayed') || qaNegated(text)) : _negRow;
+            var _negFinal = (_st === 'neg');
             return Promise.resolve(voiceLog(m, gid, t, hm, prayer, said||prayer, _negFinal,
                 {token:uid, text:text, confirm:true, noAI:true, keepAudio:true,
                  audio:(arg&&arg.audio)||'', mime:(arg&&arg.mime)||''}, cur, said))
@@ -1540,6 +1618,15 @@
         return {ok:true, answered:true, answer:'التسجيل للطلاب بس — حسابك '+(m.role==='owner'?'مالك':(m.role==='manager'?'مدير مشرفين':'مشرف'))+'، فمفيش تسجيل.'};
       return adhanTimes().then(function(t){
         var time = nowHM();
+        // (v252) الطابور بيرفع متأخر: الوقت المعتبر هو وقت الكلام مش وقت الرفع،
+        // وإلا تسجيل اتقال في العصر واترفع في المغرب يتكتب على المغرب.
+        if (arg && arg.at){
+          var _ts = Number(arg.at)||0;
+          if (_ts>0 && (Date.now()-_ts) < 24*3600*1000){
+            var _d = new Date(_ts);
+            time = ('0'+_d.getHours()).slice(-2)+':'+('0'+_d.getMinutes()).slice(-2);
+          }
+        }
         // قاعدة هاني: الصلاة صاحبة الوقت بس. أي اسم صلاة تانية في الكلام بيتجاهل،
         // وما بيتسألش عنه — والسطر بيتكتب على الصلاة اللي إحنا في وقتها.
         var cur = currentPrayerKey(t, time);
@@ -1594,24 +1681,34 @@
           }
           // الصلاة اللي في وقتها مذكورة؟ بتتسجل هي، والنفي بيتحسب من مقطعها
           var _vrList = qaPrayerList(_txt);
-          var _vrNegCur = null;
+          var _vrState = '';
           if (cur && _vrList.indexOf(cur)>=0){
             said = cur;
-            _vrNegCur = qaNegForPrayer(_txt, cur);
-            neg = _vrNegCur;
+            // نفس قاعدة ask (v252): اسم صلاة من غير فعل ماضٍ في مقطعه → مفيش سطر خالص
+            _vrState = qaSegState(_txt, cur);
+            if (!_vrState) return {ok:true, answered:false, skipped:'no-verb'};
+            neg = (_vrState === 'neg');
           }
           // صلاة غير صلاة وقتها؟ مش بنسجلها على صلاة الوقت
           if (said && cur && said!==cur)
             return {ok:true, answered:false, skipped:'other-prayer'};
           // النفي في النص بيكسب: الموديل مايقلبش «ما صليتش» لـ«صلّى».
           // ولو النفي مربوط بمقطع صلاة الوقت نفسه (_vrNegCur) برضه النص هو اللي يحكم.
-          if (ai && !negText && _vrNegCur !== true){
+          // الموديل مايقلبش النص: لو مقطع صلاة الوقت فيه فعل/نفي صريح، النص هو اللي يحكم.
+          // الموديل بيحكم بس لما الكلام مفيهوش اسم صلاة (الفعل لوحده هو التسجيل).
+          if (ai && !negText && _vrState === ''){
             if (ai.intent==='not_prayed') neg = true;
             else if (ai.intent==='prayed') neg = false;
             else if (ai.prayed==='no') neg = true;
             else if (ai.prayed==='yes') neg = false;
           }
-          if (_vrNegCur === true) neg = true;
+          // (v252) نفس حارس ask بالحرف: النص هو اللي يحكم على الصلاة اللي هتتكتب.
+          // اسم صلاة من غير فعل ماضٍ → مفيش سطر، والموديل مايقدرش يقلب موجب لـmissed.
+          if (String(_txt||'').trim()){
+            var _vrFin = qaSegState(_txt, prayer);
+            if (!_vrFin) return {ok:true, answered:false, skipped:'no-verb'};
+            neg = (_vrFin === 'neg');
+          }
           return voiceLog(m, gid, t, time, prayer, said, neg, arg, cur, heard);
         });
       });

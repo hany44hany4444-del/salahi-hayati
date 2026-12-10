@@ -5412,8 +5412,10 @@ function obFlush(){
         fr.onloadend=function(){
           var b64=String(fr.result||'').split(',')[1]||'';
           var big = b64.length>320000;
+          // at: وقت التسجيل نفسه — السيرفر بيحسب عليه صلاة الوقت، مش وقت الرفع
           API.call('voiceReport',{token:S.token, prayer:item.prayer, confirm:true, audio:(big?'':b64),
-            mime:item.mime||'audio/webm', text:item.text||'', noBless:true, groupId:item.gid||''}).then(function(r){
+            mime:item.mime||'audio/webm', text:item.text||'', noBless:true, groupId:item.gid||'',
+            at:(item.at||0)}).then(function(r){
             if (r && r.ok){ obRemove(item.id); moved++; next() }
             else if (r && r.notyet){ next() }
             else if (isPermErr(r && r.error)){ bump(item.id); next() }
