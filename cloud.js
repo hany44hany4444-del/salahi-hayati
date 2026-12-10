@@ -922,7 +922,7 @@
     for (var i=0;i<segs.length;i++){
       var hit = false;
       for (var j=0;j<words.length;j++){ if (segs[i].indexOf(words[j])>-1){ hit = true; break } }
-      if (hit) return QA_NEG_RE.test(segs[i]);
+      if (hit) return QA_NEG_RE.test(segs[i]) || /(?:^|\s)لا(?:\s|$)/.test(segs[i]);
     }
     return false;
   }
@@ -1530,20 +1530,24 @@
             return {ok:true, answered:false, skipped:'past-day'};
           // الصلاة اللي في وقتها مذكورة؟ بتتسجل هي، والنفي بيتحسب من مقطعها
           var _vrList = qaPrayerList(_txt);
+          var _vrNegCur = null;
           if (cur && _vrList.indexOf(cur)>=0){
             said = cur;
-            neg = qaNegForPrayer(_txt, cur);
+            _vrNegCur = qaNegForPrayer(_txt, cur);
+            neg = _vrNegCur;
           }
           // صلاة غير صلاة وقتها؟ مش بنسجلها على صلاة الوقت
           if (said && cur && said!==cur)
             return {ok:true, answered:false, skipped:'other-prayer'};
-          // النفي في النص بيكسب: الموديل مايقلبش «ما صليتش» لـ«صلّى»
-          if (ai && !negText){
+          // النفي في النص بيكسب: الموديل مايقلبش «ما صليتش» لـ«صلّى».
+          // ولو النفي مربوط بمقطع صلاة الوقت نفسه (_vrNegCur) برضه النص هو اللي يحكم.
+          if (ai && !negText && _vrNegCur !== true){
             if (ai.intent==='not_prayed') neg = true;
             else if (ai.intent==='prayed') neg = false;
             else if (ai.prayed==='no') neg = true;
             else if (ai.prayed==='yes') neg = false;
           }
+          if (_vrNegCur === true) neg = true;
           return voiceLog(m, gid, t, time, prayer, said, neg, arg, cur, heard);
         });
       });

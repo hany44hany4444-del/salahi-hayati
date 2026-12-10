@@ -272,6 +272,27 @@ const NEGATIVES = ['مصليتش', 'ما صليتش', 'مش صليت', 'لسه �
   ok('voiceReport بيرد برد قصير مش سكوت', !!(rv && rv.answer) && String(rv.answer).indexOf('قول')>-1, rv);
   ok('voiceReport رد قصير مايسجلش', logDocs('g1').length===0, logDocs('g1'));
 
+  // ===== ٧هـ) نفس منطق النفي لازم يشتغل في voiceReport كمان (مسار الصوت) =====
+  for (const q of ['صليت العصر ومصليتش الظهر', 'مصليتش الظهر وصليت العصر']){
+    reset();
+    GROQ = { intent:'prayed', prayer:'' };   // الموديل بيقول صلّى
+    rv = await Cloud.voiceReport({ token:'u_kid', prayer:'dhuhr', confirm:true, text:q, groupId:'g1' });
+    dv = logDocs('g1');
+    ok('voiceReport نفي في النص بيكسب الموديل: '+q, dv.length===1 && dv[0].v.prayer==='dhuhr' && dv[0].v.status==='missed', {q, logs:dv, rv});
+  }
+
+  // «لأ» في آخر الجملة نفي للصلاة اللي قبلها — في المسارين
+  for (const path of ['ask','voiceReport']){
+    reset();
+    GROQ = { intent:'prayed', prayer:'' };
+    const q = 'صليت العصر بس الظهر لأ';
+    rv = path==='ask'
+      ? await Cloud.ask({ token:'u_kid', text:q, groupId:'g1' })
+      : await Cloud.voiceReport({ token:'u_kid', prayer:'dhuhr', confirm:true, text:q, groupId:'g1' });
+    dv = logDocs('g1');
+    ok('«بس الظهر لأ» بيسجل الظهر missed ('+path+')', dv.length===1 && dv[0].v.prayer==='dhuhr' && dv[0].v.status==='missed', {path, logs:dv, rv});
+  }
+
   // ===== ٨) مايك الشات مابقاش يحط تسجيل صلاة في الطابور =====
   const html = fs.readFileSync(path.join(__dirname,'..','app.html'),'utf8');
   const calls = (html.match(/obAdd\s*\(/g)||[]).length;
