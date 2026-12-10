@@ -842,6 +842,22 @@
     return null;
   }
 
+  // سؤال ولا كلام عادي؟ السؤال عمره ما يبقى تسجيل صلاة.
+  // (الباج اللي هاني لقاه: فويس سؤال عن المغرب اتسجل في سجل الظهر)
+  function qaIsQuestion(text){
+    var raw = String(text||'');
+    if (/[?\u061F]/.test(raw)) return true;
+    var n = qaNorm(raw);
+    if (!n) return false;
+    return /(امتي|امته|متي|كام|فاضل|باقي|هل|ايه|مين|ازاي|ليه|مواعيد|مواقيت|سجلي|سجلت|ترتيب|ترتيبي|قبل مني|فوقي)/.test(n);
+  }
+  // لازم فعل تسجيل صريح عشان أي حاجة تتكتب في السجل
+  function qaRecordPhrase(text){
+    var n = qaNorm(text);
+    if (!n) return false;
+    return /(صليت|صلي|هصلي|مصليتش|ما صليت|مش صليت|مسجل|سجل|خلصت)/.test(n);
+  }
+
   /* ---------- الوقت: من نفس مصدر مواعيد التطبيق، مفيش حساب تاني ---------- */
   function qaMin(s){ var p=String(s||'').split(':'); if (p.length<2) return -1;
     var h=parseInt(p[0],10), m=parseInt(p[1],10); if (isNaN(h)||isNaN(m)) return -1; return h*60+m }
@@ -1206,8 +1222,20 @@
         var pre = (arg && arg.cls) ? arg.cls : null;
         // سؤال مواعيد واضح في الكلام؟ بنرد من مواعيد التطبيق على طول — مش مستنيين الموديل
         var quick = qaRegex(text);
-        if (!pre && quick && quick.intent==='time_question')
-          return qaAnswerAndPost(gid, m, uid, quick, t, hm);
+        // سؤال واضح في الكلام؟ بنرد من بيانات التطبيق على طول — مش بنوصل للموديل ولا للسجل
+        if (!pre && quick){
+          if (quick.intent==='time_question') return qaAnswerAndPost(gid, m, uid, quick, t, hm);
+          if (quick.intent==='record_question'){
+            var qk0 = quick.rkind || 'today';
+            return (isStaff ? qaRecordStaff(gid, qk0, t, hm) : qaRecordChild(gid, m, uid, qk0, t, hm))
+              .then(function(ans){ return qaPost(gid, m, uid, cur||'fajr', ans).then(function(del){ return {ok:true, handled:true, answer:ans, delivered:!!del} }) });
+          }
+          if (quick.intent==='rank_question'){
+            var qr0 = (quick.rkind==='week')?'week':'month';
+            return (isStaff ? qaRankStaff(gid, qr0) : qaRankChild(gid, uid, qr0))
+              .then(function(ans){ return qaPost(gid, m, uid, cur||'fajr', ans).then(function(del){ return {ok:true, handled:true, answer:ans, delivered:!!del} }) });
+          }
+        }
         var p = pre ? Promise.resolve(pre) : aiIntent(text, cur);
         var named = qaNamed(text);
         return p.then(function(it){
@@ -1241,7 +1269,29 @@
               return qaSay(gid, m, uid, cur||'fajr', notKid);
             }
             var said = (QA_KEYS.indexOf(it.prayer)>=0) ? it.prayer : '';
-            var prayer = cur || said;
+            // قاعدة: السؤال مش تسجيل، والكلام لازم فيه فعل تسجيل صريح.
+            // (الفويس اللي كان سؤال عن المغرب اتسجل في سجل الظهر — البوابة دي بتقفله)
+            if (qaIsQuestion(text) || !qaRecordPhrase(text)){
+              var q3 = qaRegex(text);
+              if (q3 && q3.intent==='time_question') return qaAnswerAndPost(gid, m, uid, q3, t, hm);
+              if (q3 && q3.intent==='record_question'){
+                var qk3 = q3.rkind || 'today';
+                return (isStaff ? qaRecordStaff(gid, qk3, t, hm) : qaRecordChild(gid, m, uid, qk3, t, hm))
+                  .then(function(ans){ return qaPost(gid, m, uid, cur||'fajr', ans).then(function(del){ return {ok:true, handled:true, answer:ans, delivered:!!del} }) });
+              }
+              if (q3 && q3.intent==='rank_question'){
+                var qr3 = (q3.rkind==='week')?'week':'month';
+                return (isStaff ? qaRankStaff(gid, qr3) : qaRankChild(gid, uid, qr3))
+                  .then(function(ans){ return qaPost(gid, m, uid, cur||'fajr', ans).then(function(del){ return {ok:true, handled:true, answer:ans, delivered:!!del} }) });
+              }
+              return named ? qaSay(gid, m, uid, cur||'fajr', QA_CANT) : {ok:true, handled:false};
+            }
+            // اسم صلاة غير صلاة وقتها؟ ما بنسجلهاش على صلاة الوقت
+            if (said && cur && said!==cur){
+              var otherMsg = 'وقت '+prayerAr(cur)+' دلوقتي. تسجيل '+prayerAr(said)+' بيتسجل في وقته.';
+              return qaSay(gid, m, uid, cur, otherMsg);
+            }
+            var prayer = said || cur;
             if (!prayer) return {ok:true, handled:false};
             return Promise.resolve(voiceLog(m, gid, t, hm, prayer, said||prayer, it.intent==='not_prayed',
                 {token:uid, text:text, confirm:true, noAI:true, keepAudio:true,

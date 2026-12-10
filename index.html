@@ -506,13 +506,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="237">
-<script>window.APP_VERSION="237";</script>
-<script src="fb-sdk-10.12.2.min.js?v=237"></script>
+<meta name="app-version" content="238">
+<script>window.APP_VERSION="238";</script>
+<script src="fb-sdk-10.12.2.min.js?v=238"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=237"></script>
-<script src="cloud.js?v=237"></script>
-<script src="notify.js?v=237"></script>
+<script src="localdb.js?v=238"></script>
+<script src="cloud.js?v=238"></script>
+<script src="notify.js?v=238"></script>
 <script>
 /* المعالج الوحيد لـ unhandledrejection تحت — كان فيه اتنين بيرسموا حاجتين مختلفين */
 
@@ -4467,22 +4467,6 @@ function setMicUI(on){
   b.className='cbtn'+(on?' on':'');
   b.textContent = on ? '\u25A0' : '\u{1F3A4}';
 }
-// الصلاة اللي المايك جنب الكتابة بيسجلها: اللي فاتحة، أو آخر واحدة اتفتحت، أو الصلاة الحالية
-function micPrayer(){
-  // قاعدة هاني: تسجيل الصلوات في شات الجروبات وللأطفال فقط.
-  // المشرف والمالك مايكهم فويس عادي في الشات، من غير أي تسجيل صلاة.
-  try{ if (S.role!=='child') return '' }catch(e){ return '' }
-  try{
-    // S.prayer بيفضل محفوظ من آخر مرة دخلت غرفة صلاة، فبنستخدمه في غرفة الصلاة بس
-    if (S.view==='proom' && S.prayer && PKEYS.indexOf(S.prayer)>=0) return S.prayer;
-    var t = (S.session && S.session.today) || [];
-    for (var i=0;i<t.length;i++){ if (t[i] && t[i].status==='pending') return t[i].key }
-    // قاعدة هاني: الصلاة صاحبة الوقت — لو مفيش حاجة مفتوحة، ناخد صلاة الوقت الحالي
-    var cur = currentPrayerNow();
-    if (cur) return cur;
-  }catch(e){}
-  return '';
-}
 function chatMic(){
   if (CREC.rec && CREC.rec.state==='recording'){ CREC.rec.stop(); return }
   if (!navigator.mediaDevices || !window.MediaRecorder){ toast('التسجيل مش متاح على الجهاز ده'); return }
@@ -4500,15 +4484,14 @@ function chatMic(){
       var sec=Math.max(1, Math.round((Date.now()-CREC.t0)/1000));
       var mime = rec.mimeType || (CREC.chunks[0]&&CREC.chunks[0].type) || 'audio/webm';
       var blob=new Blob(CREC.chunks,{type:mime});
-      var prayer = micPrayer();
+      // مايك الشات = رسالة صوتية في المحادثة، مش تسجيل صلاة.
+      // (قبل كده كان كل فويس من الطفل بيتحط في طابور تسجيل صلاة للصلاة الحالية،
+      //  والطابور كان بيرفع سؤال عادي كأنه تسجيل — ده كان الباج.)
       var gid = CH.gid || S.groupId || ((S.group&&S.group.group)?S.group.group.id:'') || S.myGid || '';
       var fr=new FileReader();
       fr.onload=function(){
         var data=String(fr.result);
         var b64 = data.split(',')[1] || '';
-        // نسخة محلية الأول: التسجيل مايضيعش لو السجل أو النت فشل
-        var obId='';
-        if (prayer){ try{ obId=obAdd({prayer:prayer, text:'', mime:mime, gid:gid, blob:blob}) }catch(e){} }
         var big = b64.length>320000 || data.length>780000;
         // قاعدة هاني: النص والفويس بيروحوا للمراقب، وهو اللي بيفرّغ الصوت وهو اللي بيرد.
         // مفيش تفريغ على الجهاز قبل الإرسال خلاص — مسار واحد للاتنين.
@@ -4532,8 +4515,6 @@ function chatMic(){
           else {
             try{ sfxSend() }catch(e){}
             chPull(true);
-            // الصوت بقى محفوظ في الشات، فمش محتاجين نسخة الطابور تتحاول تاني
-            if (obId){ try{ obRemove(obId) }catch(e){} }
           }
           toMonitor(r && r.ok ? r.id : '');
         }).catch(function(er){ toast((er&&er.message)||'الصوت مبعتش'); toMonitor('') });
