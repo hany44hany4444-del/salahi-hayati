@@ -1331,8 +1331,41 @@
       var gid = '';
       try{ gid = gidFor(m, arg) }catch(e){ gid = '' }
       try{ console.log('[مراقب] ask role='+String((m&&m.role)||'?')+' kind='+String((arg&&arg.kind)||'text')+' gid='+gid+' text='+text.slice(0,40)) }catch(e){}
-      if (!gid) return {ok:true, handled:false};
+      if (!gid){
+        // حساب إدارة من غير مجموعة (المالك مثلًا): لسه بياخد رد على مواعيد الصلاة،
+        // ومحاولة التسجيل بتترفض بصراحة. مفيش شات جروب يتبعت فيه، فالرد بيرجع للتطبيق يعرضه.
+        return adhanTimes().then(function(t0){
+          var hm0 = nowHM(), cur0 = currentPrayerKey(t0, hm0);
+          var mk = function(ans){ return {ok:true, handled:true, answer:ans, delivered:false} };
+          var roleAr = (m.role==='owner') ? 'مالك' : ((m.role==='manager') ? 'مدير مشرفين' : 'مشرف');
+          var refuse = 'التسجيل للطلاب بس — حسابك '+roleAr+'، فمفيش تسجيل.';
+          var q0 = qaRegex(text);
+          var tomP = function(it0){
+            var need = (it0.day==='tomorrow') || (it0.qkind==='next');
+            return (need ? tomorrowTimes().catch(function(){ return null }) : Promise.resolve(null)).then(function(tom0){
+              return mk(qaAnswer(it0, t0, hm0, tom0) || QA_FALLBACK);
+            });
+          };
+          if (qaRecordPhrase(text) && !qaIsQuestion(text)) return mk(refuse);
+          if (q0 && q0.intent==='time_question') return tomP(q0);
+          if (q0 && (q0.intent==='prayed' || q0.intent==='not_prayed')) return mk(refuse);
+          if (q0 && (q0.intent==='record_question' || q0.intent==='rank_question'))
+            return mk('اختار مجموعة من اللوحة الأول، وبعدها أقدر أجيب لك سجل الجروب.');
+          return aiIntent(text, cur0).then(function(it0){
+            if (it0 && it0.intent==='time_question') return tomP(it0);
+            if (it0 && (it0.intent==='prayed' || it0.intent==='not_prayed')) return mk(refuse);
+            if (qaHasRecVerb(text)) return mk(QA_HINT_REC);
+            return {ok:true, handled:false};
+          }).catch(function(){ return {ok:true, handled:false} });
+        }).catch(function(){ return {ok:true, handled:false} });
+      }
       var isStaff = isAdminRole(m.role) || m.role==='supervisor';
+      // قاعدة هاني: التسجيل للطلاب بس. جملة تسجيل صريحة من حساب إدارة بتترد عليها بصراحة
+      // قبل أي تصنيف تاني (كانت بتطلع «معلش مفهمتش»).
+      if (m.role!=='child' && qaRecordPhrase(text) && !qaIsQuestion(text)){
+        var roleAr1 = (m.role==='owner') ? 'مالك' : ((m.role==='manager') ? 'مدير مشرفين' : 'مشرف');
+        return qaSay(gid, m, uid, 'fajr', 'التسجيل للطلاب بس — حسابك '+roleAr1+'، فمفيش تسجيل.');
+      }
       return adhanTimes().then(function(t){
         var hm = nowHM(), cur = currentPrayerKey(t, hm);
         var pre = (arg && arg.cls) ? arg.cls : null;
@@ -2491,7 +2524,9 @@
   Cloud.postAdhan = function(arg){
     var uid = arg && arg.token, gidArg = arg && arg.groupId;
     return requireMember(uid).then(function(m){
-      var gid = (m.role==='child') ? m.groupId : (gidArg || (m.groupIds||[])[0]);
+      // قاعدة هاني: رسالة المراقب وقت الأذان للطفل في شات جروبه بس — مش للمشرفين والمديرين.
+      if (m.role!=='child') return {ok:true, posted:0, skipped:'not-child'};
+      var gid = m.groupId || gidArg || '';
       if (!gid) return {ok:true, posted:0};
       return adhanTimes().then(function(t){
         var now = nowHM(), day = todayKey();

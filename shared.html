@@ -506,13 +506,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="250">
-<script>window.APP_VERSION="250";</script>
-<script src="fb-sdk-10.12.2.min.js?v=250"></script>
+<meta name="app-version" content="251">
+<script>window.APP_VERSION="251";</script>
+<script src="fb-sdk-10.12.2.min.js?v=251"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=250"></script>
-<script src="cloud.js?v=250"></script>
-<script src="notify.js?v=250"></script>
+<script src="localdb.js?v=251"></script>
+<script src="cloud.js?v=251"></script>
+<script src="notify.js?v=251"></script>
 <script>
 /* المعالج الوحيد لـ unhandledrejection تحت — كان فيه اتنين بيرسموا حاجتين مختلفين */
 
@@ -1144,7 +1144,7 @@ function pbarLoad(){
     if (r && r.ok){ PBAR.t=r.times; PBAR.day=key; pbarRefresh(); try{ notifSync() }catch(e){} }
   }).catch(function(){});
 }
-setInterval(function(){ pbarLoad(); pbarRefresh(); notifSync() }, 60000);
+setInterval(function(){ pbarLoad(); pbarRefresh(); notifSync(); adhanTick() }, 60000);
 
 /* ---------- v190: إشعار محلي على تليفون الطفل وقت كل صلاة ---------- */
 // NOTIFQ: حالة جدولة إشعارات الصلاة اللي التطبيق بيعملها بنفسه (notifSync).
@@ -1167,50 +1167,37 @@ function notifCancelAll(){
   try{ pl.cancel({notifications: ids.map(function(n){ return {id:n} })}).catch(function(){}) }catch(e){}
   try{ localStorage.removeItem(NOTIF_K) }catch(e){}
 }
-function notifSync(){
-  var pl = notifPl(); if (!pl) return;
-  if (!S.token || (S.role!=='child')) return;
-  if (NOTIFQ.busy) return;
-  if (NOTIFQ.last && (Date.now()-NOTIFQ.last) < 30*60*1000) return;
-  NOTIFQ.busy = true;
-  var finish = function(){ NOTIFQ.busy = false };
-  pl.checkPermissions().then(function(p){
-    if (p && p.display === 'granted') return p;
-    return pl.requestPermissions();
-  }).then(function(p){
-    if (!p || p.display !== 'granted'){ finish(); return }
-    return API.call('prayerTimes',{}).then(function(r){
-      if (!r || !r.ok || !r.times){ finish(); return }
-      var plan = [], now = Date.now(), today = new Date();
-      var AR = {fajr:'الفجر', dhuhr:'الظهر', asr:'العصر', maghrib:'المغرب', isha:'العشاء'};
-      var add = function(dayOffset, times, base){
-        if (!times) return;
-        ['fajr','dhuhr','asr','maghrib','isha'].forEach(function(k, i){
-          var hm = String(times[k]||''); if (hm.length<5) return;
-          var d = new Date(today.getFullYear(), today.getMonth(), today.getDate()+dayOffset,
-                           parseInt(hm.slice(0,2),10), parseInt(hm.slice(3,5),10), 0, 0);
-          if (d.getTime() <= now + 60000) return;
-          plan.push({ id: base + i, title:'صلاتي حياتي', body:'حان وقت '+AR[k]+'، صلّيت؟',
-                      schedule:{ at: d, allowWhileIdle:true },
-                      // extra: عشان الضغط على الإشعار يفتح على الصلاة الصح (handleNotifTap بيقرا ex.kind/ex.prayer)
-                      extra:{ kind:'prayer', prayer:k },
-                      channelId:'prayer' });
-        });
-      };
-      add(0, r.times, 7100);
-      add(1, r.tomorrow, 7200);
-      if (!plan.length){ finish(); return }
-      try{ pl.createChannel({ id:'prayer', name:'مواقيت الصلاة', importance:4, visibility:1, vibration:true }).catch(function(){}) }catch(e){}
-      notifCancelAll();
-      return pl.schedule({notifications: plan}).then(function(){
-        NOTIFQ.last = Date.now();
-        try{ localStorage.setItem(NOTIF_K, JSON.stringify(plan.map(function(n){ return n.id }))) }catch(e){}
-        finish();
-      }).catch(function(){ finish() });
-    });
-  }).catch(function(){ finish() });
+// رسالة المراقب وقت الأذان: مرة واحدة لكل صلاة في اليوم.
+// المعرّف على السيرفر ثابت لكل صلاة/يوم، فحتى لو اتبعتت مرتين مش بتتكرر،
+// ولو التطبيق كان مقفول وقت الأذان بيلحق اللي فات أول ما يفتح.
+var ADHAN_K = 'salah_adhan_posted';
+function adhanTick(){
+  try{
+    if (!S.token || S.role!=='child') return;
+    var today = (S.session && S.session.today) || [];   // Cloud.session بيرجّع today[{key,adhan,status}]
+    if (!today.length) return;
+    var day = (window.NOTIF && typeof NOTIF.iso==='function') ? NOTIF.iso(new Date()) : '';
+    var st = null;
+    try{ st = JSON.parse(localStorage.getItem(ADHAN_K)||'null') }catch(e){ st = null }
+    if (!st || st.day !== day || !(st.keys instanceof Array)) st = {day:day, keys:[]};
+    var now = new Date();
+    var hm = ('0'+now.getHours()).slice(-2)+':'+('0'+now.getMinutes()).slice(-2);
+    var due = today.filter(function(p){ return p && p.adhan && p.adhan<=hm });
+    var fresh = due.filter(function(p){ return st.keys.indexOf(p.key)<0 });
+    if (!fresh.length) return;
+    API.call('postAdhan',{token:S.token}).then(function(r){
+      if (!r || !r.ok) return;
+      due.forEach(function(p){ if (st.keys.indexOf(p.key)<0) st.keys.push(p.key) });
+      try{ localStorage.setItem(ADHAN_K, JSON.stringify(st)) }catch(e){}
+    }).catch(function(){});
+  }catch(e){}
 }
-
+function notifSync(){
+  // قاعدة هاني (v251): إشعارات مواعيد الصلاة بتتجدول من notify.js لوحده (١٠ أيام،
+  // والضغط عليها بيروح للصلاة الصح عن طريق extra). الجدولة التانية اللي كانت هنا
+  // (أرقام 7100/7200) بتتشال مرة واحدة عشان الطفل ماياخدش إشعارين لكل صلاة.
+  notifCancelAll();
+}
 
 function idSub(){
   var rr = S.role || (S.home && S.home.role) || '';
