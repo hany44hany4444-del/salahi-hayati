@@ -59,17 +59,35 @@ const QUESTIONS = [
   'صليت الظهر مش عارف',
   // «خلصت» لوحدها أو مع حاجة مش صلاة: مش تسجيل
   'خلصت',
-  'خلصت الواجب'
+  'خلصت الواجب',
+  // مستقبل مش تسجيل
+  'هصلي الظهر',
+  // يوم فات: التسجيل لليوم بس
+  'صليت الظهر امبارح',
+  'صليت الظهر امس'
 ];
 
 // جمل تسجيل حقيقية — لازم تتسجل
-const RECORDS = ['صليت', 'صليت الظهر', 'مصليتش', 'لسه ما صليتش',
+const RECORDS = [
+  'صليت',
+  'صليت الظهر',
   // «سجلت» في النص مش معناها سؤال: دي تقرير تسجيل ولازم يتسجل
   'صليت وسجلت الظهر',
   // «خلصت» لازم معاها اسم صلاة
   'خلصت الظهر',
   // «صح» بعد فعل تسجيل مباشرة تقرير مش سؤال
-  'صليت صح'];
+  'صليت صح',
+  // كلمة تمهيد واحدة مسموحة
+  'أنا صليت الظهر',
+  'الحمد لله صليت الظهر',
+  'تمام صليت',
+  'خلصت صلاة الظهر',
+  // «خلصت» من غير اسم صلاة بعدها، بس اسم الصلاة في النص
+  'خلصت الصلاة',
+  'خلصت الواجب وصليت الظهر'
+];
+// النفي لازم يطلع missed مهما قال الموديل
+const NEGATIVES = ['مصليتش', 'ما صليتش', 'مش صليت', 'لسه ما صليت'];
 
 (async function(){
   seed();
@@ -107,14 +125,23 @@ const RECORDS = ['صليت', 'صليت الظهر', 'مصليتش', 'لسه ما
   // ===== ٥) تسجيل حقيقي لسه شغال =====
   for (const q of RECORDS){
     reset();
-    GROQ = { intent: q==='مصليتش'||q==='لسه ما صليتش' ? 'not_prayed' : 'prayed', prayer:'' };
+    // أسوأ حالة: الموديل بيقول صلاة تانية غير اللي في النص — النص هو اللي يكسب
+    const namesPrayer = /الظهر/.test(q);
+    GROQ = { intent:'prayed', prayer: namesPrayer ? 'maghrib' : '' };
     const rr = await Cloud.ask({ token:'u_kid', text:q, groupId:'g1' });
     const d = logDocs('g1');
     ok('تسجيل حقيقي بيتسجل: '+q, d.length===1 && d[0].v.prayer==='dhuhr', {q, logs:d, rr});
-    if (d.length===1){
-      const wantMissed = (q==='مصليتش'||q==='لسه ما صليتش');
-      ok('حالة التسجيل صح: '+q, wantMissed ? d[0].v.status==='missed' : (d[0].v.status==='ontime'||d[0].v.status==='late'), d[0].v.status);
-    }
+    if (d.length===1)
+      ok('حالة التسجيل ontime/late: '+q, d[0].v.status==='ontime'||d[0].v.status==='late', d[0].v.status);
+  }
+
+  // ===== ٥ب) النفي من النص بيكسب الموديل =====
+  for (const q of NEGATIVES){
+    reset();
+    GROQ = { intent:'prayed', prayer:'' };   // الموديل غلط بيقول صلّى
+    const rr = await Cloud.ask({ token:'u_kid', text:q, groupId:'g1' });
+    const d = logDocs('g1');
+    ok('نفي من النص بيتسجل missed مهما قال الموديل: '+q, d.length===1 && d[0].v.status==='missed', {q, logs:d, rr});
   }
   // voiceReport كمان بيسجل التسجيل الصريح
   reset();

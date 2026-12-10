@@ -844,8 +844,10 @@
 
   // فعل التسجيل لازم يكون في أول الجملة. «أنا صليت الظهر ولا لأ» فيها فعل تسجيل،
   // بس دي أسئلة تأكيد مش تسجيل — والفعل في النص مش كفاية.
-  // «خلصت» لوحدها مش تسجيل — لازم معاها اسم الصلاة، عشان «خلصت الواجب» مايبقاش صلاة
-  var QA_REC_START = /^(يا\s+)?(مراقب\s+)?(لسه\s+ما\s+صليتش|لسه\s+ما\s+صليت|صليت|هصلي|مصليتش|مش\s+صليت|ما\s+صليت|خلصت\s+(ال)?(فجر|ظهر|عصر|مغرب|عشاء))/;
+  // كلمة تمهيد واحدة مسموحة قبل فعل التسجيل («أنا صليت»، «الحمد لله صليت»).
+  // «هصلي» مش من أفعال التسجيل — دي نية لمستقبل، مش صلاة اتعملت.
+  // «خلصت» لوحدها مش تسجيل — لازم معاها اسم الصلاة، عشان «خلصت الواجب» مايبقاش صلاة.
+  var QA_REC_START = /^(?:يا\s+)?(?:مراقب\s+)?(?:(?:انا|احنا|الحمد\s+لله|خلاص|دلوقتي|تمام)\s+)?(?:لسه\s+ما\s+صليتش|لسه\s+ما\s+صليت|صليت|مصليتش|مش\s+صليت|ما\s+صليت|خلصت\s+(?:صلاه\s+)?(?:ال)?(?:صلاه|فجر|ظهر|عصر|مغرب|عشاء))/;
   // كلمات بتخلّي الجملة سؤال حتى لو بدأت بفعل تسجيل
   // كل النصوص هنا بعد qaNorm: الهمزات بتبقى ا، فالكتابة لازم تكون مطبَّعة
   // «صح» مش علامة سؤال لما تيجي بعد فعل تسجيل مباشرة («صليت صح» تقرير).
@@ -854,11 +856,36 @@
   // «سجلت» لوحدها مش كلمة سؤال: «صليت وسجلت الظهر» تقرير مش سؤال.
   // الأسئلة عن السجل بتتكتب «سجلي» أو «سجلت كام».
   var QA_ASK_WORDS = /(امتي|امته|متي|كام|فاضل|باقي|هل|ايه|مين|ازاي|ليه|مواعيد|مواقيت|سجلي|سجلت\s+كام|ترتيب|ترتيبي|قبل\s+مني|فوقي)/;
+  // اسم الصلاة اللي في الكلام نفسه (بيتقدم على صلاة الموديل)
+  function qaPrayerIn(text){
+    var n = qaNorm(text);
+    if (!n) return '';
+    for (var i=0;i<QA_KEYS.length;i++){
+      var ws = QA_WORDS[QA_KEYS[i]]||[];
+      for (var j=0;j<ws.length;j++){ if (n.indexOf(qaNorm(ws[j]))>-1) return QA_KEYS[i] }
+    }
+    return '';
+  }
+  // كلام عن يوم فات؟ التسجيل لليوم بس
+  function qaPastDay(text){
+    var n = qaNorm(text);
+    if (!n) return false;
+    return /(امبارح|امس|اول\s+امس)/.test(n);
+  }
+  // النفي من النص نفسه، مش من الموديل. «ما صليتش العصر» لازم تبقى missed
+  // حتى لو الموديل قال «صلّى».
+  function qaNegated(text){
+    var n = qaNorm(text);
+    if (!n) return false;
+    return /(مصليتش|ما\s+صليت|مش\s+صليت|لسه\s+ما\s+صليت|لسه\s+ما\s+صليتش)/.test(n);
+  }
   // لازم فعل تسجيل صريح في أول الجملة عشان أي حاجة تتكتب في السجل
   function qaRecordPhrase(text){
     var n = qaNorm(text);
     if (!n) return false;
-    return QA_REC_START.test(n);
+    if (QA_REC_START.test(n)) return true;
+    // «خلصت الواجب وصليت الظهر»: بدأت بـ«خلصت» بس اسم الصلاة جاي في النص
+    return /^(?:يا\s+)?(?:مراقب\s+)?(?:(?:انا|احنا|الحمد\s+لله|خلاص|دلوقتي|تمام)\s+)?خلصت\s/.test(n) && !!qaPrayerIn(text);
   }
   // سؤال ولا كلام عادي؟ السؤال عمره ما يبقى تسجيل صلاة.
   // (الباج اللي هاني لقاه: فويس سؤال عن المغرب اتسجل في سجل الظهر)
@@ -1281,7 +1308,8 @@
               var notKid = 'التسجيل للطلاب بس — حسابك '+(m.role==='owner'?'مالك':(m.role==='manager'?'مدير مشرفين':'مشرف'))+'، فمفيش تسجيل.';
               return qaSay(gid, m, uid, cur||'fajr', notKid);
             }
-            var said = (QA_KEYS.indexOf(it.prayer)>=0) ? it.prayer : '';
+            // اسم الصلاة اللي في النص بيتقدم على اللي الموديل قاله
+            var said = qaPrayerIn(text) || ((QA_KEYS.indexOf(it.prayer)>=0) ? it.prayer : '');
             // قاعدة: السؤال مش تسجيل، والكلام لازم فيه فعل تسجيل صريح.
             // (الفويس اللي كان سؤال عن المغرب اتسجل في سجل الظهر — البوابة دي بتقفله)
             if (qaIsQuestion(text) || !qaRecordPhrase(text)){
@@ -1299,6 +1327,11 @@
               }
               return named ? qaSay(gid, m, uid, cur||'fajr', QA_CANT) : {ok:true, handled:false};
             }
+            // كلام عن يوم فات: التسجيل لليوم بس
+            if (qaPastDay(text)){
+              var msgY = 'التسجيل لليوم بس — مش بنسجل صلاة يوم فات.';
+              return qaSay(gid, m, uid, cur||'fajr', msgY);
+            }
             // اسم صلاة غير صلاة وقتها؟ ما بنسجلهاش على صلاة الوقت
             if (said && cur && said!==cur){
               var otherMsg = 'وقت '+prayerAr(cur)+' دلوقتي. تسجيل '+prayerAr(said)+' بيتسجل في وقته.';
@@ -1306,7 +1339,7 @@
             }
             var prayer = said || cur;
             if (!prayer) return {ok:true, handled:false};
-            return Promise.resolve(voiceLog(m, gid, t, hm, prayer, said||prayer, it.intent==='not_prayed',
+            return Promise.resolve(voiceLog(m, gid, t, hm, prayer, said||prayer, (it.intent==='not_prayed') || qaNegated(text),
                 {token:uid, text:text, confirm:true, noAI:true, keepAudio:true,
                  audio:(arg&&arg.audio)||'', mime:(arg&&arg.mime)||''}, cur, said))
               .then(function(r){
@@ -1354,7 +1387,7 @@
     // اللي الكلام قاله الأول، وبعده اختيار الشخص. heard بتيجي من الكلام بس،
     // ولو الكلام مفيهوش صلاة مبنكتبش سطر من نفسنا — بنسأل الأول.
     var heard = (PKEYS.indexOf(arg && arg.heard)>=0) ? arg.heard : '';
-    var said = heard || ((PKEYS.indexOf(parsed)>=0) ? parsed : tapped);
+    var said = heard || qaPrayerIn(String((arg && arg.text)||'')) || ((PKEYS.indexOf(parsed)>=0) ? parsed : tapped);
     var neg = !!(arg && arg.negated);   // «ما صليتش / لسه / مش صليت / هصلي بعدين»
     if (!said) return Promise.resolve({ok:false, error:'الصلاة مش محددة'});
     return requireMember(uid).then(function(m){
@@ -1373,6 +1406,8 @@
         // تصنيف واحد بس: نفس النداء بيقول صلّى ولا لأ، ولا ده سؤال مواعيد/سجل/ترتيب
         var pre = (arg && arg.cls) ? arg.cls : null;
         var _txt = String((arg && arg.text)||'');
+        var negText = qaNegated(_txt);
+        if (negText) neg = true;
         var vquick = qaRegex(_txt);
         if (!pre && vquick){
           if (vquick.intent==='time_question')
@@ -1391,10 +1426,14 @@
           // عناصر الطابور القديمة (نصها فاضي) بتقع هنا كمان، فمش بتتحول لسطر سجل.
           if (qaIsQuestion(_txt) || !qaRecordPhrase(_txt))
             return {ok:true, answered:false, skipped:'not-a-record'};
+          // كلام عن يوم فات؟ التسجيل لليوم بس
+          if (qaPastDay(_txt))
+            return {ok:true, answered:false, skipped:'past-day'};
           // صلاة غير صلاة وقتها؟ مش بنسجلها على صلاة الوقت
           if (said && cur && said!==cur)
             return {ok:true, answered:false, skipped:'other-prayer'};
-          if (ai){
+          // النفي في النص بيكسب: الموديل مايقلبش «ما صليتش» لـ«صلّى»
+          if (ai && !negText){
             if (ai.intent==='not_prayed') neg = true;
             else if (ai.intent==='prayed') neg = false;
             else if (ai.prayed==='no') neg = true;
