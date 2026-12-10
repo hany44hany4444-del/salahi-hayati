@@ -306,6 +306,15 @@ const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
   const md=await Cloud.chatMedia({token:'u_kid', groupId:'g1', id:v1.id});
   ok('الميديا: بتتجاب لرسالة واحدة وقت الفتح', md.ok && String(md.media).indexOf('base64')>-1, md && Object.keys(md));
 
+  /* ================= ملف الشات مربوط بالحساب ================= */
+  const ks={S:S_kid,CH:{token:'u_kid',kind:'kids',gid:null},console};
+  ks.globalThis=ks; vm.createContext(ks);
+  vm.runInContext(grab(SRC,'chStoreKey','function chStripMedia'),ks);
+  const k1=ks.chStoreKey();
+  ks.CH.token='u_other';
+  const k2=ks.chStoreKey();
+  ok('الذاكرة: ملف الشات مربوط بالحساب (مش بالموبايل)', k1!==k2 && k1.indexOf('u_kid')>-1 && k2.indexOf('u_other')>-1, {k1,k2});
+
   console.log('\n== monitor e2e: '+pass+' passed, '+fail+' failed ==');
   process.exit(fail?1:0);
 })().catch(e=>{ console.log('FAIL harness', e && e.stack); process.exit(1) });

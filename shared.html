@@ -506,13 +506,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="214">
-<script>window.APP_VERSION="214";</script>
-<script src="fb-sdk-10.12.2.min.js?v=214"></script>
+<meta name="app-version" content="215">
+<script>window.APP_VERSION="215";</script>
+<script src="fb-sdk-10.12.2.min.js?v=215"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=214"></script>
-<script src="cloud.js?v=214"></script>
-<script src="notify.js?v=214"></script>
+<script src="localdb.js?v=215"></script>
+<script src="cloud.js?v=215"></script>
+<script src="notify.js?v=215"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -3661,7 +3661,8 @@ function chCall(name, arg){
 }
 
 /* ===== ذاكرة الشات على الجهاز: بنرسم من المخزن فورًا، والنت بيجيب الجديد بس ===== */
-function chStoreKey(){ return 'salah_chat_'+(CH.kind||'kids')+'_'+(CH.gid||'me'); }
+// ملف الشات على الجهاز مربوط بالحساب نفسه: رسايل طالب ماتظهرش لحساب تاني على نفس الموبايل
+function chStoreKey(){ return 'salah_chat_'+(CH.token||'anon')+'_'+(CH.kind||'kids')+'_'+(CH.gid||'me'); }
 function chStripMedia(m){
   var c={}; for (var k in m){ if (k==='media') continue; c[k]=m[k] }
   if (m && m.media) c.hasMedia=1;

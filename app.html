@@ -3651,7 +3651,8 @@ function chCall(name, arg){
 }
 
 /* ===== ذاكرة الشات على الجهاز: بنرسم من المخزن فورًا، والنت بيجيب الجديد بس ===== */
-function chStoreKey(){ return 'salah_chat_'+(CH.kind||'kids')+'_'+(CH.gid||'me'); }
+// ملف الشات على الجهاز مربوط بالحساب نفسه: رسايل طالب ماتظهرش لحساب تاني على نفس الموبايل
+function chStoreKey(){ return 'salah_chat_'+(CH.token||'anon')+'_'+(CH.kind||'kids')+'_'+(CH.gid||'me'); }
 function chStripMedia(m){
   var c={}; for (var k in m){ if (k==='media') continue; c[k]=m[k] }
   if (m && m.media) c.hasMedia=1;
