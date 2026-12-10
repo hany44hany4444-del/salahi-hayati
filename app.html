@@ -1064,8 +1064,11 @@ function render(){
   if (typeof S.noOwner==='undefined' && !S.ownerChecked){
     S.ownerChecked = true;
     API.call('ownerState',{}).then(function(r){
-      S.noOwner = !(r && r.hasOwner);
-      S.pendingOwner = (r && r.pending) ? (r.email||OWNER_MAIL) : null;
+      // ما نقررش «مفيش مالك» إلا لما السيرفر يرد فعلًا — الفشل مش معناه مفيش مالك
+      if (r && r.ok !== false && typeof r.hasOwner === 'boolean'){
+        S.noOwner = !r.hasOwner;
+        S.pendingOwner = r.pending ? (r.email||OWNER_MAIL) : null;
+      }
       render();
     }).catch(function(){});
   }
@@ -3779,8 +3782,11 @@ function chPull(first){
   // بنسأل عن الجديد بس بعد آخر رسالة محفوظة
   var _store = (CH.msgs && CH.msgs.length) ? CH.msgs : chStoreRead();
   var _newest = _store.length ? (_store[_store.length-1].ts||0) : 0;
-  // بنعيد قراءة آخر ٣٠ ونقارن باللي عندنا: كده التعديل على رسالة قديمة (اتقريت/اتمسحت) بيوصل
+  // الجديد بس بـ after في الدورات العادية، ومزامنة كاملة كل ٣ دورات (دقيقة) عشان التعديل/المسح يوصل
+  CH.n = (CH.n||0)+1;
+  var _full = !!first || (CH.n % 3 === 0);
   var _arg = {lite:true};
+  if (!_full && _newest) _arg.after = _newest;
   chCall(chListName(), _arg).then(function(r){
     _done = true;
     if (!r || !r.ok){
@@ -3818,7 +3824,13 @@ function chPull(first){
       merged = merged.filter(function(m){ return !(m && (m.ts||0) >= minTs && !ids[m.id]) });
       // واللي موجودة في الاتنين بناخد نسخة السيرفر (seen / نص معدّل)
       var byId = {}; list.forEach(function(x){ byId[x.id]=x });
-      merged = merged.map(function(m){ return (m && byId[m.id]) ? byId[m.id] : m });
+      merged = merged.map(function(m){
+        if (!m || !byId[m.id]) return m;
+        var srv = byId[m.id];
+        // نسخة السيرفر lite: لو مفيش ميديا عندها، ما نمسحش اللي متحمّل على الجهاز
+        if (!srv.media && m.media){ srv = Object.assign({}, srv, {media:m.media, dur:m.dur||srv.dur, fname:m.fname||srv.fname}); }
+        return srv;
+      });
       merged = merged.sort(function(a,b){ return (a.ts||0)-(b.ts||0) });
     }
     if (merged.length > 60) merged = merged.slice(merged.length-60);
@@ -5655,8 +5667,10 @@ function stopRoomTimers(){ chStop(); }
   });
   function ownerGate(){
   API.call('ownerState',{}).then(function(r){
-    S.noOwner = !(r && r.hasOwner);
-    S.pendingOwner = (r && r.pending) ? (r.email||OWNER_MAIL) : null;
+    if (r && r.ok !== false && typeof r.hasOwner === 'boolean'){
+      S.noOwner = !r.hasOwner;
+      S.pendingOwner = r.pending ? (r.email||OWNER_MAIL) : null;
+    }
     S.view='login'; render();
   }).catch(function(){ S.view='login'; render() });
   }

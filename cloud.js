@@ -891,8 +891,8 @@
       text:String(text||'').slice(0,200), time:nowHM(), ts:Date.now(),
       child:uid, childName:nm((m&&m.name)||''), qa:true
       // مفيش prayer هنا: الرد على سؤال مش تسجيل صلاة، وعشان مايتعرضش كـ«تسجيل صلاة»
-    }).then(function(){ try{ console.log('[مراقب] post ok', mid) }catch(e){} return true })
-      .catch(function(e){ try{ console.log('[مراقب] post FAIL', mid, String((e&&e.code)||(e&&e.message)||e)) }catch(e2){} return false });
+    }).then(function(){ try{ console.log('[مراقب] post ok', k+'_'+day) }catch(e){} return true })
+      .catch(function(e){ try{ console.log('[مراقب] post FAIL', k+'_'+day, String((e&&e.code)||(e&&e.message)||e)) }catch(e2){} return false });
   }
   function qaAnswerAndPost(gid, m, uid, it, t, hm){
     var needTom = (it.day==='tomorrow') || (it.qkind==='next');
@@ -1392,7 +1392,11 @@
   function gidFor(m, arg){
     // المشرف/المدير مش دايمًا معاه groupId واحد — بناخد أول مجموعة من مجموعاته
     var gid = (arg && arg.groupId) || m.groupId || (((m.groupIds||[])[0]) || '');
-    if (!gid) throw new Error('مفيش مجموعة');
+    // المالك/المدير من غير مجموعات: مفيش throw في وش المستخدم — بنرجّع فاضي والذي بينادي يقرر
+    if (!gid){
+      if (isAdminRole(m.role)) return '';
+      throw new Error('مفيش مجموعة محددة');
+    }
     if (m.role==='child' && gid !== m.groupId) throw new Error('مش مسموح');
     if (m.role==='supervisor' && (m.groupIds||[]).indexOf(gid)<0) throw new Error('المجموعة دي مش تحت إشرافك');
     return gid;
@@ -1407,7 +1411,7 @@
     var after = (arg && arg.after) || 0;
     var lite = !!(arg && arg.lite);   // من غير ميديا: الميديا بتتجاب لما الرسالة تتفتح
     return requireMember(uid).then(function(m){
-      var col = db.collection('groups').doc(gidFor(m,arg)).collection('chat');
+      var col = db.collection('groups').doc(gidFor(m,arg)||'__no_group__').collection('chat');
       var q = col.orderBy('ts');
       var last = 0;
       if (after){
@@ -1576,7 +1580,7 @@
     var uid = arg && arg.token, ids = (arg&&arg.ids)||[];
     if (!ids.length) return Promise.resolve({ok:true});
     return requireMember(uid).then(function(m){
-      var col = db.collection('groups').doc(gidFor(m,arg)).collection('chat');
+      var col = db.collection('groups').doc(gidFor(m,arg)||'__no_group__').collection('chat');
       return Promise.all(ids.slice(0,30).map(function(id){
         return col.doc(id).update({seen: firebase.firestore.FieldValue.arrayUnion(uid)}).catch(function(){});
       })).then(function(){ return {ok:true} });
@@ -1692,7 +1696,8 @@
     return requireMember(uid).then(function(m){
       var pair = dmPair(uid, peer);
       if (!pair) throw new Error('مفيش شخص');
-      return dmEnsure(uid, peer, pair).then(function(){
+      return dmEnsure(uid, peer, pair).then(function(made){
+        if (!made) return {ok:false, error:'مش قادر أفتح المحادثة — النت أو صلاحية الحساب'};
         var d = {name:m.name, text:txt, time:nowHM(), ts:Date.now(), uid:uid, role:m.role, kind:kind, seen:[]};
         var rp = cleanReply(arg && arg.reply); if (rp) d.reply = rp;
       if (arg && arg.fwd) { var _f=arg.fwd, _o={}; if (_f.n) _o.n=String(_f.n).slice(0,40); if (_f.g) _o.g=String(_f.g).slice(0,40); if (_o.n || _o.g) d.fwd=_o; }
@@ -2178,8 +2183,8 @@
             return col.doc('adhan_'+k+'_'+day).set({
               uid:'app', bot:true, kind:'adhan', prayer:k, day:day,
               name:'صلاتي حياتي', text:txt, time:t[k], ts:Date.now()
-            }).then(function(){ try{ console.log('[مراقب] post ok', mid) }catch(e){} return true })
-      .catch(function(e){ try{ console.log('[مراقب] post FAIL', mid, String((e&&e.code)||(e&&e.message)||e)) }catch(e2){} return false });
+            }).then(function(){ try{ console.log('[مراقب] post ok', k+'_'+day) }catch(e){} return true })
+      .catch(function(e){ try{ console.log('[مراقب] post FAIL', k+'_'+day, String((e&&e.code)||(e&&e.message)||e)) }catch(e2){} return false });
           })).then(function(a){ return {ok:true, posted:a.reduce(function(x,y){return x+y},0)} });
         });
       });
