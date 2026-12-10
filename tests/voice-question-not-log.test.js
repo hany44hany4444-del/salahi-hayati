@@ -210,6 +210,68 @@ const NEGATIVES = ['مصليتش', 'ما صليتش', 'مش صليت', 'لسه �
   ok('«هصلي المغرب» مايتسجلش', logDocs('g1').length===0, logDocs('g1'));
   ok('«هصلي المغرب» بياخد رد قصير', !!(rm && rm.answer), rm);
 
+  // ===== ٧د) ترتيب معكوس ومختلط: صلاة الوقت الموجبة بتتسجل مهما كان الترتيب =====
+  reset();
+  GROQ = { intent:'prayed', prayer:'' };
+  let rv = await Cloud.ask({ token:'u_kid', text:'مصليتش العصر وصليت الظهر', groupId:'g1' });
+  let dv = logDocs('g1');
+  ok('«مصليتش العصر وصليت الظهر» بيسجل الظهر ontime', dv.length===1 && dv[0].v.prayer==='dhuhr' && dv[0].v.status!=='missed', {logs:dv, rv});
+
+  reset();
+  GROQ = { intent:'prayed', prayer:'' };
+  rv = await Cloud.ask({ token:'u_kid', text:'صليت العصر ومصليتش الظهر', groupId:'g1' });
+  dv = logDocs('g1');
+  ok('«صليت العصر ومصليتش الظهر» بيسجل الظهر missed', dv.length===1 && dv[0].v.prayer==='dhuhr' && dv[0].v.status==='missed', {logs:dv, rv});
+
+  // نفيين في جملة واحدة مايقلبوش لصلّى
+  reset();
+  GROQ = { intent:'prayed', prayer:'' };
+  rv = await Cloud.ask({ token:'u_kid', text:'مصليتش العصر ومصليتش المغرب', groupId:'g1' });
+  ok('نفيين في جملة مايتسجلوش صلّى', logDocs('g1').every(x=>x.v.status==='missed'), {logs:logDocs('g1'), rv});
+
+  // تناقض بـ«بس»: مفيش كتابة وفيه رد
+  reset();
+  GROQ = { intent:'prayed', prayer:'' };
+  rv = await Cloud.ask({ token:'u_kid', text:'مصليتش العصر بس صليت الظهر', groupId:'g1' });
+  ok('«مصليتش العصر بس صليت الظهر» مايتسجلش', logDocs('g1').length===0, {logs:logDocs('g1'), rv});
+  ok('والمتناقض بياخد رد', !!(rv && rv.answer), rv);
+
+  // «خلصت» متكررة في الجملة
+  reset();
+  GROQ = { intent:'prayed', prayer:'' };
+  rv = await Cloud.ask({ token:'u_kid', text:'خلصت الدرس وخلصت الصلاة', groupId:'g1' });
+  ok('«خلصت الدرس وخلصت الصلاة» بيتسجل', logDocs('g1').length===1, {logs:logDocs('g1'), rv});
+
+  // أي يوم في الأسبوع غير النهاردة مايتسجلش
+  const DAYS = ['الأحد','الاتنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+  const otherDay = DAYS.filter((d,i)=>i!==new Date().getDay())[0];
+  reset();
+  GROQ = { intent:'prayed', prayer:'' };
+  rv = await Cloud.ask({ token:'u_kid', text:'صليت الظهر '+otherDay, groupId:'g1' });
+  ok('صلاة يوم تاني ('+otherDay+') مايتسجلش', logDocs('g1').length===0, {logs:logDocs('g1'), rv});
+  const todayDay = DAYS[new Date().getDay()];
+  reset();
+  GROQ = { intent:'prayed', prayer:'' };
+  rv = await Cloud.ask({ token:'u_kid', text:'صليت الظهر '+todayDay, groupId:'g1' });
+  ok('صلاة النهاردة ('+todayDay+') بتتسجل', logDocs('g1').length===1, {logs:logDocs('g1'), rv});
+
+  // سؤال تأكيد بيترد من السجل، مش «معلش مفهمتش»
+  reset();
+  GROQ = { intent:'prayed', prayer:'' };
+  await Cloud.ask({ token:'u_kid', text:'صليت', groupId:'g1' });
+  const beforeQ = JSON.stringify(logDocs('g1'));
+  GROQ = { intent:'prayed', prayer:'' };
+  rv = await Cloud.ask({ token:'u_kid', text:'صليت الظهر ولا لأ', groupId:'g1' });
+  ok('سؤال تأكيد بيترد من السجل مش برد قصير', !!(rv && rv.answer) && String(rv.answer).indexOf('معلش')<0, rv);
+  ok('وسؤال التأكيد مايغيّرش السجل', JSON.stringify(logDocs('g1'))===beforeQ, {before:beforeQ, after:JSON.stringify(logDocs('g1'))});
+
+  // الرد القصير في voiceReport كمان
+  reset();
+  GROQ = { intent:'other' };
+  rv = await Cloud.voiceReport({ token:'u_kid', prayer:'dhuhr', confirm:true, text:'بص صليت الظهر', groupId:'g1' });
+  ok('voiceReport بيرد برد قصير مش سكوت', !!(rv && rv.answer) && String(rv.answer).indexOf('قول')>-1, rv);
+  ok('voiceReport رد قصير مايسجلش', logDocs('g1').length===0, logDocs('g1'));
+
   // ===== ٨) مايك الشات مابقاش يحط تسجيل صلاة في الطابور =====
   const html = fs.readFileSync(path.join(__dirname,'..','app.html'),'utf8');
   const calls = (html.match(/obAdd\s*\(/g)||[]).length;

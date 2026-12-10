@@ -872,10 +872,19 @@
     return best;
   }
   // كلام عن يوم فات؟ التسجيل لليوم بس
+  var QA_DAYS = ['الاحد','الاتنين','الثلاثاء','الاربع','الخميس','الجمعه','السبت'];  // الأحد=0 ... السبت=6
   function qaPastDay(text){
     var n = qaNorm(text);
     if (!n) return false;
-    return /(?:^|\s)(?:امبارح|امس|اول\s+امس)(?:\s|$)/.test(n);
+    if (/(?:^|\s)(?:امبارح|امس|اول\s+امس|بكره|بكره|غدا)(?:\s|$)/.test(n)) return true;
+    // أي يوم في الأسبوع غير النهاردة: التسجيل لليوم بس
+    var today = QA_DAYS[new Date().getDay()];
+    for (var i=0;i<QA_DAYS.length;i++){
+      var d = qaNorm(QA_DAYS[i]);
+      if (n.indexOf(d)<0) continue;
+      if (d !== qaNorm(today)) return true;
+    }
+    return false;
   }
   // الجملة فيها فعل تسجيل في أي مكان؟ (حتى لو مش في الأول)
   function qaHasRecVerb(text){
@@ -891,6 +900,32 @@
   }
   // النفي من النص نفسه، مش من الموديل. «ما صليتش العصر» لازم تبقى missed
   // حتى لو الموديل قال «صلّى».
+  // كل الصلوات المذكورة في الكلام بترتيب ظهورها
+  function qaPrayerList(text){
+    var n = qaNorm(text), out = [];
+    for (var i=0;i<QA_KEYS.length;i++){
+      var ws = (QA_WORDS[QA_KEYS[i]]||[]).map(qaNorm);
+      for (var j=0;j<ws.length;j++){
+        if (n.indexOf(ws[j])>-1){ out.push({key:QA_KEYS[i], at:n.indexOf(ws[j])}); break }
+      }
+    }
+    out.sort(function(a,b){ return a.at-b.at });
+    return out.map(function(x){ return x.key });
+  }
+  // الجملة ممكن يكون فيها أكتر من صلاة: النفي بيتحسب للمقطع بتاع الصلاة نفسها
+  function qaSegments(text){
+    // «و» في العربي بتبقى ملزوقة بالكلمة اللي بعدها: «الظهر ومصليتش» لازم تتقسم
+    return qaNorm(text).split(/\s+و\s*|\s+ثم\s+|\s+بعدين\s+|\s+بس\s+|\s+لكن\s+|[,\u060C]/).filter(function(x){ return !!x.trim() });
+  }
+  function qaNegForPrayer(text, key){
+    var segs = qaSegments(text), words = (QA_WORDS[key]||[]).map(qaNorm);
+    for (var i=0;i<segs.length;i++){
+      var hit = false;
+      for (var j=0;j<words.length;j++){ if (segs[i].indexOf(words[j])>-1){ hit = true; break } }
+      if (hit) return QA_NEG_RE.test(segs[i]);
+    }
+    return false;
+  }
   var QA_NEG_RE = /(مصليتش|ما\s+صليت|مش\s+صليت|لسه\s+ما\s+صليت|لسه\s+ما\s+صليتش)/;
   function qaNegated(text){
     var n = qaNorm(text);
@@ -898,7 +933,8 @@
     if (!QA_NEG_RE.test(n)) return false;
     // فيه فعل تسجيل موجب في الجملة كمان؟ الموجب بيكسب:
     // «الحمد لله صليت الظهر ومصليتش العصر» مش معناها إن الظهر missed.
-    var pos = n.replace(QA_NEG_RE, ' ');
+    // نشيل كل النفي (مش أول واحد بس) — «مصليتش العصر ومصليتش المغرب» فيها نفيين
+    var pos = n.replace(new RegExp(QA_NEG_RE.source, 'g'), ' ');
     if (/(صليت|خلصت)/.test(pos)) return false;
     return true;
   }
@@ -911,7 +947,7 @@
     // «خلصت المذاكرة والعصر جاي» مش تسجيل، و«هو انا صليت الظهر صح» برضه مش تسجيل
     // لأن الجملة مش بادئة بفعل تسجيل.
     if (!/^(?:يا\s+)?(?:مراقب\s+)?(?:(?:انا|احنا|الحمد\s+لله|خلاص|دلوقتي|تمام)\s+){0,2}خلصت\s/.test(n)) return false;
-    return /(?:صليت|خلصت)\s+(?:صلاه\s+)?(?:ال)?(?:فجر|ظهر|عصر|مغرب|عشاء)/.test(n);
+    return /(?:صليت|خلصت)\s+(?:صلاه\s+)?(?:ال)?(?:صلاه|فجر|ظهر|عصر|مغرب|عشاء)/.test(n);
   }
   // سؤال ولا كلام عادي؟ السؤال عمره ما يبقى تسجيل صلاة.
   // (الباج اللي هاني لقاه: فويس سؤال عن المغرب اتسجل في سجل الظهر)
@@ -1313,8 +1349,12 @@
             return named ? qaSay(gid, m, uid, cur||'fajr', QA_CANT) : {ok:true, handled:false};
           }
           if (it.intent==='other'){
-            // سؤال عن صلاة أو جملة فيها فعل تسجيل ومفهومتش؟ رد قصير بدل السكوت
-            if (!named && qaNeedsHint(text)) return qaSay(gid, m, uid, cur||'fajr', QA_HINT_REC);
+            // سؤال تأكيد؟ الرد من السجل. جملة فيها فعل تسجيل ومفهومتش؟ رد قصير بدل السكوت
+            if (!named && qaIsQuestion(text) && qaPrayerIn(text))
+              return (isStaff ? qaRecordStaff(gid, 'today', t, hm) : qaRecordChild(gid, m, uid, 'today', t, hm))
+                .then(function(ans){ return qaPost(gid, m, uid, cur||'fajr', ans).then(function(del){ return {ok:true, handled:true, answer:ans, delivered:!!del} }) })
+                .catch(function(){ return {ok:true, handled:false} });
+            if (!named && qaHasRecVerb(text)) return qaSay(gid, m, uid, cur||'fajr', QA_HINT_REC);
             // كلام عادي: سكوت، إلا لو ناداه بالاسم
             if (!named) return {ok:true, handled:false};
             var bare = qaNorm(text).replace(/مراقب/g,'').replace(/^(يا|هيا|من فضلك|لو سمحت)\s*/,'').replace(/\s+/g,' ').trim();
@@ -1355,14 +1395,34 @@
                 return (isStaff ? qaRankStaff(gid, qr3) : qaRankChild(gid, uid, qr3))
                   .then(function(ans){ return qaPost(gid, m, uid, cur||'fajr', ans).then(function(del){ return {ok:true, handled:true, answer:ans, delivered:!!del} }) });
               }
-              // مفيش سكوت: جملة فيها فعل تسجيل أو سؤال عن صلاة ومفهومتش → رد قصير
-              if (qaNeedsHint(text)) return qaSay(gid, m, uid, cur||'fajr', QA_HINT_REC);
+              // سؤال تأكيد («صليت الظهر ولا لأ») → الرد من السجل، مش «معلش مفهمتش»
+              if (qaIsQuestion(text))
+                return (isStaff ? qaRecordStaff(gid, 'today', t, hm) : qaRecordChild(gid, m, uid, 'today', t, hm))
+                  .then(function(ans){ return qaPost(gid, m, uid, cur||'fajr', ans).then(function(del){ return {ok:true, handled:true, answer:ans, delivered:!!del} }) })
+                  .catch(function(){ return {ok:true, handled:false} });
+              // مفيش سكوت: جملة فيها فعل تسجيل ومفهومتش → رد قصير
+              if (qaHasRecVerb(text)) return qaSay(gid, m, uid, cur||'fajr', QA_HINT_REC);
               return named ? qaSay(gid, m, uid, cur||'fajr', QA_CANT) : {ok:true, handled:false};
             }
             // كلام عن يوم فات: التسجيل لليوم بس
             if (qaPastDay(text)){
               var msgY = 'التسجيل لليوم بس — مش بنسجل صلاة يوم فات.';
               return qaSay(gid, m, uid, cur||'fajr', msgY);
+            }
+            // الصلاة اللي في وقتها مذكورة في الكلام؟ بتتسجل هي، مهما كان ترتيب باقي الكلام
+            // («مصليتش العصر وصليت الظهر» → الظهر ontime، و«صليت العصر ومصليتش الظهر» → الظهر missed)
+            var _mentioned = qaPrayerList(text);
+            var _negRow = null;
+            // تناقض: «مصليتش العصر بس صليت الظهر» — أول صلاة منفية ومعاها «بس»:
+            // مش بنسجل حاجة، وبنرد على الطفل.
+            var _first = _mentioned.length ? _mentioned[0] : '';
+            if (_first && _first!==cur && qaNegForPrayer(text, _first) && /(?:^|\s)بس(?:\s|$)/.test(qaNorm(text))){
+              var msgN = 'مش هسجل حاجة — إنت قلت ما صليتش '+prayerAr(_first)+'. سجل الصلاة اللي صليتها لوحدها.';
+              return qaSay(gid, m, uid, cur||'fajr', msgN);
+            }
+            if (cur && _mentioned.indexOf(cur)>=0){
+              said = cur;
+              _negRow = qaNegForPrayer(text, cur);
             }
             // اسم صلاة غير صلاة وقتها؟ ما بنسجلهاش على صلاة الوقت
             if (said && cur && said!==cur){
@@ -1371,7 +1431,8 @@
             }
             var prayer = said || cur;
             if (!prayer) return {ok:true, handled:false};
-            return Promise.resolve(voiceLog(m, gid, t, hm, prayer, said||prayer, (it.intent==='not_prayed') || qaNegated(text),
+            var _negFinal = (_negRow === null) ? ((it.intent==='not_prayed') || qaNegated(text)) : _negRow;
+            return Promise.resolve(voiceLog(m, gid, t, hm, prayer, said||prayer, _negFinal,
                 {token:uid, text:text, confirm:true, noAI:true, keepAudio:true,
                  audio:(arg&&arg.audio)||'', mime:(arg&&arg.mime)||''}, cur, said))
               .then(function(r){
@@ -1456,11 +1517,23 @@
             }).catch(function(){ return {ok:true, answered:false, skipped:'question'} });
           // البوابة نفسها اللي في ask: السؤال مش تسجيل، ولازم فعل تسجيل في أول الجملة.
           // عناصر الطابور القديمة (نصها فاضي) بتقع هنا كمان، فمش بتتحول لسطر سجل.
-          if (qaIsQuestion(_txt) || !qaRecordPhrase(_txt))
+          if (qaIsQuestion(_txt) || !qaRecordPhrase(_txt)){
+            // مفيش سكوت: جملة فيها فعل تسجيل أو سؤال عن صلاة → رد قصير
+            if (qaNeedsHint(_txt))
+              return qaPost(gid, m, uid, cur||'fajr', QA_HINT_REC).then(function(del){
+                return {ok:true, answered:true, answer:QA_HINT_REC, delivered:!!del};
+              }).catch(function(){ return {ok:true, answered:false, skipped:'not-a-record'} });
             return {ok:true, answered:false, skipped:'not-a-record'};
+          }
           // كلام عن يوم فات؟ التسجيل لليوم بس
           if (qaPastDay(_txt))
             return {ok:true, answered:false, skipped:'past-day'};
+          // الصلاة اللي في وقتها مذكورة؟ بتتسجل هي، والنفي بيتحسب من مقطعها
+          var _vrList = qaPrayerList(_txt);
+          if (cur && _vrList.indexOf(cur)>=0){
+            said = cur;
+            neg = qaNegForPrayer(_txt, cur);
+          }
           // صلاة غير صلاة وقتها؟ مش بنسجلها على صلاة الوقت
           if (said && cur && said!==cur)
             return {ok:true, answered:false, skipped:'other-prayer'};
