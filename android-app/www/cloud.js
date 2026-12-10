@@ -179,7 +179,9 @@
       TIMES.cache=m; TIMES.day=todayKey();
       return m;
     }).catch(function(){
-      return {fajr:'05:06', sunrise:'06:39', dhuhr:'11:47', asr:'14:37', maghrib:'16:55', isha:'18:18'};
+      var fb = {fajr:'05:06', sunrise:'06:39', dhuhr:'11:47', asr:'14:37', maghrib:'16:55', isha:'18:18'};
+      fb._fb = 1;   // مواعيد مش من المصدر: المساعد مايردش بيها كأنها صح
+      return fb;
     });
   }
   function cut(s){ return String(s||'').slice(0,5) }
@@ -369,9 +371,9 @@
       .catch(function(){ return {ok:false, uid:''} });
   };
 
-  /* ---------- المساعد الآلي: رد على تسجيل الصلاة ---------- */
+  /* ---------- مراقب: رد على تسجيل الصلاة ---------- */
   var DEFAULT_BLESS = ['تقبل الله منك يا {name}', 'بارك الله فيك يا {name}', 'ربنا يتقبل منك يا {name}'];
-  function blessPost(gid, m, prayer, uid, at, uniq, said){
+  function blessPost(gid, m, prayer, uid, at, uniq, said, noAI){
     var day = todayKey();
     var dayNum = parseInt(String(day).replace(/-/g,''), 10) || 0;
     return db.collection('groups').doc(gid).get().then(function(d){
@@ -383,7 +385,7 @@
       var txt = String(texts[idx]).replace(/\{name\}/g, m.name||'').replace(/\s+/g,' ').trim().slice(0,180);
       var bid = 'bless_'+uid+'_'+day+'_'+prayer + (uniq ? ('_'+Math.random().toString(36).slice(2,10)) : '');
       // المساعد يرد بالموديل في نطاق المتابعة؛ لو الموديل وقع نرجع للقالب
-      return aiReply(m, prayer, '', said).then(function(r){
+      return (noAI ? Promise.resolve('') : aiReply(m, prayer, '', said)).then(function(r){
         // الاسم الحقيقي بيتحط هنا على الجهاز — مش بيطلع لجروك
         var nm2 = String((m&&m.name)||'').trim();
         var out = String(r||'').trim();
@@ -397,7 +399,7 @@
         out = out.replace(/\s+/g, ' ').trim();
         return db.collection('groups').doc(gid).collection('chat')
           .doc(bid)
-          .set({uid:'app', bot:true, kind:'bless', name:'المساعد الآلي', text:out.slice(0,180),
+          .set({uid:'app', bot:true, kind:'bless', name:'مراقب', text:out.slice(0,180),
                 time: nowHM(), ts: (at || Date.now()), child:uid, childName:m.name||'', prayer:prayer})
           .then(function(){ return 1 }).catch(function(){ return 0 });
       });
@@ -712,10 +714,11 @@
   }
 
   function aiReply(m, prayer, status, said){
-    var sys = 'أنت «المساعد الآلي» في تطبيق متابعة صلوات للأطفال. نطاقك الوحيد: (١) تسأل الطفل هل صلّى، '+
+    var sys = 'أنت «مراقب» في تطبيق متابعة صلوات للأطفال. نطاقك الوحيد: (١) تسأل الطفل هل صلّى، '+
       '(٢) تشجعه، (٣) تقوله يفتح سجله، (٤) تقول إنك هتبلّغ المشرف لو ما سجّلش. '+
       'ممنوع تمامًا: أي فتوى أو حكم ديني أو تفسير أو أسئلة دينية أو أي موضوع برة الصلاة. '+
-      'لو الطفل سأل عن أي حاجة برة النطاق، رد بجملة قصيرة ترجّعه للموضوع وتقول له يسأل المشرف. '+
+      'نطاقك: مواعيد الصلاة، وسجل الطفل، وترتيبه، وتسجيل الصلاة. '+
+      'أي سؤال برة النطاق رد عليه بالنص ده بالظبط وبس: «برجاء الرجوع للمشرفين». '+
       'الرد بالعربي المصري، جملة أو جملتين، أقل من ١٤٠ حرف، من غير إيموجي كتير. '+
       // خصوصية: اسم الطفل الحقيقي مابيتبعتش للموديل. لو محتاج تنادي الطفل حط {name} والتطبيق بيحط الاسم.
       'ممنوع تكتب أي اسم علم. لو محتاج تنادي الطفل اكتب {name} بالظبط في مكان الاسم. '+
@@ -729,6 +732,420 @@
       return t.slice(0,160);
     });
   }
+
+  /* ================= أسئلة الشات: الموديل بيصنّف النية بس، والأرقام كلها من بيانات التطبيق ================= */
+  var QA_FALLBACK = 'مواعيد الصلاة مش متاحة دلوقتي، جرّب تاني بعد شوية.';
+  var QA_NODATA   = 'البيانات مش متاحة دلوقتي، جرّب تاني بعد شوية.';
+  var QA_THIN     = 'لسه مفيش بيانات كفاية عن الجروب دلوقتي، جرّب تاني بعد شوية.';
+  var QA_KEYS = ['fajr','dhuhr','asr','maghrib','isha'];
+  var QA_WORDS = {fajr:['الفجر','فجر','الصبح'], dhuhr:['الظهر','ظهر'], asr:['العصر','عصر'],
+                  maghrib:['المغرب','مغرب'], isha:['العشاء','عشاء']};
+
+  function qaNorm(v){
+    return String(v||'')
+      .replace(/[\u064B-\u0652\u0670\u0640]/g,'')
+      .replace(/[\u0623\u0625\u0622\u0671]/g,'\u0627')
+      .replace(/\u0649/g,'\u064A')
+      .replace(/\u0629/g,'\u0647')
+      .replace(/[^\u0600-\u06FF0-9 ]/g,' ')
+      .replace(/\s+/g,' ')
+      .trim();
+  }
+
+  // تصنيف واحد لكل رسالة (نص أو فويس). ممنوع الموديل يطلع وقت أو رقم أو فتوى.
+  function aiIntent(text, cur){
+    var sys = 'أنت مصنّف نوايا في تطبيق لمتابعة صلوات الأطفال. شغلك الوحيد: تصنيف جملة المستخدم. '+
+      'ممنوع تمامًا تكتب أي وقت أو رقم أو فتوى أو حكم ديني أو أي إجابة عن الموضوع. '+
+      'intent واحد من: '+
+      '"prayed" (بيقول إنه صلّى)، '+
+      '"not_prayed" (بيقول إنه ما صلّاش أو لسه)، '+
+      '"time_question" (بيسأل عن مواعيد الصلاة أو الوقت الفاضل لصلاة)، '+
+      '"record_question" (بيسأل عن سجله هو: صلّى كام، أو فاضل كام)، '+
+      '"rank_question" (بيسأل عن ترتيبه في الجروب أو مين قبله)، '+
+      '"other" (أي كلام تاني، وأي سؤال برة مواعيد الصلاة والسجل والترتيب). '+
+      'لو time_question: qkind واحد من "at" (وقت صلاة معيّنة) أو "left" (فاضل كام على صلاة) '+
+      'أو "next" (الصلاة الجاية) أو "all" (مواعيد اليوم كلها) أو "status" (دخل وقتها ولا عدّى)، '+
+      'وday "today" أو "tomorrow". '+
+      'لو record_question أو rank_question: rkind واحد من "today" أو "week" أو "month". '+
+      'prayer: fajr|dhuhr|asr|maghrib|isha أو "". '+
+      'الصلاة الحالية في التطبيق دلوقتي: '+(cur?prayerAr(cur):'غير محددة')+'. '+
+      'رجّع JSON فقط بالشكل: {"intent":"","prayer":"","qkind":"","day":"today","rkind":""}';
+    return aiJSON(sys, text, 90).then(function(j){
+      if (!j) return null;
+      var it = String(j.intent||'').toLowerCase();
+      if (!it){
+        // توافق مع الشكل القديم {prayed:"yes"}
+        var p0 = String(j.prayed||'').toLowerCase();
+        if (p0==='yes') it='prayed'; else if (p0==='no') it='not_prayed';
+      }
+      if (['prayed','not_prayed','time_question','record_question','rank_question','other'].indexOf(it)<0) return null;
+      var pr = String(j.prayer||'').toLowerCase(), rk = String(j.rkind||'').toLowerCase();
+      return {intent:it, prayer:(QA_KEYS.indexOf(pr)>=0)?pr:'',
+              qkind:String(j.qkind||'').toLowerCase(),
+              day:(String(j.day||'').toLowerCase()==='tomorrow')?'tomorrow':'today',
+              rkind:(['today','week','month'].indexOf(rk)>=0)?rk:''};
+    });
+  }
+  // لو الموديل وقع: بنلقط السؤال من الكلام نفسه (بديل، مش مصدر أرقام)
+  function qaRegex(text){
+    var n = qaNorm(text);
+    if (!n) return null;
+    var pk='';
+    for (var i=0;i<QA_KEYS.length && !pk;i++){
+      var ws=QA_WORDS[QA_KEYS[i]]||[];
+      for (var j=0;j<ws.length;j++){ if (n.indexOf(qaNorm(ws[j]))>-1){ pk=QA_KEYS[i]; break } }
+    }
+    var day = /بكره|غدا/.test(n) ? 'tomorrow' : 'today';
+    var week = /اسبوع/.test(n);
+    if (/ترتيب|ترتيبي|مين قبلي|مين فوقي|قبل مني|فوقي|الاول/.test(n))
+      return {intent:'rank_question', prayer:'', rkind: week?'week':'month', qkind:'', day:'today'};
+    if (/سجلي|سجلت كام|صليت كام|كام صلاه|فاضل كام صلاه|فاتني|فايتني/.test(n))
+      return {intent:'record_question', prayer:'', rkind: week?'week':'today', qkind:'', day:'today'};
+    if (/مواعيد|مواقيت/.test(n))
+      return {intent:'time_question', qkind:'all', prayer:pk, day:day};
+    if (/فاضل|باقي|بعد كام/.test(n) && pk)
+      return {intent:'time_question', qkind:'left', prayer:pk, day:day};
+    if (/امتي|امته|وقت|ساعه|كام/.test(n) && pk)
+      return {intent:'time_question', qkind:'at', prayer:pk, day:day};
+    if (/الجاي|الجاية|القادمه/.test(n))
+      return {intent:'time_question', qkind:'next', prayer:'', day:'today'};
+    if (/دخل|عدي|فات/.test(n) && pk)
+      return {intent:'time_question', qkind:'status', prayer:pk, day:'today'};
+    return null;
+  }
+
+  /* ---------- الوقت: من نفس مصدر مواعيد التطبيق، مفيش حساب تاني ---------- */
+  function qaMin(s){ var p=String(s||'').split(':'); if (p.length<2) return -1;
+    var h=parseInt(p[0],10), m=parseInt(p[1],10); if (isNaN(h)||isNaN(m)) return -1; return h*60+m }
+  function qaDur(mins){
+    if (mins<0) mins=0;
+    var h=Math.floor(mins/60), m=mins%60;
+    var hs = h<=0 ? '' : (h===1?'ساعة':(h===2?'ساعتين':h+' ساعات'));
+    var ms = m<=0 ? '' : (m===1?'دقيقة':(m===2?'دقيقتين':m+' دقايق'));
+    if (hs && ms) return hs+' و'+ms;
+    return hs || ms || 'دقيقة';
+  }
+  function qaNext(t, now){
+    for (var i=0;i<QA_KEYS.length;i++){ var v=qaMin(t[QA_KEYS[i]]); if (v>=0 && v>now) return QA_KEYS[i] }
+    return '';
+  }
+  function qaAll(src, tomorrow){
+    if (!src) return QA_FALLBACK;
+    var parts=[];
+    for (var i=0;i<QA_KEYS.length;i++){ var k=QA_KEYS[i];
+      if (qaMin(src[k])<0) return QA_FALLBACK;
+      parts.push(prayerAr(k)+' '+src[k]); }
+    return 'مواعيد '+(tomorrow?'بكرة':'النهاردة')+': '+parts.join(' · ')+'.';
+  }
+  // كل رقم هنا جاي من adhanTimes/tomorrowTimes — نفس اللي شاشة المواعيد بتعرضه
+  function qaAnswer(it, t, hm, tom){
+    if (!t || t._fb) return QA_FALLBACK;
+    var now = qaMin(hm); if (now<0) return QA_FALLBACK;
+    var q = it.qkind || 'all', k = it.prayer || '';
+    var tomorrow = (it.day==='tomorrow');
+    if (tomorrow && !tom) return QA_FALLBACK;
+    var src = tomorrow ? tom : t;
+    if (q==='at'){
+      if (!k) return qaAll(src, tomorrow);
+      if (qaMin(src[k])<0) return QA_FALLBACK;
+      return prayerAr(k)+(tomorrow?' بكرة':' النهاردة')+' الساعة '+src[k]+'.';
+    }
+    if (q==='left'){
+      if (!k) k = qaNext(t, now);
+      if (!k) return QA_FALLBACK;
+      var tm = qaMin(t[k]); if (tm<0) return QA_FALLBACK;
+      if (tm>=now) return 'فاضل على '+prayerAr(k)+' '+qaDur(tm-now)+' (الساعة '+t[k]+').';
+      return 'ميعاد '+prayerAr(k)+' النهاردة كان '+t[k]+' وعدّى.';
+    }
+    if (q==='next'){
+      var nk = qaNext(t, now);
+      if (nk) return 'الصلاة الجاية '+prayerAr(nk)+' الساعة '+t[nk]+'، فاضل عليها '+qaDur(qaMin(t[nk])-now)+'.';
+      if (tom && qaMin(tom.fajr)>=0) return 'الصلاة الجاية فجر بكرة الساعة '+tom.fajr+'.';
+      return QA_FALLBACK;
+    }
+    if (q==='status'){
+      if (!k) k = currentPrayerKey(t, hm) || '';
+      if (!k) return qaAnswer({qkind:'next', prayer:'', day:'today'}, t, hm, tom);
+      var st = qaMin(t[k]); if (st<0) return QA_FALLBACK;
+      if (now < st) return prayerAr(k)+' لسه ما دخلش، ميعاده '+t[k]+'.';
+      var en = qaMin(windowEnd(t, k));
+      if (en<0 || now < en) return prayerAr(k)+' دخل الساعة '+t[k]+'.';
+      return 'وقت '+prayerAr(k)+' عدّى، كان '+t[k]+'.';
+    }
+    return qaAll(src, tomorrow);
+  }
+
+  /* ---------- الرد الآلي على السؤال: بيتكتب هنا، مش من الموديل ---------- */
+  function qaPost(gid, m, uid, prayer, text){
+    var day = todayKey();
+    var pk = (QA_KEYS.indexOf(String(prayer))>=0) ? String(prayer) : 'fajr';
+    var mid = 'bless_'+uid+'_'+day+'_'+pk+'_'+Math.random().toString(36).slice(2,10);
+    return db.collection('groups').doc(gid).collection('chat').doc(mid).set({
+      uid:'app', bot:true, kind:'bless', name:'مراقب',
+      text:String(text||'').slice(0,200), time:nowHM(), ts:Date.now(),
+      child:uid, childName:nm((m&&m.name)||''), qa:true
+      // مفيش prayer هنا: الرد على سؤال مش تسجيل صلاة، وعشان مايتعرضش كـ«تسجيل صلاة»
+    }).then(function(){ return 1 }).catch(function(){ return 0 });
+  }
+  function qaAnswerAndPost(gid, m, uid, it, t, hm){
+    var needTom = (it.day==='tomorrow') || (it.qkind==='next');
+    var p = needTom ? tomorrowTimes().catch(function(){ return null }) : Promise.resolve(null);
+    return p.then(function(tom){
+      var ans = qaAnswer(it, t, hm, tom) || QA_FALLBACK;
+      var pk = (QA_KEYS.indexOf(it.prayer)>=0) ? it.prayer : (currentPrayerKey(t, hm) || 'fajr');
+      return qaPost(gid, m, uid, pk, ans).then(function(){ return {ok:true, handled:true, answer:ans} });
+    });
+  }
+
+  /* ---------- السجل والترتيب: نفس الأرقام اللي في الشاشات ---------- */
+  function qaRow(d){ var r=d.data()||{};
+    return {childId:r.childId||'', uid:r.uid||'', name:r.name||'', prayer:r.prayer||'',
+            time:r.time||'', status:r.status||'', date:r.date||''} }
+  // سطوري أنا بس (القواعد بتسمح للطفل يقرا سطوره هو)
+  function qaMyRows(gid, uid){
+    return db.collection('groups').doc(gid).collection('log').where('uid','==',uid).limit(2000).get()
+      .then(function(q){ var a=[]; q.forEach(function(d){ a.push(qaRow(d)) }); return a })
+      .catch(function(){ return null });
+  }
+  // سطور الجروب كلها (للمشرف/المدير بس — القواعد بتسمح لهم)
+  function qaGroupRows(gid, from){
+    return db.collection('groups').doc(gid).collection('log').where('date','>=',from).limit(2000).get()
+      .then(function(q){ var a=[]; q.forEach(function(d){ a.push(qaRow(d)) }); return a })
+      .catch(function(){ return null });
+  }
+  function qaKids(gid){
+    return db.collection('groups').doc(gid).collection('children').get()
+      .then(function(q){ var a=[]; q.forEach(function(d){ var x=d.data()||{};
+        a.push({id:d.id, name:nm(x.name||''), gid:gid, uid:x.uid||''}) }); return a })
+      .catch(function(){ return null });
+  }
+  // صلاة واحدة لكل (يوم/صلاة) زي buildStats بالظبط
+  function qaCount(rows, from, to){
+    var seen={}, n=0;
+    (rows||[]).forEach(function(r){
+      var d=String(r.date||''); if (d<from || d>to) return;
+      var key=d+'|'+String(r.prayer||'');
+      if (seen[key]) return; seen[key]=1; n++;
+    });
+    return n;
+  }
+  // كام صلاة وقتها جه في الفترة (النهاردة بيتحسب اللي دخل وقته بس)
+  function qaDue(rg, t, hm){
+    var d0=new Date(rg.from+'T00:00:00'), d1=new Date(rg.to+'T00:00:00');
+    var days=Math.max(1, Math.round((d1-d0)/86400000)+1);
+    var now=qaMin(hm), dueToday=0;
+    for (var i=0;i<QA_KEYS.length;i++){ var v=qaMin(t&&t[QA_KEYS[i]]); if (v>=0 && now>=v) dueToday++ }
+    return 5*(days-1)+dueToday;
+  }
+  function qaRecordChild(gid, m, uid, rkind, t, hm){
+    var range = (rkind==='month')?'month':((rkind==='week')?'week':'day');
+    var rg = logRangeDates(range);
+    return qaMyRows(gid, uid).then(function(rows){
+      if (!rows) return QA_NODATA;
+      var n = qaCount(rows, rg.from, rg.to);
+      if (range==='day'){
+        var done=[], not=[];
+        for (var i=0;i<QA_KEYS.length;i++){
+          var k=QA_KEYS[i], has=false;
+          for (var j=0;j<rows.length;j++){ if (String(rows[j].date)===rg.to && rows[j].prayer===k){ has=true; break } }
+          if (has) done.push(prayerAr(k));
+          else if (t && qaMin(t[k])>=0 && qaMin(hm)>=qaMin(t[k])) not.push(prayerAr(k));
+        }
+        var tot = done.length+not.length;
+        var s = 'النهاردة سجلت '+done.length+' من '+tot+' '+qaPrayersAr(tot);
+        if (done.length) s += ': '+done.join(' و');
+        if (not.length) s += '. لسه '+not.join(' و')+'.';
+        else if (done.length) s += '.';
+        else s += '، ولسه وقتها جاي.';
+        return s;
+      }
+      var due = qaDue(rg, t, hm), missing = Math.max(0, due-n);
+      var label = (range==='month')?'الشهر ده':'الأسبوع ده';
+      if (!n) return label+' مسجلتش صلاة لسه.';
+      var out = label+' سجلت '+n+' صلاة';
+      if (missing>0) out += '، وفاضل '+missing+' لسه من غير تسجيل';
+      return out+'.';
+    }).catch(function(){ return QA_NODATA });
+  }
+  function qaPrayersAr(n){ return (n===1) ? 'صلاة' : ((n===2) ? 'صلاتين' : ((n<=10) ? 'صلوات' : 'صلاة')) }
+  function qaKidsAr(n){ return (n===1) ? 'طفل واحد' : ((n===2) ? 'طفلين' : n+' أطفال') }
+  function qaRecordStaff(gid, rkind, t, hm){
+    var range = (rkind==='month')?'month':((rkind==='week')?'week':'day');
+    var rg = logRangeDates(range);
+    return Promise.all([qaGroupRows(gid, rg.from), qaKids(gid)]).then(function(res){
+      var rows=res[0], kids=res[1];
+      if (!rows || !kids) return QA_NODATA;
+      if (!kids.length) return 'الجروب مفيهوش أطفال لسه.';
+      var st = buildStats(kids, rows, rg), total=0;
+      st.list.forEach(function(e){ total+=e.total });
+      var label = (range==='month')?'الشهر ده':((range==='week')?'الأسبوع ده':'النهاردة');
+      return 'الجروب فيه '+qaKidsAr(kids.length)+'، وسجلوا '+total+' صلاة '+label+'.';
+    }).catch(function(){ return QA_NODATA });
+  }
+  // ترتيبي أنا: من العدّاد اللي كل جهاز بيكتبه لنفسه في people (مفيش قراءة لسجلات غيري)
+  function qaRankChild(gid, uid, range){
+    var rg = logRangeDates(range==='week'?'week':'month');
+    var fld = (range==='week')?'week':'month';
+    var key = (fld==='week')?'wf':'mf';
+    return db.collection('groups').doc(gid).collection('people').limit(200).get().then(function(q){
+      var kids=[], me=null;
+      q.forEach(function(d){ var x=d.data()||{};
+        if (String(x.role||'')!=='child') return;
+        var tl=x.tly||null;
+        var fresh = !!(tl && String(tl[key]||'')===rg.from);
+        var e={uid:d.id, name:nm(x.name||''), n:fresh?(parseInt(tl[fld],10)||0):null, fresh:fresh, me:d.id===uid};
+        if (e.me) me=e;
+        kids.push(e);
+      });
+      if (!me) return QA_THIN;
+      if (!me.fresh) return QA_THIN;
+      if (kids.length<2) return 'الجروب فيه طفل واحد بس، فمفيش ترتيب يتقال دلوقتي.';
+      var missing = kids.filter(function(k){ return !k.fresh }).length;
+      // لو في طفل في الجروب معندوش عدّاد متزامن، أي رقم نقوله ممكن يطلع غلط → بنقول نسأل المشرف
+      if (missing) return QA_THIN;
+      kids.sort(function(a,b){ return (b.n-a.n) || (a.name<b.name?-1:1) });
+      var pos=-1;
+      for (var i=0;i<kids.length;i++){ if (kids[i].me){ pos=i; break } }
+      if (pos<0) return QA_THIN;
+      var label = (fld==='week')?'الأسبوع ده':'الشهر ده';
+      var basis = ' من '+kids.length+' في جروبك';
+      if (pos===0) return 'انت الأول'+basis+' '+label+'، ما شاء الله.';
+      var ahead = kids.slice(0,pos).map(function(k){ return k.name }).filter(function(x){ return !!x });
+      var names = ahead.slice(0,2).join(' و') + (ahead.length>2 ? ' وغيرهم' : '');
+      return 'انت رقم '+(pos+1)+basis+' '+label+'، وفوقك '+names+'.';
+    }).catch(function(){ return QA_NODATA });
+  }
+  function qaRankStaff(gid, range){
+    var rg = logRangeDates(range==='week'?'week':'month');
+    return Promise.all([qaGroupRows(gid, rg.from), qaKids(gid)]).then(function(res){
+      var rows=res[0], kids=res[1];
+      if (!rows || !kids) return QA_NODATA;
+      if (!kids.length) return 'الجروب مفيهوش أطفال لسه.';
+      var st = buildStats(kids, rows, rg), total=0;
+      st.list.forEach(function(e){ total+=e.total });
+      var label = (range==='week')?'الأسبوع ده':'الشهر ده';
+      var top = st.list[0];
+      return 'الجروب فيه '+qaKidsAr(kids.length)+'، وسجلوا '+total+' صلاة '+label+'. أعلى واحد فيهم '+top.name+' بـ'+top.total+'.';
+    }).catch(function(){ return QA_NODATA });
+  }
+  // عدّادي أنا في people: نفس بيانات سجلي، ملفوفة عشان أي طفل يشوف ترتيبه
+  function qaTallyWrite(gid, m, uid, rows){
+    var w = logRangeDates('week'), mo = logRangeDates('month'), d = todayKey();
+    var tly = {d:d, day:qaCount(rows, d, d), wf:w.from, week:qaCount(rows, w.from, w.to),
+               mf:mo.from, month:qaCount(rows, mo.from, mo.to), at:Date.now()};
+    return db.collection('groups').doc(gid).collection('people').doc(uid)
+      .set({name:nm((m&&m.name)||''), role:'child', tly:tly, ts:Date.now()}, {merge:true})
+      .then(function(){ return tly }).catch(function(){ return null });
+  }
+  Cloud.syncTally = function(arg){
+    var uid = arg && arg.token;
+    return requireMember(uid).then(function(m){
+      if (m.role!=='child' || !m.groupId) return {ok:true, skipped:true};
+      return qaMyRows(m.groupId, uid).then(function(rows){
+        if (!rows) return {ok:false};
+        return qaTallyWrite(m.groupId, m, uid, rows).then(function(tly){ return {ok:true, tally:tly} });
+      });
+    }).catch(function(e){ return {ok:false, error:String((e&&e.message)||'')} });
+  };
+  // للمشرف/المدير: بيحدّث عدّادات الجروب كلها وهو فاتح شاشة الترتيب (بيقراها أصلاً)
+  function qaTallyRefresh(gid, kids, rows){
+    var w = logRangeDates('week'), mo = logRangeDates('month'), d = todayKey();
+    return Promise.all((kids||[]).map(function(k){
+      if (!k.uid) return null;
+      var gg = k.gid || gid; if (!gg) return null;
+      var mine = (rows||[]).filter(function(r){ return r.childId===k.id || r.uid===k.uid });
+      var tly = {d:d, day:qaCount(mine, d, d), wf:w.from, week:qaCount(mine, w.from, w.to),
+                 mf:mo.from, month:qaCount(mine, mo.from, mo.to), at:Date.now()};
+      return db.collection('groups').doc(gg).collection('people').doc(k.uid)
+        .set({name:nm(k.name||''), role:'child', tly:tly, ts:Date.now()}, {merge:true}).catch(function(){ return null });
+    })).catch(function(){ return null });
+  }
+
+  /* ---------- مدخل واحد للنص والفويس ---------- */
+  var QA_HINT = 'أنا مراقب. أقدر أقولك مواعيد الصلاة وفاضل كام على الصلاة، وسجلك، وترتيبك في الجروب.';
+  var QA_CANT = 'برجاء الرجوع للمشرفين.';
+  function qaNamed(text){ return qaNorm(text).indexOf('مراقب')>-1 }
+  // بوابة رخيصة: كلام عادي ملهوش علاقة بالصلاة ولا بينادي على مراقب = مفيش نداء موديل خالص
+  function qaMaybe(text){
+    var n = qaNorm(text);
+    if (!n) return false;
+    if (n.indexOf('مراقب')>-1) return true;
+    var w = ['صلاه','صليت','صلي','فجر','ظهر','عصر','مغرب','عشاء','فاضل','باقي','امتي','امته',
+             'وقت','مواعيد','مواقيت','ساعه','سجل','ترتيب','كام','فاتني','ناقص','دخل','عدي'];
+    for (var i=0;i<w.length;i++){ if (n.indexOf(w[i])>-1) return true }
+    return false;
+  }
+  function qaSay(gid, m, uid, prayer, text){
+    return qaPost(gid, m, uid, prayer, text).then(function(){ return {ok:true, handled:true, answer:text} });
+  }
+  Cloud.classify = function(arg){
+    var uid = arg && arg.token, text = String((arg&&arg.text)||'').trim().slice(0,300);
+    if (!text) return Promise.resolve({ok:false, error:'مفيش كلام'});
+    return requireMember(uid).then(function(m){
+      gidFor(m, arg);
+      return adhanTimes().then(function(t){
+        return aiIntent(text, currentPrayerKey(t, nowHM())).then(function(it){
+          if (!it) return {ok:false, error:'الموديل مش متاح'};
+          return {ok:true, intent:it.intent, prayer:it.prayer, qkind:it.qkind, day:it.day, rkind:it.rkind};
+        });
+      });
+    }).catch(function(e){ return {ok:false, error:String((e&&e.message)||'')} });
+  };
+  Cloud.ask = function(arg){
+    var uid = arg && arg.token, text = String((arg&&arg.text)||'').trim().slice(0,300);
+    if (!text) return Promise.resolve({ok:true, handled:false});
+    if (!qaMaybe(text)) return Promise.resolve({ok:true, handled:false});
+    return requireMember(uid).then(function(m){
+      var gid = '';
+      try{ gid = gidFor(m, arg) }catch(e){ gid = '' }
+      if (!gid) return {ok:true, handled:false};
+      var isStaff = isAdminRole(m.role) || m.role==='supervisor';
+      return adhanTimes().then(function(t){
+        var hm = nowHM(), cur = currentPrayerKey(t, hm);
+        var pre = (arg && arg.cls) ? arg.cls : null;
+        var p = pre ? Promise.resolve(pre) : aiIntent(text, cur);
+        var named = qaNamed(text);
+        return p.then(function(it){
+          if (!it) it = qaRegex(text);
+          if (!it || !it.intent){
+            // من غير تصنيف: لو بينادي عليه بالاسم بنقول مش قادر، وإلا سكوت
+            return named ? qaSay(gid, m, uid, cur||'fajr', QA_CANT) : {ok:true, handled:false};
+          }
+          if (it.intent==='other'){
+            // كلام عادي: سكوت، إلا لو ناداه بالاسم
+            if (!named) return {ok:true, handled:false};
+            var bare = qaNorm(text).replace(/مراقب/g,'').replace(/^(يا|هيا|من فضلك|لو سمحت)\s*/,'').replace(/\s+/g,' ').trim();
+            var intro = (bare.length<3 || /^(انت مين|مين انت|مين حضرتك|بتعمل ايه|بتعرف تعمل ايه|تقدر تعمل ايه|عامل ايه|ازيك)$/.test(bare));
+            return qaSay(gid, m, uid, cur||'fajr', intro ? QA_HINT : QA_CANT);
+          }
+          if (it.intent==='time_question') return qaAnswerAndPost(gid, m, uid, it, t, hm);
+          if (it.intent==='record_question'){
+            var rk = it.rkind || 'today';
+            return (isStaff ? qaRecordStaff(gid, rk, t, hm) : qaRecordChild(gid, m, uid, rk, t, hm))
+              .then(function(ans){ return qaPost(gid, m, uid, cur||'fajr', ans).then(function(){ return {ok:true, handled:true, answer:ans} }) });
+          }
+          if (it.intent==='rank_question'){
+            var rr = (it.rkind==='week')?'week':'month';
+            return (isStaff ? qaRankStaff(gid, rr) : qaRankChild(gid, uid, rr))
+              .then(function(ans){ return qaPost(gid, m, uid, cur||'fajr', ans).then(function(){ return {ok:true, handled:true, answer:ans} }) });
+          }
+          if (it.intent==='prayed' || it.intent==='not_prayed'){
+            if (arg && arg.kind && arg.kind!=='text') return {ok:true, handled:false};
+            var said = (QA_KEYS.indexOf(it.prayer)>=0) ? it.prayer : '';
+            var prayer = cur || said;
+            if (!prayer) return {ok:true, handled:false};
+            return Promise.resolve(voiceLog(m, gid, t, hm, prayer, said||prayer, it.intent==='not_prayed',
+                {token:uid, text:text, confirm:true, noAI:true, keepAudio:true}, cur, said))
+              .then(function(r){
+                if (r && r.notyet) return {ok:true, handled:true, notyet:true, answer:String(r.error||'')};
+                return {ok:true, handled:true, logged:true, prayer:prayer, negated:(it.intent==='not_prayed')};
+              }).catch(function(){ return {ok:false, handled:false} });
+          }
+          return {ok:true, handled:false};
+        });
+      });
+    }).catch(function(e){ return {ok:false, handled:false, error:String((e&&e.message)||'')} });
+  };
 
   /* تقرير صوتي: نص الطفل بيتفهم، والسجل بيتكتب لوحده */
   var PKEYS = ['fajr','dhuhr','asr','maghrib','isha'];
@@ -758,10 +1175,18 @@
         // وما بيتسألش عنه — والسطر بيتكتب على الصلاة اللي إحنا في وقتها.
         var cur = currentPrayerKey(t, time);
         var prayer = cur || said;
-        // الموديل بيفهم النفي والصلاة الحالية؛ لو وقع بنكمل بالـregex
-        return aiParse(String((arg && arg.text)||''), cur).then(function(ai){
+        // تصنيف واحد بس: نفس النداء بيقول صلّى ولا لأ، ولا ده سؤال مواعيد/سجل/ترتيب
+        var pre = (arg && arg.cls) ? arg.cls : null;
+        var pcls = pre ? Promise.resolve(pre) : aiIntent(String((arg && arg.text)||''), cur);
+        return pcls.then(function(ai){
+          if (ai && ai.intent==='time_question')
+            return qaAnswerAndPost(gid, m, uid, ai, t, time).then(function(r){
+              return {ok:true, answered:true, answer:r.answer, prayer:cur||''};
+            });
           if (ai){
-            if (ai.prayed==='no') neg = true;
+            if (ai.intent==='not_prayed') neg = true;
+            else if (ai.intent==='prayed') neg = false;
+            else if (ai.prayed==='no') neg = true;
             else if (ai.prayed==='yes') neg = false;
           }
           return voiceLog(m, gid, t, time, prayer, said, neg, arg, cur, heard);
@@ -804,7 +1229,7 @@
             // لو الرسالة الصوتية هتتبعت في الشات، الرد الآلي بيطلع من رسالة الشات نفسها
             // عشان مايبقاش فيه ردّين على نفس التسجيل
             if (neg || (arg && arg.noBless)) return {ok:true, prayer:prayer, time:row.time, status:row.status, negated:neg};
-            return blessPost(gid, m, prayer, uid, 0, false, arg && arg.text).then(function(){
+            return blessPost(gid, m, prayer, uid, 0, false, arg && arg.text, !!(arg && arg.noAI)).then(function(){
               return {ok:true, prayer:prayer, time:row.time, status:row.status, negated:neg};
             });
           });
@@ -2088,6 +2513,8 @@
           var kids=[], rows=[];
           parts.forEach(function(p){ kids=kids.concat(p.kids); rows=rows.concat(p.rows) });
           var st=buildStats(kids, rows, rg);
+          // الأطفال بيقروا ترتيبهم من العدّادات؛ بنحدّثها هنا وإحنا أصلاً قارين السطور
+          qaTallyRefresh(null, kids, rows).catch(function(){});
           return {ok:true, range:range, from:rg.from, to:rg.to, list:st.list, daysTotal:st.daysTotal};
         });
       });
