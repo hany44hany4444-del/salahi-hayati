@@ -178,15 +178,23 @@ const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
   ok('٣ رسالة الهوية القديمة بترسم «مش أنا» وباسمه', /class="msg "/.test(box2.innerHTML) && box2.innerHTML.indexOf('يوسف')>-1, box2.innerHTML.slice(0,300));
 
   /* ================= ٤: دوسة الشات بتفتح الشات مش لوحة المالك ================= */
-  function bellSandbox(S,role){
-    const opened=[], apis=[]; const sb={S,console,toast(){},killCredSheet(){},
+  function bellSandbox(S,role,homeFail){
+    const opened=[], apis=[], box={innerHTML:''}, toasts=[]; const sb={S,console,toast(t){toasts.push(t)},killCredSheet(){},box,toasts,
+      $(){ return box },
+      esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])) },
+      loadingHtml(){ return '<div class="spin"></div>' },
       myRole(){ return role },
-      API:{call(fn,arg){ apis.push(fn); if(fn==='adminHome') return Promise.resolve({ok:true,groups:[{id:'g1',name:'جروب ١١ سنة'}]}); return Promise.resolve({ok:true}) }},
+      API:{call(fn,arg){ apis.push(fn);
+        if(fn==='adminHome'){
+          if(homeFail) return Promise.reject(new Error('session-mismatch'));
+          return Promise.resolve({ok:true,groups:[{id:'g1',name:'جروب ١١ سنة'}]});
+        }
+        return Promise.resolve({ok:true}) }},
       chOpen(kind,gid,tok,me){ opened.push({kind,gid,tok,me}); return true },
       setTimeout,clearTimeout,Promise,JSON,localStorage:global.localStorage,Date,String};
     sb.globalThis=sb; vm.createContext(sb);
-    vm.runInContext(grab(SRC,'bellToken','function killCredSheet')+'\n'+grab(SRC,'bellGid','/* فتح غرفة')+'\n'+grab(SRC,'bellOpenRoom','function openChat'),sb);
-    return {open:sb.bellOpenRoom, opened, apis, S};
+    vm.runInContext(grab(SRC,'roomFail','function bellOpenRoom')+'\n'+grab(SRC,'bellToken','function killCredSheet')+'\n'+grab(SRC,'bellGid','/* فتح غرفة')+'\n'+grab(SRC,'bellOpenRoom','function openChat'),sb);
+    return {open:sb.bellOpenRoom, opened, apis, S, box, toasts};
   }
   let B=bellSandbox({role:'owner',adminToken:'u_owner',adminName:'هاني',groupId:'g1',group:null,view:'home'},'owner');
   B.open(); await sleep(30);
@@ -198,6 +206,12 @@ const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
   B=bellSandbox({role:'child',token:'u_kid',name:'يوسف',groupId:null,group:null,view:'home'},'child');
   B.open(); await sleep(30);
   ok('٤ الطالب: الدوسة فتحت الشات', B.opened.length===1 && B.opened[0].kind==='kids', B.opened);
+  // لو جلب المجموعة فشل: السبنر بيتشال ومكانه سبب + زرار «حاول تاني»
+  B=bellSandbox({role:'owner',adminToken:'u_owner',adminName:'هاني',groupId:null,group:null,groupIds:[],home:null,view:'chat'},'owner',true);
+  B.open(); await sleep(30);
+  ok('٤ فشل جلب المجموعة: السبنر اتشال ومكانه زرار', B.box.innerHTML.indexOf('حاول تاني')>-1 && B.box.innerHTML.indexOf('spin')<0, B.box.innerHTML.slice(0,200));
+  ok('٤ فشل جلب المجموعة: السبب مكتوب على الشاشة', B.box.innerHTML.indexOf('session-mismatch')>-1, B.box.innerHTML.slice(0,240));
+  ok('٤ فشل جلب المجموعة: مفيش غرفة اتفتحت على الفاضي', B.opened.length===0, B.opened);
 
   /* ================= ٥: مفيش تعليق ================= */
   // (أ) نداء المراقب اللي مايرجعش: بعد ٢٠ ثانية لازم سطر
