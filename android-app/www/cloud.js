@@ -384,7 +384,17 @@
       var bid = 'bless_'+uid+'_'+day+'_'+prayer + (uniq ? ('_'+Math.random().toString(36).slice(2,10)) : '');
       // المساعد يرد بالموديل في نطاق المتابعة؛ لو الموديل وقع نرجع للقالب
       return aiReply(m, prayer, '', said).then(function(r){
-        var out = String(r||'').trim() || txt;
+        // الاسم الحقيقي بيتحط هنا على الجهاز — مش بيطلع لجروك
+        var nm2 = String((m&&m.name)||'').trim();
+        var out = String(r||'').trim();
+        if (out && nm2){
+          if (out.indexOf('{name}')<0) out = 'يا {name}، ' + out;
+          out = out.replace(/\{name\}/g, nm2);
+        } else if (out){
+          out = out.replace(/\{name\}/g, '').replace(/^\s*يا\s*،\s*/, '');
+        }
+        if (!out) out = txt;
+        out = out.replace(/\s+/g, ' ').trim();
         return db.collection('groups').doc(gid).collection('chat')
           .doc(bid)
           .set({uid:'app', bot:true, kind:'bless', name:'المساعد الآلي', text:out.slice(0,180),
@@ -707,8 +717,10 @@
       'ممنوع تمامًا: أي فتوى أو حكم ديني أو تفسير أو أسئلة دينية أو أي موضوع برة الصلاة. '+
       'لو الطفل سأل عن أي حاجة برة النطاق، رد بجملة قصيرة ترجّعه للموضوع وتقول له يسأل المشرف. '+
       'الرد بالعربي المصري، جملة أو جملتين، أقل من ١٤٠ حرف، من غير إيموجي كتير. '+
+      // خصوصية: اسم الطفل الحقيقي مابيتبعتش للموديل. لو محتاج تنادي الطفل حط {name} والتطبيق بيحط الاسم.
+      'ممنوع تكتب أي اسم علم. لو محتاج تنادي الطفل اكتب {name} بالظبط في مكان الاسم. '+
       'رجّع JSON فقط بالشكل: {"reply":"..."}';
-    var user = 'اسم الطفل: '+(m&&m.name||'')+' | الصلاة: '+(prayer?prayerAr(prayer):'')+' | الحالة: '+
+    var user = 'الصلاة: '+(prayer?prayerAr(prayer):'')+' | الحالة: '+
       (status==='missed'?'لم يصلِّ':(status==='ontime'||status==='late'?'صلّى':'غير معروف'))+
       ' | كلام الطفل: '+(said||'(مفيش)');
     return aiJSON(sys, user, 120).then(function(j){
@@ -1970,21 +1982,75 @@
             prayer:r.prayer||'', time:r.time||'', status:r.status||'', date:r.date||'', hasAudio:!!r.audio}) });
           res[1].forEach(function(d){ kids.push({id:d.id, name:d.data().name, gid:gid, uid:d.data().uid||''}) });
           var sheet = daySheet(kids, rows, t, todayKey());
-          var flat = sheet.map(function(r){
-            return {child:r.name, prayer:prayerAr(r.prayer), time:r.time||'',
+          // خصوصية: أسماء الأطفال مابتطلعش لجروك — بنبعت «طفل ١/٢/٣» ونرجّع الأسماء هنا.
+          var names = [];
+          var flat = sheet.map(function(r, i){
+            names.push(String(r.name||''));
+            return {child:'طفل '+(i+1), prayer:prayerAr(r.prayer), time:r.time||'',
                     status:(r.status==='ontime'||r.status==='late')?'صلّى':(r.status==='past'||r.status==='missed'?'فاتت':'لسه')};
           });
+          var AR_D = '٠١٢٣٤٥٦٧٨٩';
+          function idxOf(s){
+            var t = String(s||'').replace(/[٠-٩]/g, function(d){ return String(AR_D.indexOf(d)) }).replace(/[^0-9]/g, '');
+            var n = parseInt(t, 10);
+            return (n>=1 && n<=names.length) ? n : 0;
+          }
+          function backToNames(rows){
+            return (rows||[]).map(function(r, i){
+              var n = idxOf(r.child);
+              var real = n ? names[n-1] : (names[i] || String(r.child||''));
+              return {child:real, prayer:r.prayer, time:r.time, status:r.status, note:r.note};
+            });
+          }
           return aiSheetSummary(flat).then(function(ai){
             // لو الموديل وقع: نفس الصفوف من غير ملاحظات — الشكل ما بيتغيرش
             if (!ai) return {ok:true, columns:['child','prayer','time','status','note'],
-              rows:flat.map(function(r){ return {child:r.child, prayer:r.prayer, time:r.time, status:r.status, note:''} }),
+              rows:backToNames(flat.map(function(r){ return {child:r.child, prayer:r.prayer, time:r.time, status:r.status, note:''} })),
               summary:'', ai:false};
-            return {ok:true, columns:ai.columns, rows:ai.rows, summary:ai.summary, ai:true};
+            var sum = String(ai.summary||'').replace(/طفل\s*([0-9٠-٩]+)/g, function(m0, d){
+              var n = idxOf(d); return n ? names[n-1] : m0;
+            });
+            return {ok:true, columns:ai.columns, rows:backToNames(ai.rows), summary:sum, ai:true};
           });
         });
       });
     });
   };
+  // تنضيف تسجيلات جروب تجريبي (البند ١٤): بيرجّع اللستة الأول، والمسح بعد confirm بس.
+  // ممنوع أي مستند برة groups/{gid} يتلمس، وممنوع للمشرف/الطفل.
+  Cloud.cleanTest = function(arg){
+    var uid = arg && arg.token, gid = String((arg&&arg.groupId)||''), go = !!(arg&&arg.confirm);
+    return requireMember(uid).then(function(m){
+      if (!isAdminRole(m.role)) throw new Error('تنضيف التجارب للمالك/المدير بس');
+      if (!gid) throw new Error('الجروب مش محدد');
+      groupAccess(m, gid);
+      var gRef = db.collection('groups').doc(gid);
+      return Promise.all([
+        gRef.collection('log').get(),
+        gRef.collection('chat').get()
+      ]).then(function(res){
+        var ids = [], logN = 0, botN = 0;
+        res[0].forEach(function(d){ ids.push(['log', d.id]); logN++ });
+        res[1].forEach(function(d){
+          var x = d.data() || {};
+          if (x.bot === true || x.uid === 'app'){ ids.push(['chat', d.id]); botN++ }
+        });
+        if (!go) return {ok:true, groupId:gid, logCount:logN, botCount:botN, total:ids.length};
+        var chunks = [];
+        for (var i=0;i<ids.length;i+=400) chunks.push(ids.slice(i, i+400));
+        return chunks.reduce(function(p, ch){
+          return p.then(function(){
+            var b = db.batch();
+            ch.forEach(function(it){ b.delete(gRef.collection(it[0]).doc(it[1])) });
+            return b.commit();
+          });
+        }, Promise.resolve()).then(function(){
+          return {ok:true, done:true, groupId:gid, deleted:ids.length, logCount:logN, botCount:botN};
+        });
+      });
+    });
+  };
+
   Cloud.logAudio = function(arg){
     var uid=arg&&arg.token, gid=arg&&arg.groupId, id=arg&&arg.logId;
     return requireMember(uid).then(function(m){

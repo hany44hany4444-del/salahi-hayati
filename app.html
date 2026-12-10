@@ -2438,6 +2438,7 @@ function statsTable(list, showGroup){
 
 function groupLogTab(g){
   var box = rangeChips(S.logRange||'day','data-logrange');
+  var isAdmBtn = (S.role==='owner' || S.role==='manager');
   if (S.logErr) return box+'<div class="card"><div class="err">'+esc(S.logErr)+'</div></div>';
   if (!S.logData) return box+'<div class="card">'+loadingHtml('بيجيب السجلات\u2026')+'</div>';
   var kidUid = {}; (S.logData.children||[]).forEach(function(k){ if (k && k.id) kidUid[k.id] = k.uid||'' });
@@ -2462,6 +2463,7 @@ function groupLogTab(g){
         '<button class="btn sm" id="exportLog" style="width:auto;white-space:nowrap">مشاركة شيت</button>'+
         '<button class="btn sm ghost" id="exportPdf" style="width:auto;white-space:nowrap">مشاركة PDF</button>'+
         '<button class="btn sm ghost" id="aiSheet" style="width:auto;white-space:nowrap">ملخص جروك</button>'+
+        (isAdmBtn ? '<button class="btn sm ghost" id="cleanTest" style="width:auto;white-space:nowrap">تنضيف التجارب</button>' : '')+
       '</div></div>'+
     '<div class="tscroll"><table class="table"><thead><tr>'+head+'</tr></thead><tbody>'+rows+'</tbody></table></div>'+
     '<p class="hint">«مفيش تسجيل» معناها إنه ما سجلش، مش إنه ما صلاش. الزرارين بيبعتوا الملف على واتساب أو إيميل أو تفتحه في إكسل.</p></div>'+
@@ -2496,6 +2498,28 @@ function aiSheetLoad(){
     if (!r || !r.ok){ S.aiSheet = {err:(r&&r.error)||'مش قادر أجيب الملخص'}; render(); return }
     S.aiSheet = r; render();
   }).catch(function(e){ S.aiSheet = {err:(e&&e.message)||'مش قادر أجيب الملخص'}; render() });
+}
+
+// تنضيف تسجيلات جروب تجريبي: بيعرض اللي هيتمسح الأول، والمسح بعد تأكيد تاني بس
+function cleanTestFlow(){
+  if (!S.adminToken){ toast('لازم تدخل تاني'); return }
+  var gid = S.groupId;
+  if (!gid){ toast('اختار جروب الأول'); return }
+  toast('بجيب اللي هيتمسح…');
+  API.call('cleanTest',{token:S.adminToken, groupId:gid}).then(function(r){
+    if (!r || !r.ok){ toast((r&&r.error)||'مش قادر أجيب اللستة'); return }
+    if (!r.total){ toast('مفيش حاجة تتمسح في الجروب دي'); return }
+    if (!window.confirm('هيتمسح من «'+(S.group&&S.group.name||'الجروب')+'» بس:\n'+
+        r.logCount+' تسجيل صلاة\n'+r.botCount+' رسالة بوت\nالإجمالي '+r.total+' عنصر.\n\n'+
+        'مفيش حاجة برة الجروب هتتلمس. تأكد؟')) return;
+    toast('بمسح…');
+    API.call('cleanTest',{token:S.adminToken, groupId:gid, confirm:true}).then(function(r2){
+      if (!r2 || !r2.ok){ toast((r2&&r2.error)||'المسح ما تمّش'); return }
+      toast('اتمسح '+r2.deleted+' عنصر');
+      S.aiSheet=null;
+      openLogTab(S.logRange||'day');
+    }).catch(function(e){ toast((e&&e.message)||'المسح ما تمّش') });
+  }).catch(function(e){ toast((e&&e.message)||'مش قادر أجيب اللستة') });
 }
 
 function groupRankTab(){
@@ -2850,6 +2874,7 @@ document.addEventListener('click', function(e){
   if (t.id==='toOwnerLogin'){ S.loginRole='owner'; render(); return }
   if (t.id==='forgotFromSignup'){ forgotFromSignup(); return }
   if (t.id==='aiSheet'){ aiSheetLoad(); return }
+  if (t.id==='cleanTest'){ cleanTestFlow(); return }
   if (t.id==='aiSheetClose'){ S.aiSheet=null; render(); return }
   if (t.id==='exportLog'){ exportSheet(); return }
   if (t.id==='exportPdf'){ exportPdf(); return }
