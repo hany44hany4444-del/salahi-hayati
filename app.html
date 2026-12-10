@@ -2459,7 +2459,7 @@ function groupLogTab(g){
   return box+
     '<div class="card"><div style="margin-bottom:10px">'+
       '<h2 style="font-size:19px;color:var(--green);margin-bottom:8px">سجل '+({day:'النهاردة',week:'الأسبوع',month:'الشهر'}[S.logRange]||'')+'</h2>'+
-      '<div class="row" style="gap:8px">'+
+      '<div class="row" style="gap:8px;flex-wrap:wrap">'+
         '<button class="btn sm" id="exportLog" style="width:auto;white-space:nowrap">مشاركة شيت</button>'+
         '<button class="btn sm ghost" id="exportPdf" style="width:auto;white-space:nowrap">مشاركة PDF</button>'+
         '<button class="btn sm ghost" id="aiSheet" style="width:auto;white-space:nowrap">ملخص جروك</button>'+

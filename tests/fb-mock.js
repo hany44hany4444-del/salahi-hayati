@@ -1,0 +1,97 @@
+// موك بسيط لـ Firestore + auth عشان نشغّل cloud.js في node
+function makeEnv(){
+  var store = new Map();
+  function snapDoc(path){
+    return {
+      exists: store.has(path),
+      id: path.split('/').pop(),
+      data: function(){ return store.get(path) },
+      ref: docRef(path)
+    };
+  }
+  function docRef(path){
+    var parts = path.split('/');
+    return {
+      id: parts[parts.length-1],
+      path: path,
+      get: function(){ return Promise.resolve(snapDoc(path)) },
+      set: function(v, opt){ store.set(path, JSON.parse(JSON.stringify(v))); return Promise.resolve() },
+      update: function(v){ var cur = store.get(path)||{}; var n = Object.assign({}, cur, v); store.set(path, n); return Promise.resolve() },
+      delete: function(){ store.delete(path); return Promise.resolve() },
+      collection: function(name){ return colRef(path+'/'+name) }
+    };
+  }
+  function matches(path, filters){
+    var id = path.slice(path.lastIndexOf('/')+1);
+    if (!store.has(path)) return false;
+    var d = store.get(path);
+    return filters.every(function(f){
+      var v = (f[0]==='id') ? id : d[f[0]];
+      if (f[1]==='==') return v === f[2];
+      if (f[1]==='>=') return String(v||'') >= String(f[2]);
+      if (f[1]==='<=') return String(v||'') <= String(f[2]);
+      return true;
+    });
+  }
+  function colRef(path){
+    var filters = [];
+    var q = {
+      where: function(f,op,v){ filters.push([f,op,v]); return q },
+      limit: function(){ return q },
+      orderBy: function(){ return q },
+      get: function(){
+        var depth = path.split('/').length + 1;
+        var out = [];
+        store.forEach(function(v,k){
+          if (k.indexOf(path+'/')!==0) return;
+          if (k.split('/').length !== depth) return;
+          if (matches(k, filters)) out.push({ id:k.slice(path.length+1), data:function(){ return v }, exists:true });
+        });
+        return Promise.resolve({ size: out.length, empty: out.length===0, docs: out,
+          forEach: function(f){ out.forEach(f) } });
+      }
+    };
+    q.doc = function(id){ return docRef(path+'/'+id) };
+    q.add = function(v){ var id = 'auto_'+Math.random().toString(36).slice(2,8); store.set(path+'/'+id, v); return Promise.resolve(docRef(path+'/'+id)) };
+    return q;
+  }
+  var db = {
+    collection: function(name){ return colRef(name) },
+    batch: function(){
+      var ops = [];
+      return {
+        set: function(ref,v){ ops.push(['set',ref,v]); return this },
+        update: function(ref,v){ ops.push(['update',ref,v]); return this },
+        delete: function(ref){ ops.push(['del',ref]); return this },
+        commit: function(){
+          ops.forEach(function(o){
+            if (o[0]==='set') store.set(o[1].path, o[2]);
+            else if (o[0]==='update') store.set(o[1].path, Object.assign({}, store.get(o[1].path)||{}, o[2]));
+            else store.delete(o[1].path);
+          });
+          return Promise.resolve();
+        }
+      };
+    }
+  };
+  var CURRENT = {uid:'', email:'', isAnonymous:true, providerData:[]};
+  var auth = {
+    currentUser: CURRENT,
+    onAuthStateChanged: function(cb){ setTimeout(function(){ cb(CURRENT) },0); return function(){} },
+    signInAnonymously: function(){ return Promise.resolve({user:CURRENT}) },
+    signOut: function(){ return Promise.resolve() },
+    signInWithEmailAndPassword: function(){ return Promise.resolve({user:CURRENT}) },
+    createUserWithEmailAndPassword: function(){ return Promise.resolve({user:CURRENT}) },
+    sendPasswordResetEmail: function(){ return Promise.resolve() },
+    sendEmailVerification: function(){ return Promise.resolve() },
+    fetchSignInMethodsForEmail: function(){ return Promise.resolve([]) },
+    useDeviceLanguage: function(){},
+    setPersistence: function(){ return Promise.resolve() }
+  };
+  return {
+    store: store, db: db, auth: auth,
+    setUser: function(u){ CURRENT.uid=u.uid; CURRENT.email=u.email||''; CURRENT.isAnonymous=!!u.isAnonymous; CURRENT.providerData=u.providerData||[] },
+    reset: function(){ store.clear() }
+  };
+}
+module.exports = { makeEnv: makeEnv };
