@@ -1,5 +1,5 @@
 // عامل الخدمة: بياخد الملكية فورًا، وبيمسح أي كاش قديم لما رقم النسخة يتغير
-var VER = '246';
+var VER = '247';
 var CACHE = 'salah-' + VER;
 
 self.addEventListener('install', function(e){

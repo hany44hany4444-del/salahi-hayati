@@ -919,10 +919,22 @@
   }
   function qaNegForPrayer(text, key){
     var segs = qaSegments(text), words = (QA_WORDS[key]||[]).map(qaNorm);
+    var prevNeg = false;
     for (var i=0;i<segs.length;i++){
+      var seg = segs[i];
+      var segNeg = QA_NEG_RE.test(seg) || /(?:^|\s)لا(?:\s|$)/.test(seg);
+      var segPos = /(صليت|خلصت)/.test(seg) && !QA_NEG_RE.test(seg);
       var hit = false;
-      for (var j=0;j<words.length;j++){ if (segs[i].indexOf(words[j])>-1){ hit = true; break } }
-      if (hit) return QA_NEG_RE.test(segs[i]) || /(?:^|\s)لا(?:\s|$)/.test(segs[i]);
+      for (var j=0;j<words.length;j++){ if (seg.indexOf(words[j])>-1){ hit = true; break } }
+      if (hit){
+        // مقطع الصلاة مفيهوش نفي ولا فعل تسجيل موجب؟ بيورّث النفي من اللي قبله
+        // («ما صليتش الظهر والعصر» → العصر missed كمان)
+        if (segNeg) return true;
+        if (segPos) return false;
+        return prevNeg;
+      }
+      if (segNeg) prevNeg = true;
+      else if (segPos) prevNeg = false;
     }
     return false;
   }
@@ -956,6 +968,8 @@
     if (/[?\u061F]/.test(raw)) return true;
     if (!n) return false;
     if (QA_TAIL_Q.test(n)) return true;
+    // «هو أنا صليت الظهر» من غير «ولا لأ» — سؤال تأكيد
+    if (/^هو\s/.test(n) && qaHasRecVerb(text)) return true;
     if (qaRecordPhrase(text)) return QA_ASK_WORDS.test(n);
     return QA_ASK_WORDS.test(n) || /لسه\s+ما/.test(n);
   }
@@ -1486,6 +1500,7 @@
     return requireMember(uid).then(function(m){
       // نفس القاعدة: أي حد يسجل صلاته هو، والمجموعة هي المفتوحة على الشاشة
       var gid = gidFor(m, arg);
+      var isStaff = isAdminRole(m.role) || m.role==='supervisor';
       if (!gid) return {ok:false, error:'no-group'};
       // والتسجيل للطلاب بس — غير الطالب بياخد رد من غير أي تسجيل
       if (m.role!=='child')
@@ -1518,8 +1533,15 @@
           // البوابة نفسها اللي في ask: السؤال مش تسجيل، ولازم فعل تسجيل في أول الجملة.
           // عناصر الطابور القديمة (نصها فاضي) بتقع هنا كمان، فمش بتتحول لسطر سجل.
           if (qaIsQuestion(_txt) || !qaRecordPhrase(_txt)){
-            // مفيش سكوت: جملة فيها فعل تسجيل أو سؤال عن صلاة → رد قصير
-            if (qaNeedsHint(_txt))
+            // سؤال تأكيد («صليت الظهر ولا لأ») → الرد من السجل زي ask بالظبط
+            if (qaIsQuestion(_txt))
+              return (isStaff ? qaRecordStaff(gid, 'today', t, time) : qaRecordChild(gid, m, uid, 'today', t, time))
+                .then(function(ans){ return qaPost(gid, m, uid, cur||'fajr', ans).then(function(del){
+                  return {ok:true, answered:true, answer:ans, delivered:!!del};
+                }) })
+                .catch(function(){ return {ok:true, answered:false, skipped:'question'} });
+            // مفيش سكوت: جملة فيها فعل تسجيل ومفهومتش → رد قصير
+            if (qaHasRecVerb(_txt))
               return qaPost(gid, m, uid, cur||'fajr', QA_HINT_REC).then(function(del){
                 return {ok:true, answered:true, answer:QA_HINT_REC, delivered:!!del};
               }).catch(function(){ return {ok:true, answered:false, skipped:'not-a-record'} });
@@ -1528,6 +1550,15 @@
           // كلام عن يوم فات؟ التسجيل لليوم بس
           if (qaPastDay(_txt))
             return {ok:true, answered:false, skipped:'past-day'};
+          // تناقض بـ«بس»: أول صلاة منفية → مفيش كتابة، وفيه رد (نفس فرع ask)
+          var _vrList0 = qaPrayerList(_txt);
+          var _vrFirst = _vrList0.length ? _vrList0[0] : '';
+          if (_vrFirst && _vrFirst!==cur && qaNegForPrayer(_txt, _vrFirst) && /(?:^|\s)بس(?:\s|$)/.test(qaNorm(_txt))){
+            var _cMsg = 'مش هسجل حاجة — إنت قلت ما صليتش '+prayerAr(_vrFirst)+'. سجل الصلاة اللي صليتها لوحدها.';
+            return qaPost(gid, m, uid, cur||'fajr', _cMsg).then(function(del){
+              return {ok:true, answered:true, answer:_cMsg, delivered:!!del};
+            }).catch(function(){ return {ok:true, answered:false, skipped:'contradiction'} });
+          }
           // الصلاة اللي في وقتها مذكورة؟ بتتسجل هي، والنفي بيتحسب من مقطعها
           var _vrList = qaPrayerList(_txt);
           var _vrNegCur = null;

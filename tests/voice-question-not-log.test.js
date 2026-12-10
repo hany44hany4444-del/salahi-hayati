@@ -293,6 +293,51 @@ const NEGATIVES = ['مصليتش', 'ما صليتش', 'مش صليت', 'لسه �
     ok('«بس الظهر لأ» بيسجل الظهر missed ('+path+')', dv.length===1 && dv[0].v.prayer==='dhuhr' && dv[0].v.status==='missed', {path, logs:dv, rv});
   }
 
+  // ===== ٧و) توريث النفي بين المقاطع + التكافؤ بين ask و voiceReport =====
+  const PATHS = ['ask','voiceReport'];
+  const runPath = (path, text, prayer) => path==='ask'
+    ? Cloud.ask({ token:'u_kid', text, groupId:'g1' })
+    : Cloud.voiceReport({ token:'u_kid', prayer:prayer||'dhuhr', confirm:true, text, groupId:'g1' });
+
+  // «ما صليتش الظهر والعصر» والوقت وقت العصر → العصر missed
+  for (const path of PATHS){
+    Cloud.__testNow('15:00');   // جوه وقت العصر
+    reset(); GROQ = { intent:'prayed', prayer:'' };
+    rv = await runPath(path, 'ما صليتش الظهر والعصر', 'asr');
+    dv = logDocs('g1');
+    ok('نفي موروث: «ما صليتش الظهر والعصر» → العصر missed ('+path+')',
+       dv.length===1 && dv[0].v.prayer==='asr' && dv[0].v.status==='missed', {path, logs:dv, rv});
+    // تلات صلوات
+    reset(); GROQ = { intent:'prayed', prayer:'' };
+    rv = await runPath(path, 'ما صليتش الظهر والعصر والمغرب', 'asr');
+    dv = logDocs('g1');
+    ok('نفي موروث تلات صلوات ('+path+')', dv.every(x=>x.v.status==='missed'), {path, logs:dv, rv});
+    Cloud.__testNow('12:30');
+  }
+
+  // «بس» في voiceReport
+  reset(); GROQ = { intent:'prayed', prayer:'' };
+  rv = await Cloud.voiceReport({ token:'u_kid', prayer:'dhuhr', confirm:true, text:'مصليتش العصر بس صليت الظهر', groupId:'g1' });
+  ok('voiceReport «بس» مايتسجلش', logDocs('g1').length===0, {logs:logDocs('g1'), rv});
+  ok('voiceReport «بس» بياخد رد', !!(rv && rv.answer), rv);
+
+  // سؤال التأكيد من السجل في voiceReport
+  reset(); GROQ = { intent:'prayed', prayer:'' };
+  await Cloud.ask({ token:'u_kid', text:'صليت', groupId:'g1' });
+  const beforeV = JSON.stringify(logDocs('g1'));
+  GROQ = { intent:'prayed', prayer:'' };
+  rv = await Cloud.voiceReport({ token:'u_kid', prayer:'dhuhr', confirm:true, text:'صليت الظهر ولا لأ', groupId:'g1' });
+  ok('voiceReport سؤال تأكيد بيترد من السجل', !!(rv && rv.answer) && String(rv.answer).indexOf('معلش')<0, rv);
+  ok('voiceReport سؤال تأكيد مايغيّرش السجل', JSON.stringify(logDocs('g1'))===beforeV, {before:beforeV, after:JSON.stringify(logDocs('g1'))});
+
+  // «هو أنا صليت الظهر» من غير «ولا لأ» = سؤال تأكيد
+  for (const path of PATHS){
+    reset(); GROQ = { intent:'prayed', prayer:'' };
+    rv = await runPath(path, 'هو أنا صليت الظهر');
+    ok('«هو أنا صليت الظهر» سؤال تأكيد مش رد قصير ('+path+')', !!(rv && rv.answer) && String(rv.answer).indexOf('معلش')<0, {path, rv});
+    ok('«هو أنا صليت الظهر» مايتسجلش ('+path+')', logDocs('g1').length===0, {path, logs:logDocs('g1')});
+  }
+
   // ===== ٨) مايك الشات مابقاش يحط تسجيل صلاة في الطابور =====
   const html = fs.readFileSync(path.join(__dirname,'..','app.html'),'utf8');
   const calls = (html.match(/obAdd\s*\(/g)||[]).length;
