@@ -1,0 +1,34 @@
+API.call('adminHome',{token:S.adminToken}).then(function(h){ if (h&&h.
+API.call('callIncoming',{token:tk}).then(function(r){ if (r && r.ok &&
+API.call('postAdhan',{token:tk}).catch(function(){});
+CALL.ice.forEach(function(s){ API.call('callCand',{token:callTok(), id
+CALL.ice.forEach(function(s){ API.call('callCand',{token:callTok(), id
+chCall(chSeenName(), {ids: un.map(function(m){ return m.id })}).catch(
+function syncTally(){ try{ if (S.token && S.role==='child') API.call('
+if (CALL.id) API.call('callCand',{token:callTok(), id:CALL.id, c:s}).c
+if (S.token){ API.call('postAdhan',{token:S.token}).catch(function(){}
+if (id){ API.call('callSetStatus',{token:callTok(), id:id, status:'end
+try { API.call('signOutOwner',{}).catch(function(){}) } catch(e){}
+try{ API.call('dmRegister',{token:S.adminToken}).catch(function(){}) }
+try{ API.call('dmRegister',{token:tk}).catch(function(){}) }catch(e){}
+try{ CALL.pc.addIceCandidate(new RTCIceCandidate(JSON.parse(x.c))).cat
+try{ if (!window.LDB) return; LDB.get(key).then(function(rec){ if (rec
+try{ pl.cancel({notifications: ids.map(function(n){ return {id:n} })})
+try{ pl.createChannel({ id:'prayer', name:'مواقيت الصلاة', importance:
+{id:'callDec', t:'رفض', fn:function(){ API.call('callSetStatus',{token
+}).catch(function(){});
+}).catch(function(){});
+}).catch(function(){});
+}).catch(function(){});
+}).catch(function(){});
+}).catch(function(){});
+}).catch(function(){});
+}).catch(function(){});
+}).catch(function(){});
+}).catch(function(){});
+}).catch(function(){});
+}).catch(function(){});
+}).catch(function(){});
+}).catch(function(){});
+}).catch(function(){});
+}).catch(function(e){ if (e && e.message!=='nomedia' && e.message!=='m
