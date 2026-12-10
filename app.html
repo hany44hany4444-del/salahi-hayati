@@ -5684,6 +5684,7 @@ function stopRoomTimers(){ chStop(); }
   var isApp = false;
   try{ isApp = !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform()) }catch(e){}
   // جوه الـAPK الملفات محلية: مفيش كاش نت، بس لو اللي على الموقع أحدث بنقوله بصراحة
+  window.showStale = showStale;
   function showStale(theirs){
     try{
       if (document.getElementById('verStale')) return;
@@ -5693,9 +5694,14 @@ function stopRoomTimers(){ chStop(); }
         'font:800 13px system-ui;padding:10px 12px;border-radius:12px;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.25)';
       // الرقم اللي على التليفون مش موثوق (بيتقري من الصفحة الشغالة، وممكن تبقى قديمة)
       // فالتنبيه بيقول إن فيه أحدث بس، والرقم الوحيد اللي بيتبني عليه هو نسخة الموقع
-      d.textContent='فيه نسخة أحدث من اللي على التليفون (v'+theirs+') — اضغط هنا ونزّل آخر APK.';
+      d.textContent = isApp
+        ? ('فيه نسخة أحدث من اللي على التليفون (v'+theirs+') — اضغط هنا ونزّل آخر APK.')
+        : ('فيه نسخة أحدث من اللي مفتوحة (v'+theirs+') — اضغط هنا للتحديث.');
       d.style.cursor='pointer';
-      d.addEventListener('click', function(){ try{ window.open(APK_URL,'_blank') }catch(e){} });
+      // مفيش تحديث من غير ضغطة المستخدم
+      d.addEventListener('click', function(){
+        try{ if (isApp) window.open(APK_URL,'_blank'); else location.reload(); }catch(e){}
+      });
       document.body.appendChild(d);
     }catch(e){}
   }
@@ -5736,12 +5742,8 @@ function stopRoomTimers(){ chStop(); }
       var mine = parseInt(String(window.APP_VERSION||'').replace(/[^0-9]/g,''),10) || 0;
       var theirs = parseInt(String((j&&j.v)||'').replace(/[^0-9]/g,''),10) || 0;
       if (!theirs || theirs <= mine) return;
-      try{
-        if (!sessionStorage.getItem('salah_ver_reload')){
-          sessionStorage.setItem('salah_ver_reload','1');
-          location.replace(location.pathname + '?v=' + theirs + '&t=' + Date.now());
-        }
-      }catch(e){}
+      // البانر بس — مفيش reload تلقائي في الويب ولا في الـAPK
+      if (window.showStale) window.showStale(theirs);
     }).catch(function(){});
   }
   setTimeout(checkVer, 1500);

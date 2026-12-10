@@ -506,13 +506,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="223">
-<script>window.APP_VERSION="223";</script>
-<script src="fb-sdk-10.12.2.min.js?v=223"></script>
+<meta name="app-version" content="224">
+<script>window.APP_VERSION="224";</script>
+<script src="fb-sdk-10.12.2.min.js?v=224"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=223"></script>
-<script src="cloud.js?v=223"></script>
-<script src="notify.js?v=223"></script>
+<script src="localdb.js?v=224"></script>
+<script src="cloud.js?v=224"></script>
+<script src="notify.js?v=224"></script>
 <script>
 /* المعالج الوحيد لـ unhandledrejection تحت — كان فيه اتنين بيرسموا حاجتين مختلفين */
 
@@ -5694,6 +5694,7 @@ function stopRoomTimers(){ chStop(); }
   var isApp = false;
   try{ isApp = !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform()) }catch(e){}
   // جوه الـAPK الملفات محلية: مفيش كاش نت، بس لو اللي على الموقع أحدث بنقوله بصراحة
+  window.showStale = showStale;
   function showStale(theirs){
     try{
       if (document.getElementById('verStale')) return;
@@ -5703,9 +5704,14 @@ function stopRoomTimers(){ chStop(); }
         'font:800 13px system-ui;padding:10px 12px;border-radius:12px;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.25)';
       // الرقم اللي على التليفون مش موثوق (بيتقري من الصفحة الشغالة، وممكن تبقى قديمة)
       // فالتنبيه بيقول إن فيه أحدث بس، والرقم الوحيد اللي بيتبني عليه هو نسخة الموقع
-      d.textContent='فيه نسخة أحدث من اللي على التليفون (v'+theirs+') — اضغط هنا ونزّل آخر APK.';
+      d.textContent = isApp
+        ? ('فيه نسخة أحدث من اللي على التليفون (v'+theirs+') — اضغط هنا ونزّل آخر APK.')
+        : ('فيه نسخة أحدث من اللي مفتوحة (v'+theirs+') — اضغط هنا للتحديث.');
       d.style.cursor='pointer';
-      d.addEventListener('click', function(){ try{ window.open(APK_URL,'_blank') }catch(e){} });
+      // مفيش تحديث من غير ضغطة المستخدم
+      d.addEventListener('click', function(){
+        try{ if (isApp) window.open(APK_URL,'_blank'); else location.reload(); }catch(e){}
+      });
       document.body.appendChild(d);
     }catch(e){}
   }
@@ -5746,12 +5752,8 @@ function stopRoomTimers(){ chStop(); }
       var mine = parseInt(String(window.APP_VERSION||'').replace(/[^0-9]/g,''),10) || 0;
       var theirs = parseInt(String((j&&j.v)||'').replace(/[^0-9]/g,''),10) || 0;
       if (!theirs || theirs <= mine) return;
-      try{
-        if (!sessionStorage.getItem('salah_ver_reload')){
-          sessionStorage.setItem('salah_ver_reload','1');
-          location.replace(location.pathname + '?v=' + theirs + '&t=' + Date.now());
-        }
-      }catch(e){}
+      // البانر بس — مفيش reload تلقائي في الويب ولا في الـAPK
+      if (window.showStale) window.showStale(theirs);
     }).catch(function(){});
   }
   setTimeout(checkVer, 1500);
