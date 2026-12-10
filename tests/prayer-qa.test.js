@@ -289,6 +289,10 @@ function seedChild(){
   ok('T33c الأصوات من غير ملفات (ويب أوديو)', /AudioContext/.test(h2) && !/new Audio\(.{0,20}\.mp3/.test(h2));
   ok('T33d اسم البوت «مراقب» من غير بادج «آلي» ولا تكرار للاسم', h2.indexOf("'آلي'")<0 && h2.indexOf("'تطبيق'")<0);
   ok('T33e مفيش «المساعد الآلي» في أي نص', h2.indexOf('المساعد الآلي')<0);
+  // ===== 34) تنزيل أحدث نسخة من جوه التطبيق، من غير رقم نسخة في اللينك =====
+  ok('T34 لينك ثابت لأحدث نسخة (latest/download)', /releases\/latest\/download\/app-release\.apk/.test(h2) && !/download\/apk-\d+/.test(h2));
+  ok('T34b لينك التنزيل في صفحة الحساب وشاشة الدخول', (h2.match(/APK_URL/g)||[]).length>=3);
+  ok('T34c النسخة الحالية معروضة', /الإصدار اللي على الجهاز/.test(h2) && /verLbl/.test(h2));
   // ===== 32) الشات مايفضلش ساكت: رد محلي + رسالة لو حصلت مشكلة + سقف ٢٠ ثانية =====
   ok('T32 رد المساعد بيبان محليًا لو الكتابة فشلت', /function showBotLocal\(/.test(h2) && /paintMsgs\(ms\)/.test(h2));
   ok('T32b فيه رسالة بديلة بدل السكوت', /var QA_FAIL = 'معلش، حصلت مشكلة وأنا برد/.test(h2) && /showBotLocal\(QA_FAIL\)/.test(h2));
