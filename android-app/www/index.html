@@ -506,13 +506,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="211">
-<script>window.APP_VERSION="211";</script>
-<script src="fb-sdk-10.12.2.min.js?v=211"></script>
+<meta name="app-version" content="212">
+<script>window.APP_VERSION="212";</script>
+<script src="fb-sdk-10.12.2.min.js?v=212"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=211"></script>
-<script src="cloud.js?v=211"></script>
-<script src="notify.js?v=211"></script>
+<script src="localdb.js?v=212"></script>
+<script src="cloud.js?v=212"></script>
+<script src="notify.js?v=212"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -3973,14 +3973,15 @@ function showBotLocal(txt){
   }, 900);
 }
 var QA_FAIL = 'معلش، حصلت مشكلة وأنا برد. جرّب تبعت تاني بعد لحظة.';
-function askAssistant(txt, kind, cls){
+function askAssistant(txt, kind, cls, extra){
   var gid = CH.gid || (S.group&&S.group.group&&S.group.group.id) || S.groupId || S.myGid || '';
   // المالك والمشرف داخلين بـadminToken مش S.token — قبل كده النداء كان بيرجع ساكت من غير أي أثر
   var tok = S.token || S.adminToken || '';
   // الطالب مش معاه groupId على الجهاز خالص (الغرفة بتفتح بـnull، وS.groupId/S.myGid فاضيين).
   // القاعدة في السيرفر بتعرف مجموعته من عضويته (gidFor بيرجع m.groupId)، فمن غير gid النداء بيكمل.
   // قبل كده الشرط كان بيرجّع ساكت على طول، فالمراقب ماكانش بيتنده أصلًا لأي طالب.
-  if (!tok || !String(txt||'').trim()) return;
+  // الصوت بيوصل من غير نص: المراقب هو اللي بيفرّغه
+  if (!tok || (!String(txt||'').trim() && !(extra && extra.audio))) return;
   var key = String(tok)+'|'+(gid||'-');
   // رسالة واحدة = نداء واحد. ولو نداء علّق أكتر من ٨ ثواني، الحارس بيفك لوحده (مايقفلش الشات)
   if (QA_BUSY[key] && (Date.now()-QA_BUSY[key]) < 8000) return;
@@ -4001,6 +4002,7 @@ function askAssistant(txt, kind, cls){
   var arg = {token:tok, text:txt, kind:kind||'text'};
   if (gid) arg.groupId = gid;
   if (cls) arg.cls = {intent:cls.intent, prayer:cls.prayer||''};
+  if (extra){ for (var _k in extra){ if (extra[_k]!==undefined && extra[_k]!==null && extra[_k]!=='') arg[_k]=extra[_k] } }
   // ٢٠ ثانية سقف: لو النداء علّق، الطفل يشوف رسالة مش علامة انتظار
   setTyping(true, 'مراقب');
   to = setTimeout(function(){ try{ end({ok:false}, true) }catch(e){} }, 20000);
@@ -4312,66 +4314,34 @@ function chatMic(){
         // نسخة محلية الأول: التسجيل مايضيعش لو السجل أو النت فشل
         var obId='';
         if (prayer){ try{ obId=obAdd({prayer:prayer, text:'', mime:mime, gid:gid, blob:blob}) }catch(e){} }
-        // التفريغ الأول، وبعدها رسالة الصوت بالنص تحتها (زي الواتساب)، وبعدها السجل
-        var chatOk=false;
-        var big = b64.length>320000;
-        var sendVoice=function(txt, cls){
-          var cap = String(txt||'').slice(0,300);
-          var ask = qaIsAsk(cls);
-          // سؤال مش تسجيل: الصوت بيتبعت من غير صلاة، عشان مايتسجلش ولا تيجي بركة على سؤال
-          var pr = ask ? undefined : (prayer||undefined);
-          var after=function(){
-            if (ask){ if (chSendName()==='chatSend') askAssistant(cap, 'voice', cls); return }
-            writeLog(cap, cls);
-          };
-          if (data.length>780000){ toast('التسجيل طويل للشات — بيتحفظ في السجل بس'); after(); return }
-          chCall(chSendName(), {kind:'voice', media:data, dur:sec+'ث', text:cap, prayer:pr}).then(function(r){
-            if(!r||!r.ok){ toast((r&&r.error)||'الصوت مبعتش') } else { chatOk=true; try{ sfxSend() }catch(e){}; chPull(true) }
-            after();
-          }).catch(function(er){ toast((er&&er.message)||'الصوت مبعتش'); after() });
-        };
-        var writeLog=function(txt, cls){
-        if (!prayer){ return }
-        // لو الصوت كبير، السجل بيتكتب من غير صوت والمشرف يشوف إن الصوت في المحادثة
-        var note = (txt||'') + (big ? ' (الصوت في المحادثة)' : '');
-        // النفي بيتفهم من التفريغ: «ما صليتش / لسه / هصلي بعدين» = ما صلّاش
-        var pr = {};
-        try{ pr = parseReport(txt||'') || {} }catch(e){ pr = {} }
-        var vArg = {token:S.token, prayer:prayer, parsedPrayer:prayer,
-            heard:(pr.prayer||''), negated:!!pr.negated, confirm:true,
-            audio:(big?'':b64), mime:mime, text:note, noBless:!!chatOk, keepAudio:true, groupId:gid};
-        if (cls) vArg.cls = {intent:cls.intent, prayer:cls.prayer||''};
-        API.call('voiceReport',vArg).then(function(vr){
-          if (vr && vr.answered){ toast('رديت عليه في الشات'); chPull(true); return }
-          if (vr && vr.ok){
-            if (obId){ try{ obRemove(obId) }catch(e){} }
-            toast(vr.negated ? ('اتكتب إنك ما صليتش '+prayerLabel(vr.prayer||prayer))
-                             : ('اتسجلت صلاة '+prayerLabel(vr.prayer||prayer)+(big?' (من غير صوت \u2014 الصوت في المحادثة)':'')+' \u2014 ربنا يتقبل'));
-            // المالك/المشرف: مفيش توكن طالب، فبنجدد الغرفة بس من غير ما نلمس الشاشة
-            syncTally();
-            setTimeout(function(){
-              if (S.token){ try{ loadHome(true) }catch(e){} }
-              else { try{ chPull(true) }catch(e){} }
-            }, 500);
-          } else if (vr && vr.notyet){
-            // وقت الصلاة لسه مجاش: مايتكتبش سجل، والصوت بيفضل رسالة في الشات
-            if (obId){ try{ obRemove(obId) }catch(e){} }
-            toast(String(vr.error||'وقت الصلاة لسه مجاش'));
-          } else {
-            toast('التسجيل اتحفظ على الجهاز وهيترفع لوحده: '+String((vr&&vr.error)||''));
+        var big = b64.length>320000 || data.length>780000;
+        // قاعدة هاني: النص والفويس بيروحوا للمراقب، وهو اللي بيفرّغ الصوت وهو اللي بيرد.
+        // مفيش تفريغ على الجهاز قبل الإرسال خلاص — مسار واحد للاتنين.
+        var toMonitor=function(msgId){
+          if (big){
+            // أكبر من إنه يتحفظ في الشات: بنفرّغه على الجهاز ونبعت النص بس (الصوت مش بيتحفظ)
+            toast('التسجيل كبير — بيتفرّغ على الجهاز وبيروح للمراقب كنص');
+            transcribeBlob(blob, function(txt){
+              askAssistant(String(txt||''), 'voice', null, {dur:sec+'ث'});
+            }, function(){ toast('مش قادر أفرّغ التسجيل') });
+            return;
           }
-        }).catch(function(){ toast('التسجيل اتحفظ على الجهاز وهيترفع لوحده') });
+          askAssistant('', 'voice', null, {audio:b64, mime:mime, dur:sec+'ث', msgId:msgId||''});
         };
-        if (big){ toast('التسجيل كبير — بيتحفظ في السجل من غير صوت') }
-        toast('بيتفّرغ الكلام…');
-        transcribeBlob(blob, function(txt){
-          var cap = String(txt||'');
-          if (!cap.trim()){ sendVoice('', null); return }
-          // تصنيف واحد قبل الإرسال: عشان سؤال المواعيد مايتسجلش صلاة
-          API.call('classify',{token:S.token, text:cap, groupId:gid}).then(function(c){
-            sendVoice(cap, (c && c.ok) ? c : null);
-          }).catch(function(){ sendVoice(cap, null) });
-        }, function(m){ toast(m); sendVoice('') });
+        if (data.length>780000){
+          // مش هينفع يتحفظ في الشات — لسه بيروح للمراقب كنص
+          toMonitor(''); return;
+        }
+        chCall(chSendName(), {kind:'voice', media:data, dur:sec+'ث'}).then(function(r){
+          if (!r || !r.ok){ toast((r&&r.error)||'الصوت مبعتش') }
+          else {
+            try{ sfxSend() }catch(e){}
+            chPull(true);
+            // الصوت بقى محفوظ في الشات، فمش محتاجين نسخة الطابور تتحاول تاني
+            if (obId){ try{ obRemove(obId) }catch(e){} }
+          }
+          toMonitor(r && r.ok ? r.id : '');
+        }).catch(function(er){ toast((er&&er.message)||'الصوت مبعتش'); toMonitor('') });
       };
       fr.readAsDataURL(blob);
     };

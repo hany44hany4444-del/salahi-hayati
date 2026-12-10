@@ -1062,6 +1062,53 @@
     })).catch(function(){ return null });
   }
 
+
+  /* ---------- التفريغ بقى في المراقب: الصوت بيوصل هنا والنص بيتحفظ زي ما هو ---------- */
+  function b64Blob(dataUrl, mime){
+    var s = String(dataUrl||''), b = s.indexOf(',')>-1 ? s.split(',')[1] : s;
+    var bin = '';
+    try{ bin = atob(b) }catch(e){ bin = '' }
+    if (!bin) return null;
+    var arr = new Uint8Array(bin.length);
+    for (var i=0;i<bin.length;i++) arr[i] = bin.charCodeAt(i);
+    return new Blob([arr], {type: mime || 'audio/webm'});
+  }
+  var ASR_PROMPT = 'تفريغ صوتي لطفل مصري بيتكلم بالعامية المصرية زي ما بينطقها بالظبط، مش بالفصحى. صليت الفجر، صليت الظهر، ما صليتش، لسه ما صليت، هصلي بعدين. هيبأي إيه دلوقتي؟ أنا هصلي الظهر. امتى صلاة المغرب؟ فاضل كام على العصر؟ حاجه زي كده.';
+  function transcribeAudio(dataUrl, mime){
+    var blob = b64Blob(dataUrl, mime);
+    if (!blob) return Promise.resolve('');
+    if (blob.size < 6000) return Promise.resolve('');
+    var ext = (String(mime||'').indexOf('ogg')>-1) ? 'ogg' : ((String(mime||'').indexOf('mp4')>-1 || String(mime||'').indexOf('m4a')>-1) ? 'm4a' : 'webm');
+    return aiKey().then(function(k){
+      if (!k) return '';
+      var build = function(extra){
+        var fd = new FormData();
+        fd.append('file', blob, 'rec.'+ext);
+        fd.append('model','whisper-large-v3');
+        fd.append('language','ar');
+        fd.append('response_format','json');
+        if (extra){ fd.append('temperature','0'); fd.append('prompt', ASR_PROMPT) }
+        return fd;
+      };
+      var send = function(extra){
+        return fetch('https://api.groq.com/openai/v1/audio/transcriptions', {method:'POST', headers:{Authorization:'Bearer '+k}, body:build(extra)})
+          .then(function(r){ return r.json().then(function(j){ return {ok:r.ok, status:r.status, j:j} }) });
+      };
+      var JUNK = ['نانسي قنقر','شكرا للمشاهدة','اشترك في القناة','مشاهدة ممتعة','ترجمة نانسي'];
+      var clean = function(t){
+        var s = String(t||'').replace(/\s+/g,' ').trim();
+        if (s.length<2) return '';
+        for (var i=0;i<JUNK.length;i++){ if (s.indexOf(JUNK[i])>-1) return '' }
+        return s;
+      };
+      return send(true).then(function(x){
+        if (!x.ok && x.status===400) return send(false);
+        return x;
+      }).then(function(x){ return clean((x && x.j && (x.j.text || x.j.transcription)) || '') })
+        .catch(function(){ return '' });
+    }).catch(function(){ return '' });
+  }
+
   /* ---------- مدخل واحد للنص والفويس ---------- */
   var QA_HINT = 'أنا مراقب. أقدر أقولك مواعيد الصلاة وفاضل كام على الصلاة، وسجلك، وترتيبك في الجروب.';
   var QA_CANT = 'برجاء الرجوع للمشرفين.';
@@ -1097,6 +1144,27 @@
   };
   Cloud.ask = function(arg){
     var uid = arg && arg.token, text = String((arg&&arg.text)||'').trim().slice(0,300);
+    // قاعدة هاني: النص والفويس بيوصلوا للمراقب، وهو اللي بيفرّغ الصوت وهو اللي بيرد.
+    // التفريغ الخام بيتحفظ زي ما هو (في سطر السجل للطالب، وعلى رسالة الصوت لو الحساب يقدر يعدّلها).
+    if (arg && arg.audio && !arg.noAudio){
+      return requireMember(uid).then(function(m){
+        var g0 = '';
+        try{ g0 = gidFor(m, arg) }catch(e){ g0 = '' }
+        return transcribeAudio(arg.audio, arg.mime).then(function(raw){
+          var heard = String(raw||'').replace(/\s+/g,' ').trim().slice(0,300);
+          if (g0 && arg.msgId){
+            try{
+              db.collection('groups').doc(g0).collection('chat').doc(String(arg.msgId))
+                .update({text:heard, heard:heard}).catch(function(){});
+            }catch(e){}
+          }
+          if (!heard) return {ok:true, handled:false, emptyVoice:true};
+          var a2 = {}; for (var k in arg){ a2[k] = arg[k] }
+          a2.noAudio = true; a2.text = heard;
+          return Cloud.ask(a2);
+        });
+      }).catch(function(e){ return {ok:false, handled:false, error:String((e&&e.message)||'')} });
+    }
     if (!text) return Promise.resolve({ok:true, handled:false});
     if (!qaMaybe(text)) return Promise.resolve({ok:true, handled:false});
     return requireMember(uid).then(function(m){
@@ -1139,7 +1207,6 @@
               .then(function(ans){ return qaPost(gid, m, uid, cur||'fajr', ans).then(function(del){ return {ok:true, handled:true, answer:ans, delivered:!!del} }) });
           }
           if (it.intent==='prayed' || it.intent==='not_prayed'){
-            if (arg && arg.kind && arg.kind!=='text') return {ok:true, handled:false};
             // قاعدة هاني: المراقب يرد على أي حد، والتسجيل للطلاب بس
             if (m.role!=='child'){
               var notKid = 'التسجيل للطلاب بس — حسابك '+(m.role==='owner'?'مالك':(m.role==='manager'?'مدير مشرفين':'مشرف'))+'، فمفيش تسجيل.';
@@ -1149,7 +1216,8 @@
             var prayer = cur || said;
             if (!prayer) return {ok:true, handled:false};
             return Promise.resolve(voiceLog(m, gid, t, hm, prayer, said||prayer, it.intent==='not_prayed',
-                {token:uid, text:text, confirm:true, noAI:true, keepAudio:true}, cur, said))
+                {token:uid, text:text, confirm:true, noAI:true, keepAudio:true,
+                 audio:(arg&&arg.audio)||'', mime:(arg&&arg.mime)||''}, cur, said))
               .then(function(r){
                 if (r && r.notyet){
                   // مفيش تسجيل لصلاة لسه ما جاءش وقتها — والرد لازم يتقال، مش يسكت
@@ -1450,9 +1518,12 @@
       if (arg && arg.dur) d.dur = String(arg.dur).slice(0,6);
       if (arg && arg.fname) d.fname = String(arg.fname).slice(0,60);
       var gid2 = gidFor(m,arg);
-      return db.collection('groups').doc(gid2).collection('chat').add(d).then(function(){
-        if (d.prayer) return blessPost(gid2, m, d.prayer, uid, 0, true).then(function(){ return {ok:true} });
-        return {ok:true};
+      var noBless = !!(arg && arg.noBless);
+      return db.collection('groups').doc(gid2).collection('chat').add(d).then(function(ref){
+        var id = (ref && ref.id) || '';
+        // الصوت بيمشي للمراقب، فهو اللي بيرد — فمفيش كارت بركة تاني على نفس الرسالة
+        if (d.prayer && !noBless) return blessPost(gid2, m, d.prayer, uid, 0, true).then(function(){ return {ok:true, id:id} });
+        return {ok:true, id:id};
       });
     });
   };

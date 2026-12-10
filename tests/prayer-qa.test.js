@@ -325,8 +325,10 @@ function seedChild(){
   const html = fs.readFileSync(path.join(__dirname,'..','app.html'),'utf8');
   ok('T23 الواجهة بتنادي ask بعد الرسالة النصية', /chSendName\(\)==='chatSend' && qaMaybeLocal\(txt\)\) askAssistant\(txt, 'text'\)/.test(html));
   ok('T23b حارس: مفيش نداءين في نفس اللحظة لنفس الطفل', /if \(QA_BUSY\[key\] && \(Date\.now\(\)-QA_BUSY\[key\]\) < 8000\) return;/.test(html));
-  ok('T23c الفويس بيتصنّف قبل الإرسال', /API\.call\('classify',\{token:S\.token, text:cap, groupId:gid\}\)/.test(html));
-  ok('T23d سؤال بالفويس مايتبعتش معاه صلاة', /var pr = ask \? undefined : \(prayer\|\|undefined\)/.test(html));
+  // قاعدة هاني (١١:١٢): الصوت بيروح للمراقب وهو اللي بيفرّغه — مفيش تفريغ على الجهاز قبل الإرسال
+  ok('T23c الفويس بيروح للمراقب بالصوت نفسه', /askAssistant\('', 'voice', null, \{audio:b64, mime:mime, dur:sec\+'ث', msgId:msgId\|\|''\}\)/.test(html));
+  ok('T23d مفيش تفريغ ولا تصنيف على الجهاز قبل الإرسال', !/API\.call\('classify'/.test(html) && !/transcribeBlob\(blob, function\(txt\)\{\s*var cap/.test(html));
+  ok('T23g رسالة الصوت مابتنزلش بكارت بركة (المراقب هو اللي بيرد)', /chCall\(chSendName\(\), \{kind:'voice', media:data, dur:sec\+'ث'\}\)/.test(html));
   ok('T23e البوابة المحلية موجودة', /function qaMaybeLocal/.test(html));
   ok('T23f مفيش نص قديم باسم المساعد', html.indexOf('المساعد الآلي') < 0);
 

@@ -35,18 +35,27 @@ function makeEnv(){
   }
   function colRef(path){
     var filters = [];
+    var order = null, take = 0, fromEnd = false, beforeV;
     var q = {
       where: function(f,op,v){ filters.push([f,op,v]); return q },
-      limit: function(){ return q },
-      orderBy: function(){ return q },
+      limit: function(n){ take = n||0; fromEnd = false; return q },
+      limitToLast: function(n){ take = n||0; fromEnd = true; return q },
+      endBefore: function(v){ beforeV = v; return q },
+      startAfter: function(){ return q },
+      orderBy: function(f){ order = f; return q },
       get: function(){
         var depth = path.split('/').length + 1;
         var out = [];
         store.forEach(function(v,k){
           if (k.indexOf(path+'/')!==0) return;
           if (k.split('/').length !== depth) return;
-          if (matches(k, filters)) out.push({ id:k.slice(path.length+1), data:function(){ return v }, exists:true });
+          if (matches(k, filters)) out.push({ id:k.slice(path.length+1), data:function(){ return v }, exists:true, __v:v });
         });
+        if (order){
+          out.sort(function(a,b){ var x=a.__v[order], y=b.__v[order]; return (x>y?1:(x<y?-1:0)) });
+          if (beforeV !== undefined) out = out.filter(function(o){ return o.__v[order] < beforeV });
+        }
+        if (take) out = fromEnd ? out.slice(Math.max(0,out.length-take)) : out.slice(0,take);
         return Promise.resolve({ size: out.length, empty: out.length===0, docs: out,
           forEach: function(f){ out.forEach(f) } });
       }
