@@ -211,6 +211,9 @@
     return db.collection('codes').doc(code).get().then(function(d){
       if (d.exists) return newCode();
       return code;
+    }).catch(function(){
+      // المشرف ما يقدرش يقرا كود مستخدم — بنكمّل بالكود والإنشاء نفسه بيرفض لو موجود
+      return code;
     });
   }
   function statusOf(time, t, key){
@@ -2355,15 +2358,25 @@
     return requireMember(arg && arg.token).then(function(m){
       var admin = isAdminRole(m.role);
       if (!admin && m.role !== 'supervisor') throw new Error('تغيير أسماء الناس للمالك والمديرين والمشرفين بس');
-      return db.collection('members').doc(target).get().then(function(d){
-        if (!d || !d.exists) throw new Error('مفيش شخص بالرقم ده');
-        var t = d.data() || {};
-        if (!admin){
-          // المشرف: أطفال مجموعاته هو بس — مش أطفال مجموعة تانية ولا مشرفين
-          var gid = t.groupId || '';
-          if (t.role !== 'child' || (m.groupIds||[]).indexOf(gid) < 0)
-            throw new Error('المشرف يعدّل أسماء أطفال مجموعته بس');
-        }
+      var _getT = admin
+        ? db.collection('members').doc(target).get().then(function(d){
+            if (!d || !d.exists) throw new Error('مفيش شخص بالرقم ده');
+            return d.data() || {};
+          })
+        : (function(){
+            // المشرف ما يقدرش يقرا members — بنجيب الطفل من children في مجموعاته
+            var found = null;
+            return Promise.all((m.groupIds||[]).map(function(g){
+              return db.collection('groups').doc(g).collection('children').where('uid','==',target).get()
+                .then(function(q){ q.forEach(function(dd){ if (!found) found = {gid:g, data:dd.data()||{}} }) })
+                .catch(function(){});
+            })).then(function(){
+              if (!found) throw new Error('المشرف يعدّل أسماء أطفال مجموعته بس');
+              return {role:'child', groupId:found.gid, name:found.data.name||''};
+            });
+          })();
+      return _getT.then(function(t){
+        if (!admin && t.role !== 'child') throw new Error('المشرف يعدّل أسماء أطفال مجموعته بس');
         return db.collection('members').doc(target).update({name:namev}).then(function(){
           Cloud.clearCache();
           var gids;
@@ -2879,8 +2892,9 @@
         var batch = db.batch();
         batch.delete(d.ref);
         batch.update(db.collection('groups').doc(gid), {kidsCount: firebase.firestore.FieldValue.increment(-1)});
-        if (c.code) batch.delete(db.collection('codes').doc(String(c.code)));
         return batch.commit().then(function(){
+          // مسح الكود للمالك/المدير بس — للمشرف بيفشل بهدوء ومش بيلغي الحذف
+          if (c.code) db.collection('codes').doc(String(c.code)).delete().catch(function(){});
           // من غير مسح عضويته، حسابه يفضل قادر يقرا سجلات المجموعة
           var jobs = [];
           if (c.uid) jobs.push(db.collection('members').doc(c.uid).delete().catch(function(){}));
