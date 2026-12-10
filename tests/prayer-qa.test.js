@@ -302,6 +302,9 @@ function seedChild(){
   ok('T35c مفيش رسالة بتلومه على لوحة مش قادرة تفتح', h2.indexOf('افتح مجموعة من اللوحة الأول')<0);
   ok('T35d التحميل له سقف وبينتهي برسالة', /جلب أسماء الجروبات خد وقت طويل/.test(h2) && /\}, 12000\);/.test(h2));
   ok('T35e دخول الطالب بيمسح كاش لوحة الإدارة', /localStorage\.removeItem\(homeCacheKey\(\)\)/.test(h2));
+  // ===== 36) موديل الفهم لازم يكون موديل شغال على الحساب (llama-3.1 اتقفل) =====
+  const cl = fs.readFileSync(path.join(__dirname,'..','cloud.js'),'utf8');
+  ok('T36 موديل التصنيف مش الموديل المقفول', cl.indexOf("llama-3.1-8b-instant")<0 && /model:'qwen\/qwen3\.8-27b'/.test(cl));
   // ===== 32) الشات مايفضلش ساكت: رد محلي + رسالة لو حصلت مشكلة + سقف ٢٠ ثانية =====
   ok('T32 رد المساعد بيبان محليًا لو الكتابة فشلت', /function showBotLocal\(/.test(h2) && /paintMsgs\(ms\)/.test(h2));
   ok('T32b فيه رسالة بديلة بدل السكوت', /var QA_FAIL = 'معلش، حصلت مشكلة وأنا برد/.test(h2) && /showBotLocal\(QA_FAIL\)/.test(h2));

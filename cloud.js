@@ -647,7 +647,7 @@
     return aiKey().then(function(k){
       if (!k) return null;
       var body = {
-        model:'llama-3.1-8b-instant', temperature:0, max_tokens:(maxTok||120),
+        model:'qwen/qwen3.8-27b', temperature:0, max_tokens:(maxTok||120),
         response_format:{type:'json_object'},
         messages:[{role:'system', content:sys},{role:'user', content:String(user||'').slice(0,600)}]
       };
