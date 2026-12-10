@@ -1570,6 +1570,7 @@
       if (arg && arg.dur) d.dur = String(arg.dur).slice(0,6);
       if (arg && arg.fname) d.fname = String(arg.fname).slice(0,60);
       var gid2 = gidFor(m,arg);
+      if (!gid2) return {ok:false, error:'no-group'};
       var noBless = !!(arg && arg.noBless);
       return db.collection('groups').doc(gid2).collection('chat').add(d).then(function(ref){
         var id = (ref && ref.id) || '';
@@ -1594,6 +1595,7 @@
     var uid = arg && arg.token, id = arg && arg.id;
     return requireMember(uid).then(function(m){
       var gid = gidFor(m,arg);
+      if (!gid) return {ok:false, error:'no-group'};
       var ref = db.collection('groups').doc(gid).collection('chat').doc(id);
       // الحذف على مستند مش موجود بيرجع نجاح من غير ما يمسح حاجة — فبنتأكد الأول
       return ref.get().then(function(snap){

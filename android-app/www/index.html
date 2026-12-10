@@ -506,13 +506,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="224">
-<script>window.APP_VERSION="224";</script>
-<script src="fb-sdk-10.12.2.min.js?v=224"></script>
+<meta name="app-version" content="225">
+<script>window.APP_VERSION="225";</script>
+<script src="fb-sdk-10.12.2.min.js?v=225"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=224"></script>
-<script src="cloud.js?v=224"></script>
-<script src="notify.js?v=224"></script>
+<script src="localdb.js?v=225"></script>
+<script src="cloud.js?v=225"></script>
+<script src="notify.js?v=225"></script>
 <script>
 /* المعالج الوحيد لـ unhandledrejection تحت — كان فيه اتنين بيرسموا حاجتين مختلفين */
 
@@ -3706,13 +3706,15 @@ function chSeenName(){ return CH.kind==='dm' ? 'dmSeen' : (CH.kind==='sup' ? 'su
 function chCall(name, arg){
   arg = arg || {};
   // برّه الغرفة المفتوحة CH.token فاضي، والتوكن بيبقى توكن العضو
-  arg.token = S.token || CH.token || '';
-  if (CH.gid) arg.groupId = CH.gid;
+  arg.token = liveTok() || CH.token || '';
+  var _g = CH.gid || bellGid();
+  if (_g) arg.groupId = _g;
   if (CH.kind==='dm' && CH.peer) arg.peer = CH.peer;
   var p;
   try { p = API.call(name, arg) } catch(e){ return Promise.resolve({ok:false, error:(e && e.message) || 'مش قادر أوصل للسيرفر'}) }
   return Promise.resolve(p).then(function(r){ return r }, function(e){
-    return {ok:false, error:(e && e.message) || 'مش قادر أوصل للسيرفر'};
+    // e.code مش e.message بس — عشان permission-denied وfailed-precondition ما يضيعوش
+    return {ok:false, error:(e && (e.code || e.message)) || 'مش قادر أوصل للسيرفر'};
   });
 }
 
@@ -3755,7 +3757,7 @@ function chOpen(kind, gid, token, me, peer){
   chStop();
   CH.kind = kind; CH.gid = gid||null;
   CH.peer = peer || null;
-  CH.token = token || S.token || S.adminToken;
+  CH.token = liveTok() || token || S.adminToken || '';
   CH.me = me || S.name || S.adminName || '';
   CH.canDel = (kind!=='kids' && kind!=='dm') || (CH.token===S.adminToken && !!S.adminToken);
   CH.last = -1; CH.msgs = [];
@@ -3767,7 +3769,12 @@ function chOpen(kind, gid, token, me, peer){
   if (_cached.length){
     CH.msgs = _cached;
     CH.last = _cached.length+':'+_cached[_cached.length-1].id;
-    try{ paintMsgs(_cached) }catch(e){}
+    try{ paintMsgs(_cached) }
+    catch(e){
+      // مخزن تالف على الجهاز ما يسيبش الشاشة فاضية من غير كلمة
+      var _b=$('msgs');
+      if (_b) _b.innerHTML = '<div class="empty" style="padding:22px 12px;text-align:center"><div style="color:var(--miss);font-weight:800;margin-bottom:10px">الرسايل المحفوظة على الجهاز فيها مشكلة</div><button class="btn" id="chatRetry" style="width:auto;padding:10px 22px">حاول تاني</button></div>';
+    }
   }
   chPull(true);
   loadAdhan(function(){ if (CH.msgs && CH.msgs.length) paintMsgs(CH.msgs) });
@@ -3792,6 +3799,8 @@ function chPull(first){
   // بنسأل عن الجديد بس بعد آخر رسالة محفوظة
   var _store = (CH.msgs && CH.msgs.length) ? CH.msgs : chStoreRead();
   var _newest = _store.length ? (_store[_store.length-1].ts||0) : 0;
+  // لو فيه رسالة محفوظة بـ ts مستقبلي، الطلب بيرجع فاضي — بنتجاهلها
+  if (_newest > Date.now()+60000) _newest = 0;
   // الجديد بس بـ after في الدورات العادية، ومزامنة كاملة كل ٣ دورات (دقيقة) عشان التعديل/المسح يوصل
   CH.n = (CH.n||0)+1;
   var _full = !!first || (CH.n % 3 === 0);
@@ -3805,13 +3814,13 @@ function chPull(first){
         var msg = String((r&&r.error)||'مش مسموح');
         // منعملش خروج تلقائي — بنعرض كارت فيه زرار «خروج ودخول تاني» والطفل يقرر
         if (msg==='session-mismatch'){ chatDenied(b0, {ok:true, exists:false}, CH.gid); return }
-        if (msg.indexOf('permission') > -1 || msg.indexOf('insufficient') > -1){
+        if (msg.indexOf('permission') > -1 || msg.indexOf('insufficient') > -1 || msg.indexOf('unauthenticated') > -1){
           b0.innerHTML = loadingHtml('بنتأكد من صلاحية حسابك\u2026');
           API.call('whoAmI', {token: CH.token}).then(function(w){ chatDenied(b0, w, CH.gid) })
             .catch(function(){ chatDenied(b0, null, CH.gid) });
           return;
         }
-        var _shown = (msg==='no-group') ? 'مفيش مجموعة محددة على حسابك — اختار مجموعة من اللوحة الأول' : msg;
+        var _shown = errText(msg);
         b0.innerHTML = '<div class="empty" style="padding:22px 12px;text-align:center">'+
           '<div style="color:var(--miss);font-weight:800;margin-bottom:12px">'+esc(_shown)+'</div>'+
           '<button class="btn" id="chatRetry" style="width:auto;padding:10px 22px">حاول تاني</button>'+
@@ -3977,9 +3986,26 @@ function chMarkSeen(list){
 }
 
 /* مجموعة الحساب: من الجروب المفتوح، أو مجموعته هو، أو أول مجموعة في لوحته */
+// مصدر واحد للتوكن: الجلسة الحية هي الحاكمة، مش أي توكن قديم محفوظ
+function liveTok(){
+  if (S.token) return S.token;          // جلسة طالب/عضو حية
+  if (S.adminToken) return S.adminToken; // جلسة إدارة (S.token فاضي فيها)
+  return '';
+}
+// ترجمة رسايل الأخطاء في مكان واحد — كل شاشة تستخدمها
+function errText(m){
+  m = String(m||'');
+  if (m==='no-group') return 'مفيش مجموعة محددة على حسابك — اختار مجموعة من اللوحة الأول';
+  if (m.indexOf('permission')>-1 || m.indexOf('insufficient')>-1) return 'السيرفر رفض العملية (permission-denied) — اعمل خروج وادخل تاني';
+  if (m.indexOf('unavailable')>-1) return 'النت أو السيرفر مش متاح دلوقتي (unavailable) — جرّب تاني';
+  if (m.indexOf('failed-precondition')>-1) return 'محتاج فهرس في قاعدة البيانات (failed-precondition)';
+  if (m.indexOf('unauthenticated')>-1) return 'الجلسة خلصت (unauthenticated) — دخل تاني';
+  if (m.indexOf('Invalid document reference')>-1) return 'مفيش مجموعة محددة — اختار مجموعة الأول';
+  return m;
+}
 function bellToken(){
-  if (S.adminToken) return S.adminToken;
-  if (S.token) return S.token;
+  var _live = liveTok();
+  if (_live) return _live;
   try{ var a=JSON.parse(localStorage.getItem('salah_admin')||'{}'); if (a && a.token){ S.adminToken=a.token; S.role=S.role||a.role; S.adminName=S.adminName||a.name||''; return a.token } }catch(e){}
   try{ var t=localStorage.getItem('salah_token'); if (t){ S.token=t; return t } }catch(e){}
   return '';

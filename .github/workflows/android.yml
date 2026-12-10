@@ -27,6 +27,9 @@ jobs:
         run: npx cap add android
       - name: build local web bundle
         run: python3 build_www.py
+      - name: run tests
+        run: |
+          for t in tests/*.test.js; do echo "== $t"; node "$t" || exit 1; done
       - name: patch icons
         working-directory: android-app
         run: python3 patch_icons.py
