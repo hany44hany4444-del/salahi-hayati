@@ -5704,7 +5704,22 @@ function stopRoomTimers(){ chStop(); }
   }
 })();
 </script>
-<script>try{initBackButton()}catch(e){};try{if(window.NOTIF)NOTIF.init(handleNotifTap)}catch(e){};try{setTimeout(checkLatest,1200)}catch(e){};try{window.addEventListener('online',function(){try{obFlush()}catch(e){}});document.addEventListener('visibilitychange',function(){if(!document.hidden){try{obFlush()}catch(e){};try{checkLatest()}catch(e){}}});setInterval(function(){if(!document.hidden){try{obFlush()}catch(e){}}},60000)}catch(e){}</script>
+<script>
+// الإشعارات وطابور الأوفلاين عمليات حقيقية: فشلها لازم يبان، مش يتسكت عليه
+function obFlushSafe(){
+  try{ obFlush() }
+  catch(e){ try{ showErrBanner('طابور التسجيلات المحفوظة وقف: '+((e&&e.message)||e)) }catch(_){} }
+}
+try{ initBackButton() }catch(e){}
+try{ if(window.NOTIF) NOTIF.init(handleNotifTap) }
+catch(e){ try{ showErrBanner('الإشعارات مش شغالة: '+((e&&e.message)||e)) }catch(_){} }
+try{ setTimeout(checkLatest,1200) }catch(e){}
+try{
+  window.addEventListener('online', obFlushSafe);
+  document.addEventListener('visibilitychange', function(){ if(!document.hidden){ obFlushSafe(); try{ checkLatest() }catch(e){} } });
+  setInterval(function(){ if(!document.hidden) obFlushSafe() }, 60000);
+}catch(e){}
+</script>
 <script>
 /* v195: تحديث قسري — عامل خدمة بياخد الملكية فورًا، وفحص نسخة صريح */
 (function(){
