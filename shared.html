@@ -506,13 +506,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="216">
-<script>window.APP_VERSION="216";</script>
-<script src="fb-sdk-10.12.2.min.js?v=216"></script>
+<meta name="app-version" content="217">
+<script>window.APP_VERSION="217";</script>
+<script src="fb-sdk-10.12.2.min.js?v=217"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=216"></script>
-<script src="cloud.js?v=216"></script>
-<script src="notify.js?v=216"></script>
+<script src="localdb.js?v=217"></script>
+<script src="cloud.js?v=217"></script>
+<script src="notify.js?v=217"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -3450,7 +3450,19 @@ function loadAdminHome(){ /* menu */
     if (S.view!=='groups') S.view='adminHome';
     render();
     perfMark('home:paint(server)');
-  }).catch(function(){ if (_homeTry < 3){ _homeTry++; setTimeout(_adminHomeCall, 1200*_homeTry); return } S.homeLoading=false; S.homeErr='النت مش راضي يجيب الأسماء'; if (!cache){ S.adminToken=null; S.adminName=''; S.role=null; S.sessionNote='مش قادر أوصل للسيرفر. جرّب تاني.'; S.view='login'; render() } else { S.homeStale=true; render() } });
+  }).catch(function(e){
+    if (_homeTry < 3){ _homeTry++; setTimeout(_adminHomeCall, 1200*_homeTry); return }
+    var ec = String((e && (e.code||e.message))||e||'');
+    S.homeLoading=false; S.homeErr='النت مش راضي يجيب الأسماء';
+    if (!cache){
+      S.adminToken=null; S.adminName=''; S.role=null;
+      // سبب مفهوم بدل «مش قادر أوصل للسيرفر» على كل حاجة
+      if (ec.indexOf('session-mismatch')>-1) S.sessionNote='الجلسة اللي على الجهاز مش مربوطة بعضوية — اعمل خروج وادخل تاني.';
+      else if (ec.indexOf('permission')>-1 || ec.indexOf('insufficient')>-1) S.sessionNote='السيرفر رفض قراءة حسابك — اعمل خروج وادخل تاني.';
+      else S.sessionNote='مش قادر أوصل للسيرفر'+(ec?(' ('+ec.slice(0,40)+')'):'')+' — جرّب تاني.';
+      S.view='login'; render();
+    } else { S.homeStale=true; render() }
+  });
   }
   _adminHomeCall();
 }
@@ -5646,7 +5658,11 @@ function stopRoomTimers(){ chStop(); }
       d.id='verStale';
       d.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;background:#a4362b;color:#fff;'+
         'font:800 13px system-ui;padding:10px 12px;border-radius:12px;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.25)';
-      d.textContent='النسخة اللي على التليفون v'+(window.APP_VERSION||'?')+' — فيه أحدث v'+theirs+'. نزّل آخر APK.';
+      // الرقم اللي على التليفون مش موثوق (بيتقري من الصفحة الشغالة، وممكن تبقى قديمة)
+      // فالتنبيه بيقول إن فيه أحدث بس، والرقم الوحيد اللي بيتبني عليه هو نسخة الموقع
+      d.textContent='فيه نسخة أحدث من اللي على التليفون (v'+theirs+') — اضغط هنا ونزّل آخر APK.';
+      d.style.cursor='pointer';
+      d.addEventListener('click', function(){ try{ window.open(APK_URL,'_blank') }catch(e){} });
       document.body.appendChild(d);
     }catch(e){}
   }

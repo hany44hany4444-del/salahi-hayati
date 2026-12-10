@@ -3440,7 +3440,19 @@ function loadAdminHome(){ /* menu */
     if (S.view!=='groups') S.view='adminHome';
     render();
     perfMark('home:paint(server)');
-  }).catch(function(){ if (_homeTry < 3){ _homeTry++; setTimeout(_adminHomeCall, 1200*_homeTry); return } S.homeLoading=false; S.homeErr='النت مش راضي يجيب الأسماء'; if (!cache){ S.adminToken=null; S.adminName=''; S.role=null; S.sessionNote='مش قادر أوصل للسيرفر. جرّب تاني.'; S.view='login'; render() } else { S.homeStale=true; render() } });
+  }).catch(function(e){
+    if (_homeTry < 3){ _homeTry++; setTimeout(_adminHomeCall, 1200*_homeTry); return }
+    var ec = String((e && (e.code||e.message))||e||'');
+    S.homeLoading=false; S.homeErr='النت مش راضي يجيب الأسماء';
+    if (!cache){
+      S.adminToken=null; S.adminName=''; S.role=null;
+      // سبب مفهوم بدل «مش قادر أوصل للسيرفر» على كل حاجة
+      if (ec.indexOf('session-mismatch')>-1) S.sessionNote='الجلسة اللي على الجهاز مش مربوطة بعضوية — اعمل خروج وادخل تاني.';
+      else if (ec.indexOf('permission')>-1 || ec.indexOf('insufficient')>-1) S.sessionNote='السيرفر رفض قراءة حسابك — اعمل خروج وادخل تاني.';
+      else S.sessionNote='مش قادر أوصل للسيرفر'+(ec?(' ('+ec.slice(0,40)+')'):'')+' — جرّب تاني.';
+      S.view='login'; render();
+    } else { S.homeStale=true; render() }
+  });
   }
   _adminHomeCall();
 }
@@ -5636,7 +5648,11 @@ function stopRoomTimers(){ chStop(); }
       d.id='verStale';
       d.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;background:#a4362b;color:#fff;'+
         'font:800 13px system-ui;padding:10px 12px;border-radius:12px;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.25)';
-      d.textContent='النسخة اللي على التليفون v'+(window.APP_VERSION||'?')+' — فيه أحدث v'+theirs+'. نزّل آخر APK.';
+      // الرقم اللي على التليفون مش موثوق (بيتقري من الصفحة الشغالة، وممكن تبقى قديمة)
+      // فالتنبيه بيقول إن فيه أحدث بس، والرقم الوحيد اللي بيتبني عليه هو نسخة الموقع
+      d.textContent='فيه نسخة أحدث من اللي على التليفون (v'+theirs+') — اضغط هنا ونزّل آخر APK.';
+      d.style.cursor='pointer';
+      d.addEventListener('click', function(){ try{ window.open(APK_URL,'_blank') }catch(e){} });
       document.body.appendChild(d);
     }catch(e){}
   }
