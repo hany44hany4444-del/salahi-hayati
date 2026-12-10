@@ -485,13 +485,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="199">
-<script>window.APP_VERSION="199";</script>
-<script src="fb-sdk-10.12.2.min.js?v=199"></script>
+<meta name="app-version" content="200">
+<script>window.APP_VERSION="200";</script>
+<script src="fb-sdk-10.12.2.min.js?v=200"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=199"></script>
-<script src="cloud.js?v=199"></script>
-<script src="notify.js?v=199"></script>
+<script src="localdb.js?v=200"></script>
+<script src="cloud.js?v=200"></script>
+<script src="notify.js?v=200"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -1269,11 +1269,11 @@ function viewLogin(){
       '<div style="margin-top:10px;text-align:center"><button class="link-btn" id="forgotPass">نسيت كلمة السر؟</button></div>'+
       '<p class="hint">الاسترجاع بيتبعت على جيميل '+esc(OWNER_MAIL)+' بس.</p>';
   } else {
-    // الطالب مالوش اسم مستخدم ولا كلمة سر: الدخول بكود المشرف بس
+    // الطالب عنده بابين: الكود (وهو الافتراضي) واسم مستخدم/كلمة سر لو عملهم قبل كده
     var isStudent = (S.loginRole==='student');
-    var mode = isStudent ? 'new' : (S.loginMode || 'new');
-    var seg = isStudent ? '' : '<div class="seg2">'+
-      '<button class="seg-b'+(mode==='new'?' on':'')+'" id="lmNew" type="button">حساب جديد</button>'+
+    var mode = S.loginMode || 'new';
+    var seg = '<div class="seg2">'+
+      '<button class="seg-b'+(mode==='new'?' on':'')+'" id="lmNew" type="button">'+(isStudent?'دخول بالكود':'حساب جديد')+'</button>'+
       '<button class="seg-b'+(mode==='have'?' on':'')+'" id="lmHave" type="button">عندي حساب</button>'+
     '</div>';
     if (mode==='have'){
@@ -1282,7 +1282,8 @@ function viewLogin(){
         '<div style="margin-top:12px"><input id="credUser" type="text" placeholder="اسم المستخدم" autocapitalize="none" autocomplete="username"></div>'+
         '<div class="pw" style="margin-top:8px"><input id="credPass" type="password" placeholder="كلمة السر" autocomplete="current-password"><button class="eye" type="button" data-eye="credPass">\u{1F441}</button></div>'+
         '<div id="credMsg"></div>'+
-        '<div style="margin-top:14px"><button class="btn" id="doCredLogin" type="button">دخول</button></div>';
+        '<div style="margin-top:14px"><button class="btn" id="doCredLogin" type="button">دخول</button></div>'+
+        (isStudent ? '<p class="hint">لو معاكش اسم مستخدم وكلمة سر، ارجع لـ«دخول بالكود». ولو نسيتهم، اطلب كود جديد من المشرف.</p>' : '');
     } else {
       body = seg+'<h2 style="font-size:20px;color:var(--green)">'+(isStudent?'دخول الطالب':'حساب جديد')+'</h2>'+
         '<p class="lead">'+(isStudent
@@ -1292,7 +1293,7 @@ function viewLogin(){
         '<div id="loginMsg"></div>'+
         '<div style="margin-top:14px"><button class="btn" id="doLogin">دخول</button></div>'+
         '<p class="hint">'+(isStudent
-          ? 'الكود بييجي من المشرف، وبيتستخدم مرة واحدة بس.'
+          ? 'الكود بييجي من المشرف، وبيتستخدم مرة واحدة بس. ولو معاك اسم مستخدم وكلمة سر عملتهم قبل كده، ادخل بيهم من «عندي حساب».'
           : 'الكود بييجي من المشرف أو المدير، وبيتستخدم مرة واحدة بس.')+'</p>';
     }
   }

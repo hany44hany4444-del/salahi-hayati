@@ -66,7 +66,9 @@ jobs:
         with:
           name: app-release-apk
           path: android-app/android/app/build/outputs/apk/release/app-release.apk
+      # النشر (release) على main بس — الفرعات بتطلع APK كـartifact من غير ما تنشر نسخة لهاني
       - uses: softprops/action-gh-release@v2
+        if: github.ref == 'refs/heads/main'
         with:
           tag_name: apk-${{ github.run_number }}
           name: صلاتي حياتي - APK build ${{ github.run_number }}
