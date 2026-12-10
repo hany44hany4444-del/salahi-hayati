@@ -1388,18 +1388,46 @@
   Cloud.chatList = function(arg){
     var uid = arg && arg.token;
     var before = (arg && arg.before) || 0;
+    var after = (arg && arg.after) || 0;
+    var lite = !!(arg && arg.lite);   // من غير ميديا: الميديا بتتجاب لما الرسالة تتفتح
     return requireMember(uid).then(function(m){
-      var q = db.collection('groups').doc(gidFor(m,arg)).collection('chat').orderBy('ts');
-      if (before) q = q.endBefore(before);
-      return q.limitToLast(CHAT_PAGE).get()
+      var col = db.collection('groups').doc(gidFor(m,arg)).collection('chat');
+      var q = col.orderBy('ts');
+      var last = 0;
+      if (after){
+        // الجديد بس بعد آخر رسالة محفوظة على الجهاز
+        q = q.where('ts','>',after).limit(50);
+        last = 0;
+      } else {
+        if (before) q = q.endBefore(before);
+        q = q.limitToLast(CHAT_PAGE);
+      }
+      return q.get()
         .then(function(snap){
           var list=[];
           snap.forEach(function(d){ var r=d.data();
             if (r.dm) return; // رسايل المحادثات المباشرة (نسخ قديمة) متظهرش في غرفة المجموعة
-            list.push({id:d.id, name:r.name, text:r.text, time:r.time, ts:r.ts||0, bot:!!r.bot, kind:r.kind||'text', media:r.media||'', dur:r.dur||'', fname:r.fname||'', uid:r.uid||'', seen:r.seen||[], reply:r.reply||null, fwd:r.fwd||null, to:r.to||'', prayer:r.prayer||''}) });
-          return {ok:true, messages:list, more:list.length===CHAT_PAGE};
+            var hasM = !!r.media;
+            list.push({id:d.id, name:r.name, text:r.text, time:r.time, ts:r.ts||0, bot:!!r.bot, kind:r.kind||'text',
+                       media:(lite?'':(r.media||'')), hasMedia:(lite?hasM:false), dur:r.dur||'', fname:r.fname||'',
+                       uid:r.uid||'', seen:r.seen||[], reply:r.reply||null, fwd:r.fwd||null, to:r.to||'', prayer:r.prayer||''}) });
+          if (list.length) last = list[list.length-1].ts||0;
+          return {ok:true, messages:list, more:list.length===CHAT_PAGE, last:last};
         });
     });
+  };
+  // ميديا رسالة واحدة، وقت ما تتفتح بس
+  Cloud.chatMedia = function(arg){
+    var uid = arg && arg.token, id = String((arg&&arg.id)||'');
+    if (!id) return Promise.resolve({ok:false, error:'مفيش رسالة'});
+    return requireMember(uid).then(function(m){
+      var gid = gidFor(m, arg);
+      return db.collection('groups').doc(gid).collection('chat').doc(id).get().then(function(d){
+        if (!d || !d.exists) return {ok:false, error:'الرسالة مش موجودة'};
+        var r = d.data()||{};
+        return {ok:true, media:String(r.media||''), fname:String(r.fname||''), dur:String(r.dur||''), kind:String(r.kind||'text')};
+      });
+    }).catch(function(e){ return {ok:false, error:String((e&&e.message)||'مش قادر أجيب الملف')} });
   };
   /* ---------- مكالمة صوتية بين اتنين (WebRTC + إشارات في Firestore) ---------- */
   function callStaff(uid){

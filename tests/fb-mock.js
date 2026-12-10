@@ -28,8 +28,11 @@ function makeEnv(){
     return filters.every(function(f){
       var v = (f[0]==='id') ? id : d[f[0]];
       if (f[1]==='==') return v === f[2];
-      if (f[1]==='>=') return String(v||'') >= String(f[2]);
-      if (f[1]==='<=') return String(v||'') <= String(f[2]);
+      if (f[1]==='>=') return v >= f[2];
+      if (f[1]==='<=') return v <= f[2];
+      if (f[1]==='>') return v > f[2];
+      if (f[1]==='<') return v < f[2];
+      if (f[1]==='!=') return v !== f[2];
       return true;
     });
   }

@@ -236,7 +236,7 @@ const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
       API:{call(){ return Promise.resolve({ok:true,exists:true}) }},
       setTimeout:c.setTimeout,clearTimeout:c.clearTimeout,Date,String,Promise,JSON};
     sb.globalThis=sb; vm.createContext(sb);
-    vm.runInContext(grab(SRC,'chPull','function chatDenied'),sb);
+    vm.runInContext(grab(SRC,'chStoreKey','function chStop')+'\n'+grab(SRC,'chPull','function chatDenied'),sb);
     return {pull:sb.chPull, box, clk:c};
   }
   let P5=pullSandbox(Promise.resolve({ok:false,error:'مش مسموح تقرا رسايل الجروب ده'}));
@@ -288,6 +288,23 @@ const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
   await sleep(120);
   const vdoc=chatDocs('g1').filter(x=>x.id===sent.id)[0];
   ok('الفويس: التفريغ اتحفظ على رسالة الصوت', vdoc && String(vdoc.v.text).indexOf('امتى المغرب')>-1, vdoc&&vdoc.v);
+
+  /* ================= الذاكرة اللحظية: القايمة من غير ميديا + الجديد بس ================= */
+  seed(); env.setUser({uid:'u_kid'});
+  await Cloud.chatSend({token:'u_kid', groupId:'g1', text:'قديم', kind:'text'});
+  const v1=await Cloud.chatSend({token:'u_kid', groupId:'g1', kind:'voice', media:'data:audio/webm;base64,'+b64, dur:'3ث'});
+  const lite=await Cloud.chatList({token:'u_kid', groupId:'g1', lite:true});
+  ok('الذاكرة: القايمة بترجع من غير ميديا', lite.ok && lite.messages.every(m=>!m.media), lite.messages.map(m=>m.media&&m.media.length));
+  ok('الذاكرة: الرسالة اللي فيها ميديا متعلّمة hasMedia', lite.messages.some(m=>m.hasMedia===true), lite.messages.map(m=>m.hasMedia));
+  const lastTs=lite.messages[lite.messages.length-1].ts;
+  const none=await Cloud.chatList({token:'u_kid', groupId:'g1', lite:true, after:lastTs});
+  ok('الذاكرة: سؤال «الجديد بس» بيرجع فاضي لما مفيش جديد', none.ok && none.messages.length===0, none.messages.length);
+  await sleep(5);
+  await Cloud.chatSend({token:'u_kid', groupId:'g1', text:'جديد', kind:'text'});
+  const newer=await Cloud.chatList({token:'u_kid', groupId:'g1', lite:true, after:lastTs});
+  ok('الذاكرة: الجديد بس هو اللي بيرجع', newer.ok && newer.messages.length===1 && newer.messages[0].text==='جديد', newer.messages.map(m=>m.text));
+  const md=await Cloud.chatMedia({token:'u_kid', groupId:'g1', id:v1.id});
+  ok('الميديا: بتتجاب لرسالة واحدة وقت الفتح', md.ok && String(md.media).indexOf('base64')>-1, md && Object.keys(md));
 
   console.log('\n== monitor e2e: '+pass+' passed, '+fail+' failed ==');
   process.exit(fail?1:0);

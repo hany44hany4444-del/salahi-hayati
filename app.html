@@ -1415,11 +1415,17 @@ function msgHtml(m, me, delAttr, tapDm){
       ? '<div class="stk stkimg" data-a="'+stkAnim(m.text)+'">'+badgeHtml(true)+'</div>'
       : '<div class="stk" data-a="'+stkAnim(m.text)+'">'+esc(m.text)+(stkLabel(m.text)?('<span class="stkn">'+esc(stkLabel(m.text))+'</span>'):'')+'</div>';
   }
-  else if (kind==='image') body = '<img class="chatimg" loading="lazy" decoding="async" src="'+esc(m.media||'')+'" alt="صورة">';
-  else if (kind==='file') body = '<a class="chatfile" href="'+esc(m.media||'')+'" download="'+esc(m.fname||'ملف')+'">\u{1F4CE} '+esc(m.fname||'ملف')+'</a>';
+  else if (kind==='image') body = m.media
+    ? '<img class="chatimg" loading="lazy" decoding="async" src="'+esc(m.media)+'" alt="صورة">'
+    : '<button type="button" class="chatfile" data-loadmedia="'+esc(m.id)+'">\u{1F5BC}\uFE0F صورة — اضغط للتحميل</button>';
+  else if (kind==='file') body = m.media
+    ? '<a class="chatfile" href="'+esc(m.media)+'" download="'+esc(m.fname||'ملف')+'">\u{1F4CE} '+esc(m.fname||'ملف')+'</a>'
+    : '<button type="button" class="chatfile" data-loadmedia="'+esc(m.id)+'">\u{1F4CE} '+esc(m.fname||'ملف')+' — اضغط للتحميل</button>';
   else if (kind==='voice'){
     var _cap = (!m.bot && m.text) ? ('<div class="vcap">'+esc(m.text)+'</div>') : '';
-    body = (m.prayer ? ('<div class="prayframe"><div class="pft">\u{1F54C} تسجيل صلاة '+esc(prayerLabel(m.prayer))+'</div>'+voiceHtml(m)+'</div>') : voiceHtml(m)) + _cap;
+    var _v = m.media ? voiceHtml(m)
+      : '<button type="button" class="chatfile" data-loadmedia="'+esc(m.id)+'">\u{1F3A4} فويس '+esc(m.dur||'')+' — اضغط للتحميل</button>';
+    body = (m.prayer ? ('<div class="prayframe"><div class="pft">\u{1F54C} تسجيل صلاة '+esc(prayerLabel(m.prayer))+'</div>'+_v+'</div>') : _v) + _cap;
   }
   else if (kind==='bless') body = '<div class="botcard">'+
       '<div class="bothead"><b>'+(m.prayer?'تسجيل صلاة':'رسالة تلقائية')+'</b>'+
@@ -3644,6 +3650,37 @@ function chCall(name, arg){
   });
 }
 
+/* ===== ذاكرة الشات على الجهاز: بنرسم من المخزن فورًا، والنت بيجيب الجديد بس ===== */
+function chStoreKey(){ return 'salah_chat_'+(CH.kind||'kids')+'_'+(CH.gid||'me'); }
+function chStripMedia(m){
+  var c={}; for (var k in m){ if (k==='media') continue; c[k]=m[k] }
+  if (m && m.media) c.hasMedia=1;
+  return c;
+}
+function chStoreRead(){
+  try{ var a=JSON.parse(localStorage.getItem(chStoreKey())||'[]'); return (a && a.length)?a:[] }catch(e){ return [] }
+}
+function chStoreWrite(list){
+  try{
+    var a=(list||[]).slice(-60).map(chStripMedia);
+    localStorage.setItem(chStoreKey(), JSON.stringify(a));
+  }catch(e){}
+}
+// الميديا بتتنزّل لما الرسالة تتفتح، مش مع القايمة
+function loadMsgMedia(id){
+  var m=(CH.msgs||[]).filter(function(x){ return x && x.id===id })[0];
+  if (!m) return;
+  if (m.media){ paintMsgs(CH.msgs); return }
+  toast('بجيب الملف…');
+  chCall('chatMedia',{id:id}).then(function(r){
+    if (!r || !r.ok){ toast((r&&r.error)||'مش قادر أجيب الملف'); return }
+    m.media = r.media || '';
+    if (r.fname) m.fname = r.fname;
+    if (r.dur) m.dur = r.dur;
+    chStoreWrite(CH.msgs);
+    paintMsgs(CH.msgs);
+  }).catch(function(){ toast('مش قادر أجيب الملف') });
+}
 function chStop(){ if (CH.timer){ clearInterval(CH.timer); CH.timer=null } }
 function closeMenus(){ try{ document.querySelectorAll('.bmenu').forEach(function(x){ x.style.display='none' }) }catch(e){} }
 
@@ -3658,6 +3695,13 @@ function chOpen(kind, gid, token, me, peer){
   REPLY = null; setReplyStrip();
   CH.filter = (S.view==='proom') ? function(m){ return prayerOfMsg(m)===S.prayer } : null;
   CH.prayerOnly=false;
+  // اللي محفوظ على الجهاز بيتعرض فورًا من غير أي نت
+  var _cached = chStoreRead();
+  if (_cached.length){
+    CH.msgs = _cached;
+    CH.last = _cached.length+':'+_cached[_cached.length-1].id;
+    try{ paintMsgs(_cached) }catch(e){}
+  }
   chPull(true);
   loadAdhan(function(){ if (CH.msgs && CH.msgs.length) paintMsgs(CH.msgs) });
   CH.timer = setInterval(function(){ chPull(false) }, 20000);
@@ -3678,7 +3722,12 @@ function chPull(first){
       '</div>';
   };
   setTimeout(function(){ if (!_done && CH.last < 0) _fail('المحادثة بتاخد وقت — جرّب تاني') }, 12000);
-  chCall(chListName()).then(function(r){
+  // بنسأل عن الجديد بس بعد آخر رسالة محفوظة
+  var _store = (CH.msgs && CH.msgs.length) ? CH.msgs : chStoreRead();
+  var _newest = _store.length ? (_store[_store.length-1].ts||0) : 0;
+  var _arg = {lite:true};
+  if (_newest) _arg.after = _newest;
+  chCall(chListName(), _arg).then(function(r){
     _done = true;
     if (!r || !r.ok){
       var b0=$('msgs');
@@ -3701,22 +3750,19 @@ function chPull(first){
       return;
     }
     var list = r.messages || [];
-    var sig = list.length ? (list.length + ':' + list[list.length-1].id) : '0';
-    if (sig !== CH.last || first){
-      // صوت الاستقبال: رسالة جديدة من حد تاني — مش أول فتح ومش رسايلي
-      try{
-        var known = CH._ids || {}; var fresh = false;
-        for (var q=0;q<list.length;q++){
-          var mm=list[q];
-          if (!mm || known[mm.id]) continue;
-          known[mm.id]=1;
-          if (!first && mm.uid && String(mm.uid)!==String(CH.token)) fresh = true;
-        }
-        CH._ids = known;
-        if (fresh) sfxRecv();
-      }catch(e){}
-      CH.last = sig; CH.msgs = list;
-      paintMsgs(list);
+    // مفيش جديد: مفيش رسم ولا صوت ولا كتابة على الجهاز
+    if (!list.length && _newest) return;
+    var base = _store.length ? _store.slice() : [];
+    var have = {}; base.forEach(function(m){ if (m && m.id) have[m.id]=1 });
+    var add = list.filter(function(m){ return m && m.id && !have[m.id] });
+    var merged = base.concat(add).sort(function(a,b){ return (a.ts||0)-(b.ts||0) });
+    if (merged.length > 60) merged = merged.slice(merged.length-60);
+    var sig = merged.length ? (merged.length + ':' + merged[merged.length-1].id) : '0';
+    if (sig !== CH.last || first || !_store.length){
+      try{ if (!first && add.some(function(m){ return m.uid && String(m.uid)!==String(CH.token) })) sfxRecv() }catch(e){}
+      CH.last = sig; CH.msgs = merged;
+      chStoreWrite(merged);
+      paintMsgs(merged);
       if (S.view==='pmsgs') render();
       if (S.view==='proom') updatePRoomTitle();
     }
@@ -4353,6 +4399,13 @@ function chatMic(){
     rec.start(); setMicUI(true);
   }).catch(function(){ toast('محتاج إذن المايك') });
 }
+
+try{
+  document.addEventListener('click', function(e){
+    var t = e.target;
+    while (t && t.getAttribute){ if (t.getAttribute('data-loadmedia')){ e.preventDefault(); loadMsgMedia(t.getAttribute('data-loadmedia')); return } t = t.parentNode }
+  }, true);
+}catch(e){}
 
 function delMsg(id){
   chCall(chDelName(), {id:id}).then(function(r){
