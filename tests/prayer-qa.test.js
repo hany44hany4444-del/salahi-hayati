@@ -283,6 +283,12 @@ function seedChild(){
   ok('T30g مفيش طبقة إعادة كتابة للنص بعد التفريغ', !/egySpell|EGY_SPELL|replaceSpell/.test(h2));
   ok('T31 الاسم «ملخص المراقب» ومفيش «ملخص جروك»', /ملخص المراقب/.test(h2) && !/ملخص جروك/.test(h2));
   ok('T31b حارس التزامن بيفك لوحده', /\(Date\.now\(\)-QA_BUSY\[key\]\) < 8000/.test(h2));
+  // ===== 32) الشات مايفضلش ساكت: رد محلي + رسالة لو حصلت مشكلة + سقف ٢٠ ثانية =====
+  ok('T32 رد المساعد بيبان محليًا لو الكتابة فشلت', /function showBotLocal\(/.test(h2) && /paintMsgs\(ms\)/.test(h2));
+  ok('T32b فيه رسالة بديلة بدل السكوت', /var QA_FAIL = 'معلش، حصلت مشكلة وأنا برد/.test(h2) && /showBotLocal\(QA_FAIL\)/.test(h2));
+  ok('T32c سقف ٢٠ ثانية للنداء', /\}, 20000\)/.test(h2) && /end\(\{ok:false\}, true\)/.test(h2));
+  ok('T32d الفشل والرفض بينادوا end', /API\.call\('ask', arg\)\.then\(function\(r\)\{ end\(r, false\) \}\)\.catch\(function\(\)\{ end\(null, true\) \}\)/.test(h2));
+  ok('T32e السكوت المقصود مش بيتحول لرسالة خطأ', /else if \(failed \|\| !r \|\| r\.ok === false\) showBotLocal\(QA_FAIL\)/.test(h2));
 
   // ===== 23) الواجهة: بوابة، حارس التزامن، النداء بعد الإرسال =====
   const html = fs.readFileSync(path.join(__dirname,'..','app.html'),'utf8');

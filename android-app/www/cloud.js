@@ -885,7 +885,8 @@
       text:String(text||'').slice(0,200), time:nowHM(), ts:Date.now(),
       child:uid, childName:nm((m&&m.name)||''), qa:true
       // مفيش prayer هنا: الرد على سؤال مش تسجيل صلاة، وعشان مايتعرضش كـ«تسجيل صلاة»
-    }).then(function(){ return 1 }).catch(function(){ return 0 });
+    }).then(function(){ try{ console.log('[مراقب] post ok', mid) }catch(e){} return true })
+      .catch(function(e){ try{ console.log('[مراقب] post FAIL', mid, String((e&&e.code)||(e&&e.message)||e)) }catch(e2){} return false });
   }
   function qaAnswerAndPost(gid, m, uid, it, t, hm){
     var needTom = (it.day==='tomorrow') || (it.qkind==='next');
@@ -893,7 +894,7 @@
     return p.then(function(tom){
       var ans = qaAnswer(it, t, hm, tom) || QA_FALLBACK;
       var pk = (QA_KEYS.indexOf(it.prayer)>=0) ? it.prayer : (currentPrayerKey(t, hm) || 'fajr');
-      return qaPost(gid, m, uid, pk, ans).then(function(){ return {ok:true, handled:true, answer:ans} });
+      return qaPost(gid, m, uid, pk, ans).then(function(del){ return {ok:true, handled:true, answer:ans, delivered:!!del} });
     });
   }
 
@@ -1076,7 +1077,7 @@
     return false;
   }
   function qaSay(gid, m, uid, prayer, text){
-    return qaPost(gid, m, uid, prayer, text).then(function(){ return {ok:true, handled:true, answer:text} });
+    return qaPost(gid, m, uid, prayer, text).then(function(del){ return {ok:true, handled:true, answer:text, delivered:!!del} });
   }
   Cloud.classify = function(arg){
     var uid = arg && arg.token, text = String((arg&&arg.text)||'').trim().slice(0,300);
@@ -1101,6 +1102,7 @@
     return requireMember(uid).then(function(m){
       var gid = '';
       try{ gid = gidFor(m, arg) }catch(e){ gid = '' }
+      try{ console.log('[مراقب] ask role='+String((m&&m.role)||'?')+' kind='+String((arg&&arg.kind)||'text')+' gid='+gid+' text='+text.slice(0,40)) }catch(e){}
       if (!gid) return {ok:true, handled:false};
       var isStaff = isAdminRole(m.role) || m.role==='supervisor';
       return adhanTimes().then(function(t){
@@ -1129,12 +1131,12 @@
           if (it.intent==='record_question'){
             var rk = it.rkind || 'today';
             return (isStaff ? qaRecordStaff(gid, rk, t, hm) : qaRecordChild(gid, m, uid, rk, t, hm))
-              .then(function(ans){ return qaPost(gid, m, uid, cur||'fajr', ans).then(function(){ return {ok:true, handled:true, answer:ans} }) });
+              .then(function(ans){ return qaPost(gid, m, uid, cur||'fajr', ans).then(function(del){ return {ok:true, handled:true, answer:ans, delivered:!!del} }) });
           }
           if (it.intent==='rank_question'){
             var rr = (it.rkind==='week')?'week':'month';
             return (isStaff ? qaRankStaff(gid, rr) : qaRankChild(gid, uid, rr))
-              .then(function(ans){ return qaPost(gid, m, uid, cur||'fajr', ans).then(function(){ return {ok:true, handled:true, answer:ans} }) });
+              .then(function(ans){ return qaPost(gid, m, uid, cur||'fajr', ans).then(function(del){ return {ok:true, handled:true, answer:ans, delivered:!!del} }) });
           }
           if (it.intent==='prayed' || it.intent==='not_prayed'){
             if (arg && arg.kind && arg.kind!=='text') return {ok:true, handled:false};
@@ -1147,8 +1149,8 @@
                 if (r && r.notyet){
                   // مفيش تسجيل لصلاة لسه ما جاءش وقتها — والرد لازم يتقال، مش يسكت
                   var msg = 'وقت '+prayerAr(prayer)+' لسه ما دخلش، ميعاده '+(t[prayer]||'')+'.';
-                  return qaPost(gid, m, uid, prayer, msg).then(function(){
-                    return {ok:true, handled:true, notyet:true, answer:msg};
+                  return qaPost(gid, m, uid, prayer, msg).then(function(del){
+                    return {ok:true, handled:true, notyet:true, answer:msg, delivered:!!del};
                   });
                 }
                 return {ok:true, handled:true, logged:true, prayer:prayer, negated:(it.intent==='not_prayed')};
@@ -2048,7 +2050,8 @@
             return col.doc('adhan_'+k+'_'+day).set({
               uid:'app', bot:true, kind:'adhan', prayer:k, day:day,
               name:'صلاتي حياتي', text:txt, time:t[k], ts:Date.now()
-            }).then(function(){ return 1 }).catch(function(){ return 0 });
+            }).then(function(){ try{ console.log('[مراقب] post ok', mid) }catch(e){} return true })
+      .catch(function(e){ try{ console.log('[مراقب] post FAIL', mid, String((e&&e.code)||(e&&e.message)||e)) }catch(e2){} return false });
           })).then(function(a){ return {ok:true, posted:a.reduce(function(x,y){return x+y},0)} });
         });
       });

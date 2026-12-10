@@ -498,13 +498,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="201">
-<script>window.APP_VERSION="201";</script>
-<script src="fb-sdk-10.12.2.min.js?v=201"></script>
+<meta name="app-version" content="202">
+<script>window.APP_VERSION="202";</script>
+<script src="fb-sdk-10.12.2.min.js?v=202"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=201"></script>
-<script src="cloud.js?v=201"></script>
-<script src="notify.js?v=201"></script>
+<script src="localdb.js?v=202"></script>
+<script src="cloud.js?v=202"></script>
+<script src="notify.js?v=202"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -3835,6 +3835,24 @@ function qaMaybeLocal(txt){
   return /صلا|صلي|فجر|ظهر|عصر|مغرب|عشاء|فاضل|باقي|متى|متي|امتى|امتي|امته|وقت|مواعيد|مواقيت|ساعة|ساعه|سجل|ترتيب|كام|فاتني|ناقص/.test(n);
 }
 function qaIsAsk(cls){ return !!(cls && ['time_question','record_question','rank_question'].indexOf(cls.intent)>=0) }
+// رد المساعد لازم يبان في الشات حتى لو الكتابة في قاعدة البيانات فشلت أو النداء اتأخر
+function showBotLocal(txt){
+  var t = String(txt||'').trim(); if (!t) return;
+  setTimeout(function(){
+    try{
+      var ms = (CH.msgs||[]).slice();
+      for (var i=Math.max(0, ms.length-15); i<ms.length; i++){
+        if (ms[i] && ms[i].bot && String(ms[i].text||'')===t) return;   // وصل من السيرفر خلاص
+      }
+      var d=new Date();
+      ms.push({id:'loc_'+d.getTime(), uid:'app', bot:true, kind:'bless', name:'مراقب', text:t,
+               time:('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2), ts:d.getTime(), qa:true});
+      CH.msgs = ms;
+      if (typeof paintMsgs==='function') paintMsgs(ms);
+    }catch(e){}
+  }, 900);
+}
+var QA_FAIL = 'معلش، حصلت مشكلة وأنا برد. جرّب تبعت تاني بعد لحظة.';
 function askAssistant(txt, kind, cls){
   var gid = CH.gid || S.groupId || '';
   if (!gid || !S.token || !String(txt||'').trim()) return;
@@ -3842,12 +3860,25 @@ function askAssistant(txt, kind, cls){
   // رسالة واحدة = نداء واحد. ولو نداء علّق أكتر من ٨ ثواني، الحارس بيفك لوحده (مايقفلش الشات)
   if (QA_BUSY[key] && (Date.now()-QA_BUSY[key]) < 8000) return;
   QA_BUSY[key] = Date.now();
+  var settled = false, to = null;
+  // نهاية واحدة لكل الحالات: رد، أو مشكلة — بس عمرها ما تبقى سكوت
+  var end = function(r, failed){
+    if (settled) return; settled = true;
+    if (to) clearTimeout(to);
+    QA_BUSY[key] = 0;
+    var ans = (r && r.answer) ? String(r.answer) : '';
+    if (ans) showBotLocal(ans);
+    if (r && r.handled) setTimeout(function(){ try{ chPull(true) }catch(e){} }, 250);
+    // سكوت مقصود (مفيش حاجة تتقال) مش مشكلة. إنما رفض/تعليق = لازم رسالة
+    else if (failed || !r || r.ok === false) showBotLocal(QA_FAIL);
+  };
   var arg = {token:S.token, text:txt, groupId:gid, kind:kind||'text'};
   if (cls) arg.cls = {intent:cls.intent, prayer:cls.prayer||''};
-  API.call('ask', arg).then(function(r){
-    QA_BUSY[key] = 0;
-    if (r && r.handled) setTimeout(function(){ try{ chPull(true) }catch(e){} }, 250);
-  }).catch(function(){ QA_BUSY[key] = 0 });
+  // ٢٠ ثانية سقف: لو النداء علّق، الطفل يشوف رسالة مش علامة انتظار
+  to = setTimeout(function(){ try{ end({ok:false}, true) }catch(e){} }, 20000);
+  try{
+    API.call('ask', arg).then(function(r){ end(r, false) }).catch(function(){ end(null, true) });
+  }catch(e){ end(null, true) }
 }
 // عدّادي أنا في people (عشان ترتيبي يبان لباقي الجروب من غير ما حد يقرا سجلي)
 function syncTally(){ try{ if (S.token && S.role==='child') API.call('syncTally',{token:S.token}).catch(function(){}) }catch(e){} }
