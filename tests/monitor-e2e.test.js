@@ -193,7 +193,7 @@ const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
       chOpen(kind,gid,tok,me){ opened.push({kind,gid,tok,me}); return true },
       setTimeout,clearTimeout,Promise,JSON,localStorage:global.localStorage,Date,String};
     sb.globalThis=sb; vm.createContext(sb);
-    vm.runInContext(grab(SRC,'roomFail','function bellOpenRoom')+'\n'+grab(SRC,'bellToken','function killCredSheet')+'\n'+grab(SRC,'bellGid','/* فتح غرفة')+'\n'+grab(SRC,'bellOpenRoom','function openChat'),sb);
+    vm.runInContext(grab(SRC,'roomFail','function bellOpenRoom')+'\n'+grab(SRC,'liveTok','function bellToken')+'\n'+grab(SRC,'bellToken','function killCredSheet')+'\n'+grab(SRC,'bellGid','/* فتح غرفة')+'\n'+grab(SRC,'bellOpenRoom','function openChat'),sb);
     return {open:sb.bellOpenRoom, opened, apis, S, box, toasts};
   }
   let B=bellSandbox({role:'owner',adminToken:'u_owner',adminName:'هاني',groupId:'g1',group:null,view:'home'},'owner');
@@ -236,7 +236,7 @@ const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
       API:{call(){ return Promise.resolve({ok:true,exists:true}) }},
       setTimeout:c.setTimeout,clearTimeout:c.clearTimeout,Date,String,Promise,JSON};
     sb.globalThis=sb; vm.createContext(sb);
-    vm.runInContext(grab(SRC,'chStoreKey','function chStop')+'\n'+grab(SRC,'chPull','function chatDenied'),sb);
+    vm.runInContext(grab(SRC,'chStoreKey','function chStop')+'\n'+grab(SRC,'errText','function bellToken')+'\n'+grab(SRC,'chPull','function chatDenied'),sb);
     return {pull:sb.chPull, box, clk:c};
   }
   let P5=pullSandbox(Promise.resolve({ok:false,error:'مش مسموح تقرا رسايل الجروب ده'}));
