@@ -277,6 +277,10 @@ function seedChild(){
   ok('T30b مفيش تيربو', !/whisper-large-v3-turbo/.test(h2));
   ok('T30c برومبت مصري + temperature 0', /fd\.append\('temperature','0'\)/.test(h2) && /PROMPT='[^']*صليت الفجر/.test(h2) && /fd\.append\('prompt', PROMPT\)/.test(h2));
   ok('T30d لو جروك رفض الحقول الزيادة، بنجرّب تاني من غيرها', /x\.status===400\) return send\(false\)/.test(h2));
+  // البرومبت لازم يحمل إملاء اللهجة زي ما بتتنطق (هيبأي/حاجه) جنب كلمات الصلوات، ومفيش أي طبقة إعادة كتابة بعد التفريغ
+  ok('T30e البرومبت فيه أمثلة بإملاء اللهجة', /PROMPT='[^']*هيبأي/.test(h2) && /PROMPT='[^']*حاجه/.test(h2) && /PROMPT='[^']*بالعامية المصرية/.test(h2));
+  ok('T30f البرومبت لسه فيه كلمات الصلوات', /PROMPT='[^']*صليت الفجر/.test(h2) && /PROMPT='[^']*صلاة المغرب/.test(h2));
+  ok('T30g مفيش طبقة إعادة كتابة للنص بعد التفريغ', !/egySpell|EGY_SPELL|replaceSpell/.test(h2));
   ok('T31 الاسم «ملخص المراقب» ومفيش «ملخص جروك»', /ملخص المراقب/.test(h2) && !/ملخص جروك/.test(h2));
   ok('T31b حارس التزامن بيفك لوحده', /\(Date\.now\(\)-QA_BUSY\[key\]\) < 8000/.test(h2));
 
