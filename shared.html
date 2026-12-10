@@ -506,13 +506,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="220">
-<script>window.APP_VERSION="220";</script>
-<script src="fb-sdk-10.12.2.min.js?v=220"></script>
+<meta name="app-version" content="221">
+<script>window.APP_VERSION="221";</script>
+<script src="fb-sdk-10.12.2.min.js?v=221"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=220"></script>
-<script src="cloud.js?v=220"></script>
-<script src="notify.js?v=220"></script>
+<script src="localdb.js?v=221"></script>
+<script src="cloud.js?v=221"></script>
+<script src="notify.js?v=221"></script>
 <script>
 /* المعالج الوحيد لـ unhandledrejection تحت — كان فيه اتنين بيرسموا حاجتين مختلفين */
 
@@ -3789,8 +3789,8 @@ function chPull(first){
   // بنسأل عن الجديد بس بعد آخر رسالة محفوظة
   var _store = (CH.msgs && CH.msgs.length) ? CH.msgs : chStoreRead();
   var _newest = _store.length ? (_store[_store.length-1].ts||0) : 0;
+  // بنعيد قراءة آخر ٣٠ ونقارن باللي عندنا: كده التعديل على رسالة قديمة (اتقريت/اتمسحت) بيوصل
   var _arg = {lite:true};
-  if (_newest) _arg.after = _newest;
   chCall(chListName(), _arg).then(function(r){
     _done = true;
     if (!r || !r.ok){
@@ -3821,8 +3821,19 @@ function chPull(first){
     var have = {}; base.forEach(function(m){ if (m && m.id) have[m.id]=1 });
     var add = list.filter(function(m){ return m && m.id && !have[m.id] });
     var merged = base.concat(add).sort(function(a,b){ return (a.ts||0)-(b.ts||0) });
+    if (list.length && merged.length){
+      // أي رسالة عندنا جوه نطاق اللي رجع ومش موجودة في الرد = اتمسحت
+      var minTs = list[0].ts||0;
+      var ids = {}; list.forEach(function(x){ ids[x.id]=1 });
+      merged = merged.filter(function(m){ return !(m && (m.ts||0) >= minTs && !ids[m.id]) });
+      // واللي موجودة في الاتنين بناخد نسخة السيرفر (seen / نص معدّل)
+      var byId = {}; list.forEach(function(x){ byId[x.id]=x });
+      merged = merged.map(function(m){ return (m && byId[m.id]) ? byId[m.id] : m });
+      merged = merged.sort(function(a,b){ return (a.ts||0)-(b.ts||0) });
+    }
     if (merged.length > 60) merged = merged.slice(merged.length-60);
-    var sig = merged.length ? (merged.length + ':' + merged[merged.length-1].id) : '0';
+    // البصمة بقت تشمل حالة القراءة عشان تعديل رسالة قديمة يعيد الرسم
+    var sig = merged.length ? merged.map(function(m){ return m.id+':'+((m.seen||[]).length) }).join(',') : '0';
     if (sig !== CH.last || first || !_store.length){
       try{ if (!first && add.some(function(m){ return m.uid && String(m.uid)!==String(CH.token) })) sfxRecv() }catch(e){}
       CH.last = sig; CH.msgs = merged;
@@ -4006,9 +4017,11 @@ function bellOpenRoom(){
         roomFail('مش قادر أجيب مجموعتك', ec); return;
       }
       var g = (r && r.ok && r.groups) ? r.groups : [];
-      if (!g.length){ roomFail('مفيش مجموعة على حسابك', ''); return }
+      // مفيش مجموعة: مفيش خطأ في وش المستخدم — رسالة بتقول يبدأ منين
+      if (!g.length){ roomFail('اعمل مجموعتك الأولى', 'لسه مفيش مجموعة على حسابك. من لوحة التحكم اعمل مجموعة الأول، وبعدها الشات هيفتح.'); return }
+      // أكتر من مجموعة: نخليه يختار بدل ما نفتح واحدة من عندنا
+      if (g.length>1){ S.view='groups'; render(); toast('عندك '+g.length+' مجموعات — اختار واحدة تفتح شاتها'); return }
       S.groupId = g[0].id;
-      if (g.length>1) toast('فتحت «'+String(g[0].name||'مجموعة')+'» — الباقي من اللوحة');
       chOpen('kids', g[0].id, tok, S.adminName || S.name || '');
     }).catch(function(e){
       var ec = String((e && (e.code||e.message))||e||'');

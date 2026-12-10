@@ -1524,7 +1524,7 @@
         var jobs=[]; q.forEach(function(d){ jobs.push(r.ref.collection('cand').doc(d.id).delete().catch(function(){})) });
         return Promise.all(jobs);
       }).then(function(){ return r.ref.delete() }).then(function(){ return {ok:true} });
-    }).catch(function(){ return {ok:true} });
+    }).catch(function(e){ return {ok:false, error:fbErr(e)} });
   };
 
   Cloud.adhanToday = function(arg){
@@ -1608,7 +1608,7 @@
   function dmEnsure(uid, peer, pair){
     var ref = db.collection('dms').doc(pair);
     return ref.set({members:[uid,peer].sort(), createdAt:Date.now()}, {merge:true})
-      .then(function(){ return true }).catch(function(){ return true });
+      .then(function(){ return true }).catch(function(){ return false });
   }
   Cloud.dmList = function(arg){
     var peer = String((arg&&arg.peer)||'');
@@ -1618,7 +1618,8 @@
     return requireMember(uid).then(function(m){
       var pair = dmPair(uid, peer);
       if (!pair) throw new Error('مفيش شخص');
-      return dmEnsure(uid, peer, pair).then(function(){
+      return dmEnsure(uid, peer, pair).then(function(made){
+        if (!made) return {ok:false, error:'مش قادر أفتح المحادثة — النت أو صلاحية الحساب', messages:[], peer:peer};
         return db.collection('dms').doc(pair).collection('msgs').orderBy('ts').limitToLast(60).get()
           .then(function(snap){
             var list=[];
@@ -1636,7 +1637,7 @@
     var uid = arg && arg.token, gid = String((arg&&arg.groupId)||'');
     return requireMember(uid).then(function(m){
       if (!gid) gid = (m.role==='child') ? (m.groupId||'') : ((m.groupIds||[])[0]||'');
-      if (!gid) return {ok:true, rooms:{}, total:0};
+      if (!gid) return {ok:false, error:'no-group', rooms:{}, total:0};
       return db.collection('groups').doc(gid).collection('chat').orderBy('ts').limitToLast(120).get()
         .then(function(q){
           var rooms={}, total=0;
@@ -1995,7 +1996,7 @@
       return db.collection('meta').doc('owner').get().then(function(d){
         return {ok:true, hasOwner:d.exists, pending:(isMail && !d.exists), email:(isMail?cur.email:null)};
       });
-    }).catch(function(){ return {ok:true, hasOwner:true, pending:false} });
+    }).catch(function(e){ return {ok:false, error:fbErr(e), hasOwner:null, pending:false} });
   };
 
   function writeOwnerDocs(u, name, username, email){
