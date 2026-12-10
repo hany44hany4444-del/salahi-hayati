@@ -112,8 +112,9 @@ service cloud.firestore {
 
     // اسم المستخدم -> الجيميل، عشان المالك يدخل باسم مستخدم
     match /loginmap/{h} {
-      // لازم تسجيل دخول — والقراءة لصاحب الحساب أو الإدارة بس (كانت if true: أي حد يقرا بريد أي اسم مستخدم)
-      allow get: if signedIn() && (isAdmin() || resource.data.get('uid', '') == request.auth.uid);
+      // مقروء قبل تسجيل الدخول (الدخول باسم المستخدم محتاج الترجمة قبل الجلسة).
+      // البريد مخزّن مشفّر ومفيش uid صريح — حماية شكلية، مش حقيقية، وده حد معروف.
+      allow get: if true;
       // كل واحد بيسجّل اسم المستخدم بتاعه هو (مربوط بالـuid بتاعه)
       allow create: if signedIn() && request.resource.data.get('uid', '') == request.auth.uid;
       allow create, update: if isOwnerEmail();
@@ -189,7 +190,7 @@ service cloud.firestore {
         allow list: if isAdmin() || isSupOf(gid);
         allow create: if isAdmin()
           || (isSupOf(gid)
-              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','code','used','createdAt','by'])
+              && request.resource.data.keys().hasOnly(['name','code','used','createdAt','by'])
               && request.resource.data.get('name', '') is string
               && request.resource.data.get('name', '').size() >= 2
               && request.resource.data.get('name', '').size() <= 40
