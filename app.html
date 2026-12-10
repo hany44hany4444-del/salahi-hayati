@@ -1016,11 +1016,46 @@ var Local = (function(){
 /* ============ العرض ============ */
 // حارس الأدوار: شاشات الإدارة للمالك/المدير/المشرف بس. الطالب له شاشته هو بس
 function isAdminView(v){ return v==='adminHome'||v==='groups'||v==='team'||v==='managers'||v==='group' }
+// دور الشاشة لازم يطابق دور الجلسة الحية على الجهاز.
+// لو الشاشة مالك والجلسة طالب (أو العكس) الشاشة ماتترسمش خالص.
+function liveRoleSync(){
+  var ui = String(myRole() || S.role || '');
+  if (!ui) return Promise.resolve('');
+  return API.call('whoAmI',{token: bellToken()}).then(function(w){
+    var live = (w && w.ok) ? String(w.role||'') : '';
+    S.liveRole = live;
+    if (live && ui && live !== ui){ S.roleMismatch = {ui:ui, live:live} }
+    else if (live && live === ui){ S.roleMismatch = null }
+    return live;
+  }).catch(function(){ return '' });
+}
+function roleAr(r){
+  return r==='owner' ? 'مالك' : (r==='manager' ? 'مدير مشرفين' : (r==='supervisor' ? 'مشرف' : (r==='child' ? 'طالب' : 'حساب تاني')));
+}
+function viewRoleMismatch(){
+  var m = S.roleMismatch || {};
+  var live = roleAr(m.live), ui = roleAr(m.ui);
+  return '<div class="wrap"><div class="card" style="text-align:center;margin-top:18px">'+
+    '<div style="font-weight:800;color:var(--miss);font-size:16px;margin-bottom:8px">الجلسة اللي على الجهاز جلسة '+esc(live)+'</div>'+
+    '<div style="color:var(--muted);line-height:1.8;margin-bottom:14px">انت فاتح شاشة '+esc(ui)+'، بس الجلسة المحفوظة على الجهاز بتاعة '+esc(live)+
+    '. اعمل خروج وادخل ك'+esc(ui)+' تاني.</div>'+
+    '<button class="btn" id="chatRelogin" style="width:auto;padding:10px 26px">دخل تاني</button>'+
+    '</div></div>';
+}
 function render(){
   var app=$('app');
   if (isAdminView(S.view) && !S.adminToken){
     var r0 = myRole();
     if (!(r0==='owner'||r0==='manager'||r0==='supervisor')) S.view = (r0==='child') ? 'home' : 'login';
+  }
+  // شاشة دورها مش مطابق للجلسة ماتترسمش خالص
+  if (S.roleMismatch){ app.innerHTML = viewRoleMismatch(); return }
+  if (isAdminView(S.view) && S.adminToken && !S.roleChecked){
+    S.roleChecked = true;
+    // بنتأكد الأول، ومابنرسمش اللوحة قبل ما نعرف دور الجلسة
+    app.innerHTML = loadingHtml('بنتأكد من حسابك\u2026');
+    liveRoleSync().then(function(){ render() }).catch(function(){ render() });
+    return;
   }
   if (typeof S.noOwner==='undefined' && !S.ownerChecked){
     S.ownerChecked = true;
@@ -3901,6 +3936,10 @@ function bellGid(){
 function roomFail(title, code){
   var box = $('msgs');
   var c = String(code||'');
+  if (c.indexOf('مش مسموح')>-1){
+    title = 'الجلسة اللي على الجهاز مش مطابقة لحسابك';
+    c = 'الجلسة المحفوظة على الجهاز دورها مختلف عن الشاشة اللي فاتحة. اعمل خروج وادخل تاني بنفس حسابك.';
+  }
   if (!box){ toast(title+' — جرّب تاني'); return }
   box.innerHTML = '<div class="empty" style="padding:22px 12px;text-align:center">'+
     '<div style="color:var(--miss);font-weight:800;margin-bottom:8px">'+esc(title)+'</div>'+
@@ -3921,13 +3960,27 @@ function bellOpenRoom(){
     // مفيش مجموعة معروفة على الجهاز: نجيبها من السيرفر ونفتح الشات، مش نرميه على اللوحة
     toast('بجيب مجموعتك…');
     API.call('adminHome',{token:S.adminToken}).then(function(r){
-      if (r && r.ok===false){ roomFail('مش قادر أجيب مجموعتك', String(r.error||'')); return }
+      if (r && r.ok===false){
+        var ec = String(r.error||'');
+        if (ec.indexOf('مش مسموح')>-1){
+          S.roleMismatch = {ui:(myRole()||S.role||'owner'), live:'child'};
+          render(); return;
+        }
+        roomFail('مش قادر أجيب مجموعتك', ec); return;
+      }
       var g = (r && r.ok && r.groups) ? r.groups : [];
       if (!g.length){ roomFail('مفيش مجموعة على حسابك', ''); return }
       S.groupId = g[0].id;
       if (g.length>1) toast('فتحت «'+String(g[0].name||'مجموعة')+'» — الباقي من اللوحة');
       chOpen('kids', g[0].id, tok, S.adminName || S.name || '');
-    }).catch(function(e){ roomFail('مش قادر أجيب مجموعتك', String((e && (e.code||e.message))||e||'')) });
+    }).catch(function(e){
+      var ec = String((e && (e.code||e.message))||e||'');
+      if (ec.indexOf('مش مسموح')>-1){
+        S.roleMismatch = {ui:(myRole()||S.role||'owner'), live:'child'};
+        render(); return;
+      }
+      roomFail('مش قادر أجيب مجموعتك', ec);
+    });
     return false;
   }
   chOpen('kids', kid ? null : gid, tok, S.adminName || S.name || '');

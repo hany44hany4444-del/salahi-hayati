@@ -315,6 +315,39 @@ const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
   const k2=ks.chStoreKey();
   ok('الذاكرة: ملف الشات مربوط بالحساب (مش بالموبايل)', k1!==k2 && k1.indexOf('u_kid')>-1 && k2.indexOf('u_other')>-1, {k1,k2});
 
-  console.log('\n== monitor e2e: '+pass+' passed, '+fail+' failed ==');
+  /* ================= دور الشاشة لازم يطابق دور الجلسة ================= */
+  function roleSandbox(uiRole, liveRole, view){
+    const box={innerHTML:''};
+    const S={role:uiRole, adminToken:uiRole==='child'?null:'tok', token:uiRole==='child'?'kidtok':null, view:view||'adminHome'};
+    const sb={S,CH:{},console,box,shown:[],
+      $(){ return box }, esc(x){ return String(x==null?'':x) }, loadingHtml(t){ return '<div class="spin">'+t+'</div>' },
+      myRole(){ return uiRole }, bellToken(){ return S.adminToken||S.token||'' },
+      API:{call(fn,arg){ if(fn==='whoAmI') return Promise.resolve({ok:true, role:liveRole}); return Promise.resolve({ok:true}) }},
+      isAdminView(v){ return v==='adminHome'||v==='groups'||v==='team'||v==='managers'||v==='group' },
+      viewAdminHome(){ return 'PANEL' }, viewGroups(){ return 'GROUPS' }, viewTeam(){ return 'TEAM' }, viewManagers(){ return 'MAN' }, viewGroup(){ return 'GROUP' },
+      Date,String,Promise,setTimeout,clearTimeout,Object};
+    sb.globalThis=sb; vm.createContext(sb);
+    vm.runInContext(grab(SRC,'liveRoleSync','function roleAr')+'\n'+grab(SRC,'roleAr','function viewRoleMismatch')+'\n'+grab(SRC,'viewRoleMismatch','function render'),sb);
+    return {sb, box};
+  }
+  let R=roleSandbox('owner','child');
+  R.sb.liveRoleSync().then(async function(){
+    const html=R.sb.viewRoleMismatch();
+    ok('الدور: جلسة طالب + شاشة مالك = عدم تطابق', !!R.sb.S.roleMismatch && R.sb.S.roleMismatch.live==='child', R.sb.S.roleMismatch);
+    ok('الدور: الشاشة بتقول اعمل خروج وادخل كمالك', html.indexOf('اعمل خروج')>-1 && html.indexOf('دخل تاني')>-1 && html.indexOf('جلسة طالب')>-1, html.slice(0,240));
+    ok('الدور: render بيقفل الشاشة قبل أي رسم', /if \(S\.roleMismatch\)\{ app\.innerHTML = viewRoleMismatch\(\); return \}/.test(SRC), '');
+    ok('الدور: مفيش رسم لوحة قبل التأكد من الدور', /if \(isAdminView\(S\.view\) && S\.adminToken && !S\.roleChecked\)\{/.test(SRC), '');
+    let R2=roleSandbox('owner','owner');
+    await R2.sb.liveRoleSync();
+    ok('الدور: مالك مع مالك — مفيش تحذير', !R2.sb.S.roleMismatch, R2.sb.S.roleMismatch);
+    let R3=roleSandbox('child','child','home');
+    await R3.sb.liveRoleSync();
+    ok('الدور: طالب مع طالب — مفيش تحذير', !R3.sb.S.roleMismatch, R3.sb.S.roleMismatch);
+    let R4=roleSandbox('child','owner','home');
+    await R4.sb.liveRoleSync();
+    ok('الدور: جلسة مالك + شاشة طالب — برضه عدم تطابق', !!R4.sb.S.roleMismatch, R4.sb.S.roleMismatch);
+
+    console.log('\n== monitor e2e: '+pass+' passed, '+fail+' failed ==');
   process.exit(fail?1:0);
+  });
 })().catch(e=>{ console.log('FAIL harness', e && e.stack); process.exit(1) });
