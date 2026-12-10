@@ -1140,6 +1140,11 @@
           }
           if (it.intent==='prayed' || it.intent==='not_prayed'){
             if (arg && arg.kind && arg.kind!=='text') return {ok:true, handled:false};
+            // قاعدة هاني: المراقب يرد على أي حد، والتسجيل للطلاب بس
+            if (m.role!=='child'){
+              var notKid = 'التسجيل للطلاب بس — حسابك '+(m.role==='owner'?'مالك':(m.role==='manager'?'مدير مشرفين':'مشرف'))+'، فمفيش تسجيل.';
+              return qaSay(gid, m, uid, cur||'fajr', notKid);
+            }
             var said = (QA_KEYS.indexOf(it.prayer)>=0) ? it.prayer : '';
             var prayer = cur || said;
             if (!prayer) return {ok:true, handled:false};
@@ -1184,6 +1189,9 @@
     return requireMember(uid).then(function(m){
       // نفس القاعدة: أي حد يسجل صلاته هو، والمجموعة هي المفتوحة على الشاشة
       var gid = gidFor(m, arg);
+      // والتسجيل للطلاب بس — غير الطالب بياخد رد من غير أي تسجيل
+      if (m.role!=='child')
+        return {ok:true, answered:true, answer:'التسجيل للطلاب بس — حسابك '+(m.role==='owner'?'مالك':(m.role==='manager'?'مدير مشرفين':'مشرف'))+'، فمفيش تسجيل.'};
       return adhanTimes().then(function(t){
         var time = nowHM();
         // قاعدة هاني: الصلاة صاحبة الوقت بس. أي اسم صلاة تانية في الكلام بيتجاهل،
