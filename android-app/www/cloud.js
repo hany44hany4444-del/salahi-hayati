@@ -842,20 +842,27 @@
     return null;
   }
 
-  // سؤال ولا كلام عادي؟ السؤال عمره ما يبقى تسجيل صلاة.
-  // (الباج اللي هاني لقاه: فويس سؤال عن المغرب اتسجل في سجل الظهر)
-  function qaIsQuestion(text){
-    var raw = String(text||'');
-    if (/[?\u061F]/.test(raw)) return true;
-    var n = qaNorm(raw);
-    if (!n) return false;
-    return /(امتي|امته|متي|كام|فاضل|باقي|هل|ايه|مين|ازاي|ليه|مواعيد|مواقيت|سجلي|سجلت|ترتيب|ترتيبي|قبل مني|فوقي)/.test(n);
-  }
-  // لازم فعل تسجيل صريح عشان أي حاجة تتكتب في السجل
+  // فعل التسجيل لازم يكون في أول الجملة. «أنا صليت الظهر ولا لأ» فيها فعل تسجيل،
+  // بس دي أسئلة تأكيد مش تسجيل — والفعل في النص مش كفاية.
+  var QA_REC_START = /^(يا\s+)?(مراقب\s+)?(لسه\s+ما\s+صليتش|لسه\s+ما\s+صليت|صليت|هصلي|مصليتش|مش\s+صليت|ما\s+صليت|خلصت)/;
+  // كلمات بتخلّي الجملة سؤال حتى لو بدأت بفعل تسجيل
+  var QA_TAIL_Q = /(ولا\s+لأ|ولا\s+لا|ولا\s+لسه|ولا\s+نسيت|مش\s+فاكر|مش\s+متأكد|صح)/;
+  var QA_ASK_WORDS = /(امتي|امته|متي|كام|فاضل|باقي|هل|ايه|مين|ازاي|ليه|مواعيد|مواقيت|سجلي|سجلت|ترتيب|ترتيبي|قبل\s+مني|فوقي)/;
+  // لازم فعل تسجيل صريح في أول الجملة عشان أي حاجة تتكتب في السجل
   function qaRecordPhrase(text){
     var n = qaNorm(text);
     if (!n) return false;
-    return /(صليت|صلي|هصلي|مصليتش|ما صليت|مش صليت|مسجل|سجل|خلصت)/.test(n);
+    return QA_REC_START.test(n);
+  }
+  // سؤال ولا كلام عادي؟ السؤال عمره ما يبقى تسجيل صلاة.
+  // (الباج اللي هاني لقاه: فويس سؤال عن المغرب اتسجل في سجل الظهر)
+  function qaIsQuestion(text){
+    var raw = String(text||''), n = qaNorm(raw);
+    if (/[?\u061F]/.test(raw)) return true;
+    if (!n) return false;
+    if (QA_TAIL_Q.test(n)) return true;
+    if (qaRecordPhrase(text)) return QA_ASK_WORDS.test(n);
+    return QA_ASK_WORDS.test(n) || /لسه\s+ما/.test(n);
   }
 
   /* ---------- الوقت: من نفس مصدر مواعيد التطبيق، مفيش حساب تاني ---------- */
@@ -1162,7 +1169,7 @@
     var n = qaNorm(text);
     if (!n) return false;
     if (n.indexOf('مراقب')>-1) return true;
-    var w = ['صلاه','صليت','صلي','فجر','ظهر','عصر','مغرب','عشاء','فاضل','باقي','امتي','امته',
+    var w = ['صلاه','صليت','صلي','خلصت','فجر','ظهر','عصر','مغرب','عشاء','فاضل','باقي','امتي','امته',
              'وقت','مواعيد','مواقيت','ساعه','سجل','ترتيب','كام','فاتني','ناقص','دخل','عدي'];
     for (var i=0;i<w.length;i++){ if (n.indexOf(w[i])>-1) return true }
     return false;
@@ -1347,17 +1354,28 @@
         var prayer = cur || said;
         // تصنيف واحد بس: نفس النداء بيقول صلّى ولا لأ، ولا ده سؤال مواعيد/سجل/ترتيب
         var pre = (arg && arg.cls) ? arg.cls : null;
-        var vquick = qaRegex(String((arg && arg.text)||''));
-        if (!pre && vquick && vquick.intent==='time_question')
-          return qaAnswerAndPost(gid, m, uid, vquick, t, time).then(function(r){
-            return {ok:true, answered:true, answer:r.answer, prayer:cur||''};
-          });
-        var pcls = pre ? Promise.resolve(pre) : aiIntent(String((arg && arg.text)||''), cur);
+        var _txt = String((arg && arg.text)||'');
+        var vquick = qaRegex(_txt);
+        if (!pre && vquick){
+          if (vquick.intent==='time_question')
+            return qaAnswerAndPost(gid, m, uid, vquick, t, time).then(function(r){
+              return {ok:true, answered:true, answer:r.answer, prayer:cur||''};
+            }).catch(function(){ return {ok:true, answered:false, skipped:'question'} });
+          return {ok:true, answered:false, skipped:'question'};
+        }
+        var pcls = pre ? Promise.resolve(pre) : aiIntent(_txt, cur);
         return pcls.then(function(ai){
           if (ai && ai.intent==='time_question')
             return qaAnswerAndPost(gid, m, uid, ai, t, time).then(function(r){
               return {ok:true, answered:true, answer:r.answer, prayer:cur||''};
-            });
+            }).catch(function(){ return {ok:true, answered:false, skipped:'question'} });
+          // البوابة نفسها اللي في ask: السؤال مش تسجيل، ولازم فعل تسجيل في أول الجملة.
+          // عناصر الطابور القديمة (نصها فاضي) بتقع هنا كمان، فمش بتتحول لسطر سجل.
+          if (qaIsQuestion(_txt) || !qaRecordPhrase(_txt))
+            return {ok:true, answered:false, skipped:'not-a-record'};
+          // صلاة غير صلاة وقتها؟ مش بنسجلها على صلاة الوقت
+          if (said && cur && said!==cur)
+            return {ok:true, answered:false, skipped:'other-prayer'};
           if (ai){
             if (ai.intent==='not_prayed') neg = true;
             else if (ai.intent==='prayed') neg = false;
@@ -1372,6 +1390,11 @@
   function voiceLog(m, gid, t, time, prayer, said, neg, arg, cur, heard){
     var uid = arg && arg.token;
     var parsed = arg && arg.parsedPrayer;
+    // حارس أخير: مفيش كتابة في السجل من غير جملة تسجيل صريحة، ومفيش كتابة من سؤال.
+    // أي مسار جديد يستدعي voiceLog بيعدّي من هنا.
+    var _guardTxt = String((arg && arg.text)||'');
+    if (!qaRecordPhrase(_guardTxt) || qaIsQuestion(_guardTxt))
+      return Promise.resolve({ok:false, skipped:'not-a-record'});
     {
         // نفس قاعدة submitPrayer: مينفعش تسجل صلاة لسه ما جاءش وقتها
         if (t && t[prayer] && time < t[prayer])
