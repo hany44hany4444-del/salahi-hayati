@@ -121,10 +121,6 @@ service cloud.firestore {
       allow create: if signedIn()
         && !exists(/databases/$(db)/documents/loginmap/$(h))
         && request.resource.data.get('uid', '') == request.auth.uid;
-      // المستندات اللي اتكتبت من غير uid (نسخ تجريبية): تتحوّل مرة واحدة لصاحب الجلسة وبعدها تتقفل
-      allow update: if signedIn()
-        && !('uid' in resource.data)
-        && request.resource.data.get('uid', '') == request.auth.uid;
       allow create, update: if isOwnerEmail();
       allow delete: if isAdmin();
     }
