@@ -492,7 +492,7 @@
               : u.linkWithCredential(firebase.auth.EmailAuthProvider.credential(email, pw));
             return setPw.then(function(){
               var atv = reset ? Math.max(Date.now(), Number(mem.credRev||0)+1) : Date.now();
-              return db.collection('loginmap').doc(h).set({e:encMail(email), u:uidTag(u.uid), uid:u.uid, at:atv}).then(function(){
+              return db.collection('loginmap').doc(h).set({e:encMail(email), u:uidTag(u.uid), at:atv}).then(function(){
                 return db.collection('members').doc(u.uid).update({username:un}).catch(function(){ return null }).then(function(){
                   return {ok:true, username:un, reset:reset};
                 });
@@ -2027,10 +2027,6 @@
         if (!d.exists) return '';
         var dd = d.data() || {};
         var em = dd.e ? decMail(dd.e) : String(dd.email||'');
-        // مستند قديم فيه بريد صريح: نعيد كتابته بالشكل المشفّر (هجرة ذاتية وقت القراءة)
-        if (!dd.e && dd.email && dd.uid){
-          try{ db.collection('loginmap').doc(h).set({e:encMail(dd.email), u:uidTag(dd.uid), uid:dd.uid, at:dd.at||Date.now()}).catch(function(){}) }catch(e){}
-        }
         return String(em||'').toLowerCase();
       });
     }).catch(function(){ return '' });
@@ -2051,7 +2047,7 @@
       var batch = db.batch();
       batch.set(db.collection('members').doc(u.uid), {role:'owner', name:name, username:username, email:email, groupIds:[], code:'', createdAt:Date.now()});
       batch.set(db.collection('meta').doc('owner'), {uid:u.uid, name:name, email:email, username:username, at:Date.now()});
-      batch.set(db.collection('loginmap').doc(h), {e:encMail(email), u:uidTag(u.uid), uid:u.uid, at:Date.now()});
+      batch.set(db.collection('loginmap').doc(h), {e:encMail(email), u:uidTag(u.uid), at:Date.now()});
       return batch.commit().then(function(){
         pendClear();
         return {ok:true, token:u.uid, role:'owner', name:name};

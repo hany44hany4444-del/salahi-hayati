@@ -112,11 +112,11 @@ service cloud.firestore {
 
     // اسم المستخدم -> الجيميل، عشان المالك يدخل باسم مستخدم
     match /loginmap/{h} {
-      // مقروء قبل تسجيل الدخول (الدخول باسم المستخدم محتاج الترجمة قبل الجلسة).
-      // البريد مخزّن مشفّر ومفيش uid صريح — حماية شكلية، مش حقيقية، وده حد معروف.
+      // القراءة مفتوحة قبل تسجيل الدخول: الدخول باسم المستخدم محتاج ترجمة الاسم قبل الجلسة.
+      // المستند فيه {e: بريد مشفّر، u: بصمة uid، at} — التشفير للإخفاء مش للحماية (المفتاح في الكود).
       allow get: if true;
-      // كل واحد بيسجّل اسم المستخدم بتاعه هو (مربوط بالـuid بتاعه)
-      allow create: if signedIn() && request.resource.data.get('uid', '') == request.auth.uid;
+      // أول واحد يسجّل اسم متاح بيحجزه، بشرط يكون مسجل دخول. مفيش uid في المستند.
+      allow create: if signedIn() && !exists(/databases/$(db)/documents/loginmap/$(h));
       allow create, update: if isOwnerEmail();
       allow delete: if isAdmin();
     }
