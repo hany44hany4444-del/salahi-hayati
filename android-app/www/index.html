@@ -498,13 +498,13 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="200">
-<script>window.APP_VERSION="200";</script>
-<script src="fb-sdk-10.12.2.min.js?v=200"></script>
+<meta name="app-version" content="201">
+<script>window.APP_VERSION="201";</script>
+<script src="fb-sdk-10.12.2.min.js?v=201"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=200"></script>
-<script src="cloud.js?v=200"></script>
-<script src="notify.js?v=200"></script>
+<script src="localdb.js?v=201"></script>
+<script src="cloud.js?v=201"></script>
+<script src="notify.js?v=201"></script>
 <script>
 window.addEventListener('unhandledrejection',function(ev){try{var d=document.createElement('div');d.setAttribute('data-rej','1');
   d.style.cssText='position:fixed;bottom:0;left:0;right:0;background:#333;color:#fff;font:13px sans-serif;padding:10px;z-index:999';
@@ -2495,7 +2495,7 @@ function groupLogTab(g){
       '<div class="row" style="gap:8px;flex-wrap:wrap">'+
         '<button class="btn sm" id="exportLog" style="width:auto;white-space:nowrap">مشاركة شيت</button>'+
         '<button class="btn sm ghost" id="exportPdf" style="width:auto;white-space:nowrap">مشاركة PDF</button>'+
-        '<button class="btn sm ghost" id="aiSheet" style="width:auto;white-space:nowrap">ملخص جروك</button>'+
+        '<button class="btn sm ghost" id="aiSheet" style="width:auto;white-space:nowrap">ملخص المراقب</button>'+
         (isAdmBtn ? '<button class="btn sm ghost" id="cleanTest" style="width:auto;white-space:nowrap">تنضيف التجارب</button>' : '')+
       '</div></div>'+
     '<div class="tscroll"><table class="table"><thead><tr>'+head+'</tr></thead><tbody>'+rows+'</tbody></table></div>'+
@@ -2506,7 +2506,7 @@ function groupLogTab(g){
       '<p class="hint">النسبة = عدد الصلوات المسجلة ÷ (٥ صلوات × '+(S.logData.daysTotal||1)+' يوم).</p></div>';
 }
 
-// ملخص الشيت من جروك: نفس أعمدة الشيت (الطفل/الصلاة/الوقت/الحالة/ملاحظة)
+// ملخص الشيت من مراقب: نفس أعمدة الشيت (الطفل/الصلاة/الوقت/الحالة/ملاحظة)
 function aiSheetCard(){
   var d = S.aiSheet;
   if (!d) return '';
@@ -2517,7 +2517,7 @@ function aiSheetCard(){
       '<td><span class="chip '+(r.status==='صلّى'?'ok':(r.status==='فاتت'?'miss':'wait'))+'">'+esc(r.status||'')+'</span>'+
         (r.note?'<div class="ain">'+esc(r.note)+'</div>':'')+'</td></tr>';
   }).join('') || '<tr><td colspan="5" class="empty">مفيش صفوف</td></tr>';
-  return '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:6px">ملخص جروك</h2>'+
+  return '<div class="card"><h2 style="font-size:19px;color:var(--green);margin-bottom:6px">ملخص المراقب</h2>'+
     (d.summary ? '<p style="font-size:13px;color:#3c4f47;margin:0 0 8px">'+esc(d.summary)+'</p>' : '')+
     '<div><table class="table aiT"><thead><tr><th>الطفل</th><th>الصلاة</th><th>الوقت</th><th>الحالة</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
     (d.ai===false ? '<p class="hint">الموديل مش متاح دلوقتي — دي نفس صفوف الشيت من غير ملاحظات.</p>' : '')+
@@ -3832,21 +3832,22 @@ function qaMaybeLocal(txt){
   var n = String(txt||'');
   if (!n) return false;
   if (n.indexOf('مراقب')>-1) return true;
-  return /صلا|صلي|فجر|ظهر|عصر|مغرب|عشاء|فاضل|باقي|امتى|امتي|امته|وقت|مواعيد|مواقيت|ساعة|ساعه|سجل|ترتيب|كام|فاتني|ناقص/.test(n);
+  return /صلا|صلي|فجر|ظهر|عصر|مغرب|عشاء|فاضل|باقي|متى|متي|امتى|امتي|امته|وقت|مواعيد|مواقيت|ساعة|ساعه|سجل|ترتيب|كام|فاتني|ناقص/.test(n);
 }
 function qaIsAsk(cls){ return !!(cls && ['time_question','record_question','rank_question'].indexOf(cls.intent)>=0) }
 function askAssistant(txt, kind, cls){
   var gid = CH.gid || S.groupId || '';
   if (!gid || !S.token || !String(txt||'').trim()) return;
   var key = String(S.token)+'|'+gid;
-  if (QA_BUSY[key]) return;   // رسالة واحدة = نداء واحد، ومفيش نداءين في نفس اللحظة لنفس الطفل
-  QA_BUSY[key] = true;
+  // رسالة واحدة = نداء واحد. ولو نداء علّق أكتر من ٨ ثواني، الحارس بيفك لوحده (مايقفلش الشات)
+  if (QA_BUSY[key] && (Date.now()-QA_BUSY[key]) < 8000) return;
+  QA_BUSY[key] = Date.now();
   var arg = {token:S.token, text:txt, groupId:gid, kind:kind||'text'};
   if (cls) arg.cls = {intent:cls.intent, prayer:cls.prayer||''};
   API.call('ask', arg).then(function(r){
-    QA_BUSY[key] = false;
+    QA_BUSY[key] = 0;
     if (r && r.handled) setTimeout(function(){ try{ chPull(true) }catch(e){} }, 250);
-  }).catch(function(){ QA_BUSY[key] = false });
+  }).catch(function(){ QA_BUSY[key] = 0 });
 }
 // عدّادي أنا في people (عشان ترتيبي يبان لباقي الجروب من غير ما حد يقرا سجلي)
 function syncTally(){ try{ if (S.token && S.role==='child') API.call('syncTally',{token:S.token}).catch(function(){}) }catch(e){} }
@@ -4326,12 +4327,26 @@ function transcribeWith(blob, GROQ_KEY, done, onErr){
     if (blob.size > 25*1024*1024){ if (onErr) onErr('التسجيل أكبر من 25 ميجا'); done(''); return }
     // مقطع أقصر من ثانية ونص تقريبًا: مفيش كلام يتفرّغ، وبلاش نرفعه
     if (blob.size < 6000){ done(''); return }
-    var fd = new FormData();
     var ext = (String(blob.type).indexOf('ogg')>-1) ? 'ogg' : ((String(blob.type).indexOf('mp4')>-1 || String(blob.type).indexOf('m4a')>-1) ? 'm4a' : 'webm');
-    fd.append('file', blob, 'rec.'+ext);
-    fd.append('model','whisper-large-v3-turbo');
-    fd.append('language','ar');
-    fd.append('response_format','json');
+    var PROMPT='تسجيل صوتي لطفل مصري بيتكلم عن صلواته. صليت الفجر، صليت الظهر، صليت العصر، صليت المغرب، صليت العشاء. ما صليتش، لسه ما صليت، هصلي بعدين. امتى صلاة الظهر؟ فاضل كام على المغرب؟';
+    // الدقة أهم من السرعة: الموديل الكامل مش التيربو (تيربو بيغلط في اللهجة المصرية)
+    var build=function(extra){
+      var fd = new FormData();
+      fd.append('file', blob, 'rec.'+ext);
+      fd.append('model','whisper-large-v3');
+      fd.append('language','ar');
+      fd.append('response_format','json');
+      if (extra){
+        fd.append('temperature','0');
+        // برومبت بالكلام اللي بيتقال فعلاً في التطبيق: بيوجّه التفريغ للمصري ولأسماء الصلوات
+        fd.append('prompt', PROMPT);
+      }
+      return fd;
+    };
+    var send=function(extra){
+      return fetch('https://api.groq.com/openai/v1/audio/transcriptions',{method:'POST',headers:{Authorization:'Bearer '+GROQ_KEY},body:build(extra)})
+        .then(function(r){ return r.json().then(function(j){ return {ok:r.ok, status:r.status, j:j} }) });
+    };
     var finished=false;
     // Whisper بيخترع جمل ثابتة لما المقطع يبقى صوت مش كلام — بنشيلها
     var JUNK=['نانسي قنقر','شكرا للمشاهدة','اشترك في القناة','مشاهدة ممتعة','ترجمة نانسي'];
@@ -4343,9 +4358,11 @@ function transcribeWith(blob, GROQ_KEY, done, onErr){
       done(s);
     };
     var to=setTimeout(function(){ fin('') }, 25000);
-    fetch('https://api.groq.com/openai/v1/audio/transcriptions',{method:'POST',headers:{Authorization:'Bearer '+GROQ_KEY},body:fd})
-      .then(function(r){ return r.json().then(function(j){ return {ok:r.ok, j:j} }) })
-      .then(function(x){
+    send(true).then(function(x){
+      // لو جروك رفض temperature/prompt (400) بنجرّب تاني بالحقول الأساسية بس — التفريغ مايقعش
+      if (!x.ok && x.status===400) return send(false);
+      return x;
+    }).then(function(x){
         clearTimeout(to);
         if (!x.ok){ if (onErr) onErr('التفريغ مش متاح دلوقتي: '+String((x.j&&x.j.error&&x.j.error.message)||'')); fin(''); return }
         fin(x.j && x.j.text);

@@ -803,9 +803,9 @@
       return {intent:'record_question', prayer:'', rkind: week?'week':'today', qkind:'', day:'today'};
     if (/مواعيد|مواقيت/.test(n))
       return {intent:'time_question', qkind:'all', prayer:pk, day:day};
-    if (/فاضل|باقي|بعد كام/.test(n) && pk)
+    if (/فاضل|باقي|بعد كام|كام علي|كام على/.test(n) && pk)
       return {intent:'time_question', qkind:'left', prayer:pk, day:day};
-    if (/امتي|امته|وقت|ساعه|كام/.test(n) && pk)
+    if (/متي|امتي|امته|وقت|ساعه|الساعه|كام/.test(n) && pk)
       return {intent:'time_question', qkind:'at', prayer:pk, day:day};
     if (/الجاي|الجاية|القادمه/.test(n))
       return {intent:'time_question', qkind:'next', prayer:'', day:'today'};
@@ -1083,6 +1083,9 @@
     if (!text) return Promise.resolve({ok:false, error:'مفيش كلام'});
     return requireMember(uid).then(function(m){
       gidFor(m, arg);
+      var quick = qaRegex(text);
+      if (quick && quick.intent==='time_question')
+        return {ok:true, intent:quick.intent, prayer:quick.prayer||'', qkind:quick.qkind||'', day:quick.day||'today', rkind:''};
       return adhanTimes().then(function(t){
         return aiIntent(text, currentPrayerKey(t, nowHM())).then(function(it){
           if (!it) return {ok:false, error:'الموديل مش متاح'};
@@ -1103,6 +1106,10 @@
       return adhanTimes().then(function(t){
         var hm = nowHM(), cur = currentPrayerKey(t, hm);
         var pre = (arg && arg.cls) ? arg.cls : null;
+        // سؤال مواعيد واضح في الكلام؟ بنرد من مواعيد التطبيق على طول — مش مستنيين الموديل
+        var quick = qaRegex(text);
+        if (!pre && quick && quick.intent==='time_question')
+          return qaAnswerAndPost(gid, m, uid, quick, t, hm);
         var p = pre ? Promise.resolve(pre) : aiIntent(text, cur);
         var named = qaNamed(text);
         return p.then(function(it){
@@ -1137,7 +1144,13 @@
             return Promise.resolve(voiceLog(m, gid, t, hm, prayer, said||prayer, it.intent==='not_prayed',
                 {token:uid, text:text, confirm:true, noAI:true, keepAudio:true}, cur, said))
               .then(function(r){
-                if (r && r.notyet) return {ok:true, handled:true, notyet:true, answer:String(r.error||'')};
+                if (r && r.notyet){
+                  // مفيش تسجيل لصلاة لسه ما جاءش وقتها — والرد لازم يتقال، مش يسكت
+                  var msg = 'وقت '+prayerAr(prayer)+' لسه ما دخلش، ميعاده '+(t[prayer]||'')+'.';
+                  return qaPost(gid, m, uid, prayer, msg).then(function(){
+                    return {ok:true, handled:true, notyet:true, answer:msg};
+                  });
+                }
                 return {ok:true, handled:true, logged:true, prayer:prayer, negated:(it.intent==='not_prayed')};
               }).catch(function(){ return {ok:false, handled:false} });
           }
@@ -1177,6 +1190,11 @@
         var prayer = cur || said;
         // تصنيف واحد بس: نفس النداء بيقول صلّى ولا لأ، ولا ده سؤال مواعيد/سجل/ترتيب
         var pre = (arg && arg.cls) ? arg.cls : null;
+        var vquick = qaRegex(String((arg && arg.text)||''));
+        if (!pre && vquick && vquick.intent==='time_question')
+          return qaAnswerAndPost(gid, m, uid, vquick, t, time).then(function(r){
+            return {ok:true, answered:true, answer:r.answer, prayer:cur||''};
+          });
         var pcls = pre ? Promise.resolve(pre) : aiIntent(String((arg && arg.text)||''), cur);
         return pcls.then(function(ai){
           if (ai && ai.intent==='time_question')
@@ -1244,7 +1262,7 @@
       return db.collection('config').doc('transcribe').get().then(function(d){
         if (!d.exists) return {ok:false, error:'إعدادات التفريغ مش موجودة'};
         var c = d.data()||{};
-        return {ok:true, key:String(c.key||''), model:String(c.model||'whisper-large-v3-turbo')};
+        return {ok:true, key:String(c.key||''), model:String(c.model||'whisper-large-v3')};
       }).catch(function(e){ return {ok:false, error:String((e&&e.message)||'مش قادر أقرا إعدادات التفريغ')} });
     });
   };

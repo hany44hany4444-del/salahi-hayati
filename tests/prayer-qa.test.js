@@ -7,7 +7,7 @@ const env = makeEnv();
 const store = env.store;
 
 let pass=0, fail=0;
-const ok = (n,c,x) => { if(c){pass++;console.log('PASS',n)} else {fail++;console.log('FAIL',n,JSON.stringify(x).slice(0,300))} };
+const ok = (n,c,x) => { if(c){pass++;console.log('PASS',n)} else {fail++;console.log('FAIL',n,String(JSON.stringify(x===undefined?null:x)).slice(0,300))} };
 
 // ---------- مواعيد وهمية ثابتة (زي ما aladhan بترجّع) ----------
 const TODAY = {Fajr:'05:06', Sunrise:'06:39', Dhuhr:'11:47', Asr:'14:37', Maghrib:'16:55', Isha:'18:18'};
@@ -231,10 +231,59 @@ function seedChild(){
   ok('T22 المشرف: ملخص الجروب', /الجروب فيه طفلين/.test(answerOf(r)), answerOf(r));
   ok('T22b المشرف مبياخدش «ترتيبك»', answerOf(r).indexOf('انت رقم')<0, answerOf(r));
 
+  // ===== 24) «متي صلاة الظهر» — صيغة هاني بالتااء =====
+  env.setUser({ uid:'u_kid', email:'kid@salahi.app', isAnonymous:false, providerData:[{providerId:'password'}] });
+  Cloud.__testNow('10:15');
+  MODE.groq = { intent:'other' };
+  GROQ_CALLS = 0;
+  r = await Cloud.ask({ token:'u_kid', text:'متي صلاة الظهر', groupId:'g1' });
+  ok('T24 «متي صلاة الظهر» بتترد من مواعيدنا', answerOf(r)==='الظهر النهاردة الساعة 11:47.', answerOf(r));
+  ok('T24b الرد جه من غير نداء موديل', GROQ_CALLS===0, GROQ_CALLS);
+
+  MODE.groq = { intent:'prayed', prayer:'dhuhr' };
+  const logsBefore24 = logDocs('g1').length;
+  r = await Cloud.ask({ token:'u_kid', text:'متي صلاة الظهر', groupId:'g1' });
+  ok('T25 لو الموديل قال «صلّى» بالغلط، سؤال الوقت يفضل سؤال',
+     answerOf(r)==='الظهر النهاردة الساعة 11:47.' && logDocs('g1').length===logsBefore24, answerOf(r));
+
+  MODE = { times:'ok', tomorrow:'ok', groq:'fail' };
+  r = await Cloud.ask({ token:'u_kid', text:'متي صلاة الظهر', groupId:'g1' });
+  ok('T26 «متي» بتشتغل والموديل واقع', answerOf(r)==='الظهر النهاردة الساعة 11:47.', answerOf(r));
+
+  // ===== 27) تقرير لصلاة وقتها لسه مجاش: بيرد مابيسكتش =====
+  MODE.groq = { intent:'prayed', prayer:'dhuhr' };
+  const cBefore = chatDocs('g1').length;
+  r = await Cloud.ask({ token:'u_kid', text:'صليت الظهر', groupId:'g1' });
+  ok('T27 «صليت الظهر» قبل الأذان: رد مش سكوت', chatDocs('g1').length>cBefore && /لسه ما دخلش/.test(answerOf(r)), answerOf(r));
+
+  // ===== 28) «الظهر» لوحدها: سكوت مقصود (مش سؤال) =====
+  MODE.groq = { intent:'other' };
+  const c2 = chatDocs('g1').length;
+  r = await Cloud.ask({ token:'u_kid', text:'الظهر', groupId:'g1' });
+  ok('T28 «الظهر» لوحدها مش سؤال: سكوت مقصود', r && r.handled===false && chatDocs('g1').length===c2, r);
+
+  // ===== 29) فويس: نفس السؤال يتصنّف من الكلام ويتجاوب =====
+  GROQ_CALLS = 0;
+  const cls = await Cloud.classify({ token:'u_kid', text:'متي صلاة الظهر', groupId:'g1' });
+  ok('T29 classify بيلقط سؤال الوقت من غير موديل', cls && cls.ok && cls.intent==='time_question' && cls.prayer==='dhuhr' && GROQ_CALLS===0, cls);
+  const logsV = logDocs('g1').length;
+  const vr3 = await Cloud.voiceReport({ token:'u_kid', prayer:'asr', parsedPrayer:'asr', text:'متي صلاة الظهر',
+    heard:'', negated:false, confirm:true, noBless:true, keepAudio:true, groupId:'g1' });
+  ok('T29b فويس: بيرد ومابيسجلش صلاة', vr3 && vr3.answered && /11:47/.test(String(vr3.answer||'')) && logDocs('g1').length===logsV, vr3);
+
+  // ===== 30) التفريغ والاسم والحارس =====
+  const h2 = fs.readFileSync(path.join(__dirname,'..','app.html'),'utf8');
+  ok('T30 التفريغ بيستخدم whisper-large-v3', /fd\.append\('model','whisper-large-v3'\)/.test(h2));
+  ok('T30b مفيش تيربو', !/whisper-large-v3-turbo/.test(h2));
+  ok('T30c برومبت مصري + temperature 0', /fd\.append\('temperature','0'\)/.test(h2) && /PROMPT='[^']*صليت الفجر/.test(h2) && /fd\.append\('prompt', PROMPT\)/.test(h2));
+  ok('T30d لو جروك رفض الحقول الزيادة، بنجرّب تاني من غيرها', /x\.status===400\) return send\(false\)/.test(h2));
+  ok('T31 الاسم «ملخص المراقب» ومفيش «ملخص جروك»', /ملخص المراقب/.test(h2) && !/ملخص جروك/.test(h2));
+  ok('T31b حارس التزامن بيفك لوحده', /\(Date\.now\(\)-QA_BUSY\[key\]\) < 8000/.test(h2));
+
   // ===== 23) الواجهة: بوابة، حارس التزامن، النداء بعد الإرسال =====
   const html = fs.readFileSync(path.join(__dirname,'..','app.html'),'utf8');
   ok('T23 الواجهة بتنادي ask بعد الرسالة النصية', /chSendName\(\)==='chatSend' && qaMaybeLocal\(txt\)\) askAssistant\(txt, 'text'\)/.test(html));
-  ok('T23b حارس: مفيش نداءين في نفس اللحظة لنفس الطفل', /if \(QA_BUSY\[key\]\) return;/.test(html));
+  ok('T23b حارس: مفيش نداءين في نفس اللحظة لنفس الطفل', /if \(QA_BUSY\[key\] && \(Date\.now\(\)-QA_BUSY\[key\]\) < 8000\) return;/.test(html));
   ok('T23c الفويس بيتصنّف قبل الإرسال', /API\.call\('classify',\{token:S\.token, text:cap, groupId:gid\}\)/.test(html));
   ok('T23d سؤال بالفويس مايتبعتش معاه صلاة', /var pr = ask \? undefined : \(prayer\|\|undefined\)/.test(html));
   ok('T23e البوابة المحلية موجودة', /function qaMaybeLocal/.test(html));
