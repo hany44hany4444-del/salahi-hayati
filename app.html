@@ -159,6 +159,19 @@
   .emoji-panel{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;background:#fff;border-radius:12px;padding:8px;margin-top:8px;max-height:190px;overflow:auto}
   .emoji-panel span{font-size:22px;text-align:center;cursor:pointer;padding:2px;border-radius:8px}
   .emoji-panel span.stk{font-size:30px}
+  /* ستيكر بادج التطبيق: أخضر غامق + كريمي + إطار ذهبي — مقروء على مقاس الستيكر */
+  .stkbadge{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;
+    width:106px;height:106px;border-radius:25px;padding:9px 5px 10px;
+    background:linear-gradient(165deg,var(--green-2),var(--green) 60%,#0a3d2e);
+    border:3px solid var(--gold);box-shadow:0 6px 16px rgba(13,79,60,.28),inset 0 0 0 2px rgba(232,199,102,.35);
+    color:var(--cream);text-align:center;line-height:1.15}
+  .stkbadge b{font-size:22px;font-weight:900;letter-spacing:.5px;display:block}
+  .stkbadge i{font-style:normal;font-size:12.5px;font-weight:800;color:var(--gold-2);margin-top:4px;display:block}
+  .stkbadge .sbstar{font-size:11px;color:var(--gold-2);margin-bottom:2px;letter-spacing:2px}
+  .emoji-panel span.stkb{grid-column:span 2;padding:0;display:flex;align-items:center;justify-content:center}
+  .emoji-panel .stkbadge{width:100%;height:40px;border-radius:11px;border-width:2px;padding:2px}
+  .emoji-panel .stkbadge b{font-size:12px}
+  .emoji-panel .stkbadge i,.emoji-panel .stkbadge .sbstar{display:none}
   .pw{position:relative}
   .pw input{padding-inline-end:44px}
   .eye{position:absolute;inset-inline-end:6px;top:50%;transform:translateY(-50%);background:none;border:none;font-size:17px;cursor:pointer;opacity:.75;padding:6px;line-height:1}
@@ -1358,6 +1371,7 @@ function voiceHtml(m){
 function qText(o){
   o = o || {};
   var t = String(o.text||'').trim();
+  if (isBadge(t)) return '\u2605 '+stkText(t);
   if (t) return t;
   var k = o.kind || 'text';
   return k==='image' ? '\u{1F5BC}\uFE0F صورة' : (k==='file' ? '\u{1F4CE} ملف' : (k==='voice' ? '\u{1F3A4} رسالة صوتية' : (k==='sticker' ? '\u2B50 ستيكر' : 'رسالة')));
@@ -1384,7 +1398,11 @@ function mnameColor(uid){
 function msgHtml(m, me, delAttr, tapDm){
   var bot = !!m.bot, kind = m.kind || 'text';
   var body;
-  if (kind==='sticker') body = '<div class="stk" data-a="'+stkAnim(m.text)+'">'+esc(m.text)+(stkLabel(m.text)?('<span class="stkn">'+esc(stkLabel(m.text))+'</span>'):'')+'</div>';
+  if (kind==='sticker'){
+    body = isBadge(m.text)
+      ? '<div class="stk stkimg" data-a="'+stkAnim(m.text)+'">'+badgeHtml(true)+'</div>'
+      : '<div class="stk" data-a="'+stkAnim(m.text)+'">'+esc(m.text)+(stkLabel(m.text)?('<span class="stkn">'+esc(stkLabel(m.text))+'</span>'):'')+'</div>';
+  }
   else if (kind==='image') body = '<img class="chatimg" loading="lazy" decoding="async" src="'+esc(m.media||'')+'" alt="صورة">';
   else if (kind==='file') body = '<a class="chatfile" href="'+esc(m.media||'')+'" download="'+esc(m.fname||'ملف')+'">\u{1F4CE} '+esc(m.fname||'ملف')+'</a>';
   else if (kind==='voice'){
@@ -3824,18 +3842,30 @@ var STKPACKS=[
   ['\u{1F948}','التاني'],['\u{1F949}','التالت'],['\u{1F31F}','نجم'],
   ['\u{1F525}','مواظب'],['\u{1F4AA}','قوي'],['\u{1F451}','بطل'],
   ['\u{1F389}','مبروك'],['\u2B50\uFE0F','ممتاز'],
+  ['badge:heroes','أبطال صلاتي حياتي'],
   ['\u{1F44D}','شاطر']
  ]}
 ];
 var STKLAB={}, STICKERS=[];
 STKPACKS.forEach(function(pk){ (pk.items||[]).forEach(function(it){ if(!STKLAB[it[0]]){ STKLAB[it[0]]=it[1]; STICKERS.push(it[0]) } }) });
 function stkLabel(e){ return STKLAB[String(e||'')] || '' }
+// ستيكر البادج: معرّف ثابت في الكود، ومفيش أي صورة أو نص طويل بيتخزن في الرسالة
+function isBadge(t){ return String(t||'').indexOf('badge:') === 0 }
+function badgeHtml(big){
+  if (big) return '<span class="stkbadge"><span class="sbstar">\u2605 \u2605</span><b>أبطال</b><i>صلاتي حياتي</i></span>';
+  return '<span class="stkbadge"><b>أبطال</b></span>';
+}
+function stkText(t){ return isBadge(t) ? (stkLabel(t) || 'أبطال صلاتي حياتي') : String(t||'') }
 
 function buildEmojiPanel(){
   var p=$('emojiPanel'); if(!p) return;
   var h='';
   EMOJIS.forEach(function(e){ h+='<span data-emo="'+e+'">'+e+'</span>' });
-  STICKERS.forEach(function(e){ h+='<span class="stk" data-stk="'+e+'">'+e+'</span>' });
+  STICKERS.forEach(function(e){
+    h += isBadge(e)
+      ? '<span class="stk stkb" data-stk="'+e+'">'+badgeHtml(false)+'</span>'
+      : '<span class="stk" data-stk="'+e+'">'+e+'</span>';
+  });
   p.innerHTML=h;
 }
 function toggleEmoji(){
@@ -3855,7 +3885,7 @@ function copyMsgById(id){
   var list = (CH && CH.msgs) || [];
   var m = null;
   for (var i=0;i<list.length;i++){ if (String(list[i].id)===String(id)) { m=list[i]; break } }
-  var t = m ? (m.text || (m.reply ? qText(m.reply) : '')) : '';
+  var t = m ? (stkText(m.text) || (m.reply ? qText(m.reply) : '')) : '';
   if (!t){ toast('الرسالة دي ملهاش نص يتنسخ'); return }
   var done = function(){ toast('اتنسخ ✓') };
   try {
