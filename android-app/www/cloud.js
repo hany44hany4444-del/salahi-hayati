@@ -483,8 +483,9 @@
         return hashName(un).then(function(h){
           return db.collection('loginmap').doc(h).get().then(function(d){
             var _dm = (d && d.exists) ? (d.data()||{}) : null;
-            var _tag = _dm ? String(_dm.u || _dm.uid || '') : '';
-            if (_dm && _tag !== uidTag(u.uid) && _tag !== String(u.uid)) return {ok:false, error:'اسم المستخدم ده محجوز — جرّب غيره'};
+            // المستند الموجود مش بيتعدّل من الكلاينت (مفيش قاعدة update لغير المالك).
+            // المسار الصح: المالك/المدير يعمل ريست → يمسح المستند → الشخص يعمل create جديد.
+            if (_dm) return {ok:false, error:'اسم المستخدم ده متسجل بالفعل — اطلب من المالك «ريست كلمة السر» وبعدها ادخل بالكود واكتب كلمة سر جديدة.'};
             var email = had ? String(u.email||'') : ('u' + h.slice(0,20) + '@salahi.app');
             var setPw = had
               ? u.updatePassword(pw).catch(function(e){
@@ -573,6 +574,13 @@
         if (st && sid) batch.update(db.collection('staff').doc(sid), {code:nc, used:false});
         return batch.commit().then(function(){
           var jobs = [];
+          // الريست بيمسح مستند الاسم عشان الشخص يقدر يعمل create جديد بكلمة السر الجديدة
+          var _uname = String((mem && mem.username) || (st && st.username) || '');
+          if (_uname){
+            jobs.push(hashName(_uname).then(function(hh){
+              return db.collection('loginmap').doc(hh).delete().catch(function(){});
+            }).catch(function(){}));
+          }
           if (oldCode) jobs.push(db.collection('codes').doc(oldCode).update({used:true, usedBy:'reset', usedAt:Date.now()}).catch(function(){}));
           if (mem && mem.id) jobs.push(db.collection('members').doc(mem.id).update({code:nc, credRev:Date.now()}).catch(function(){}));
           else if (sid) jobs.push(db.collection('members').where('staffId','==',sid).get().then(function(q){
