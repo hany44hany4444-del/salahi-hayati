@@ -462,7 +462,8 @@
   /* ---------- اسم مستخدم وكلمة سر للحساب الحالي ---------- */
   function hasPassword(u){
     var pd = (u && u.providerData) || [];
-    return pd.some(function(x){ return x && x.providerType === 'password' });
+    // Firebase بيسميها providerId (مش providerType) — النسخة القديمة كانت بتقرا الحقل الغلط
+    return pd.some(function(x){ return x && (x.providerId || x.providerType) === 'password' });
   }
   Cloud.credState = function(){
     return signedIn().then(function(u){
@@ -1114,8 +1115,8 @@
       text:String(text||'').slice(0,200), time:nowHM(), ts:Date.now(),
       child:uid, childName:nm((m&&m.name)||''), qa:true
       // مفيش prayer هنا: الرد على سؤال مش تسجيل صلاة، وعشان مايتعرضش كـ«تسجيل صلاة»
-    }).then(function(){ try{ console.log('[مراقب] post ok', k+'_'+day) }catch(e){} return true })
-      .catch(function(e){ try{ console.log('[مراقب] post FAIL', k+'_'+day, String((e&&e.code)||(e&&e.message)||e)) }catch(e2){} return false });
+    }).then(function(){ try{ console.log('[مراقب] post ok', pk+'_'+day) }catch(e){} return true })
+      .catch(function(e){ try{ console.log('[مراقب] post FAIL', pk+'_'+day, String((e&&e.code)||(e&&e.message)||e)) }catch(e2){} return false });
   }
   function qaAnswerAndPost(gid, m, uid, it, t, hm){
     var needTom = (it.day==='tomorrow') || (it.qkind==='next');

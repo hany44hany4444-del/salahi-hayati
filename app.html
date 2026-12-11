@@ -930,7 +930,8 @@ var Local = (function(){
 
     addManager: function(arg){
       var d=db(), me=roleOf(d, arg&&arg.token);
-      if(!me || me.role==='supervisor') return {ok:false, error:'مش مسموح'};
+      // زي السيرفر بالحرف: تعيين النواب للمالك بس (المدير مايعملش مديرين)
+      if(!me || me.role!=='owner') return {ok:false, error:'تعيين النواب للمالك بس'};
       var name=String((arg&&arg.name)||'').trim();
       if(name.length<2) return {ok:false, error:'اكتب اسم المدير'};
       var m={id:'m-'+Math.random().toString(36).slice(2), name:name, code:newCode(d), used:false, token:null};
@@ -1368,9 +1369,12 @@ function viewHome(){
   var ontime = t.prayers.filter(function(p){return p.status==='ontime'}).length;
   var cards = t.prayers.map(function(p){
     var st = STATUS[p.status] || STATUS.pending;
+    // زرار السماع بس لو فيه تسجيل صوتي فعلًا — دوسة «صلّيت» بتسجل الحالة من غير صوت
+    var _hasA = !!p.hasAudio;
+    try { if (!_hasA) _hasA = obRead().some(function(x){ return x && x.prayer===p.key }) } catch(e){}
     var btn = p.recordedAt
       ? '<span class="chip '+st.cls+'">'+st.text+'</span>'+
-        '<button class="playbtn" data-playaudio="'+p.key+'">\u25B6 اسمع تسجيلي</button>'+
+        (_hasA ? '<button class="playbtn" data-playaudio="'+p.key+'">\u25B6 اسمع تسجيلي</button>' : '')+
         '<button class="pray-btn" data-edit-pray="'+p.key+'" style="margin-top:6px;background:#fff;color:#0b6b4f;border:1px solid #0b6b4f">تعديل التسجيل</button>'
       : (p.status==='pending' ? '<button class="pray-btn" data-pray="'+p.key+'">صلّيت</button>'
                               : '<button class="pray-btn" disabled>'+(p.status==='notyet'?'لم يحن':'فات وقته')+'</button>');
@@ -1738,7 +1742,7 @@ function isMe(o){ var u=myUid(); return !!(u && o && o.uid && String(o.uid)===St
 function canDeletePerson(o){
   o = o || {};
   var kind = o.kind || '';
-  if (o.role === 'owner') return false;      // المالك مش بيتحذف من أي حد
+  if (o.role === 'owner' || kind === 'owner') return false;   // المالك مش بيتحذف من أي حد
   if (isMe(o)) return false;                 // ومش بحذف نفسي
   var r = myRole();
   if (kind==='child') return (r==='owner' || r==='manager' || r==='supervisor');
@@ -2751,7 +2755,13 @@ function viewChild(){
   if (!c){ S.view='group'; S.gtab='kids'; render(); return ''; }
   var isAdm = (S.role==='owner' || S.role==='manager');
   var log = ((S.group&&S.group.log)||[]).filter(function(r){
-    return (c.uid && r.uid) ? r.uid===c.uid : r.name===c.name;
+    if (!r) return false;
+    // الأقوى الأول: childId، بعده uid. والاسم بس للسطر القديم اللي مالوش أي معرّف،
+    // عشان طفلين بنفس الاسم مايتلخبطوش.
+    if (c.childId && r.childId) return String(r.childId)===String(c.childId);
+    if (c.uid && r.uid) return String(r.uid)===String(c.uid);
+    if (r.uid || r.childId) return false;
+    return !!c.name && r.name===c.name;
   });
   var byP = {}; log.forEach(function(r){ byP[r.prayer]=r });
   var rows = PRAYERS_ALL.map(function(p){
@@ -4428,7 +4438,9 @@ function onAudioPicked(ev){
       var a=new Audio(data);
       a.onloadedmetadata=function(){ send(a.duration) };
       a.onerror=function(){ send(0) };
-      setTimeout(function(){ send(0) }, 2500);
+      // الموبايل البطيء بياخد وقت أطول من ٢.٥ ثانية في قراءة المدة، وكانت بتتسجل صفر.
+      // بنستنى ٨ ثواني، وقبل ما نسجل صفر بنبص على a.duration مرة أخيرة.
+      setTimeout(function(){ send((a && isFinite(a.duration) && a.duration>0) ? a.duration : 0) }, 8000);
     }catch(e){ send(0) }
   };
   fr.readAsDataURL(file);
@@ -5772,13 +5784,13 @@ try{
           nw.addEventListener('statechange', function(){
             if (nw.state === 'installed' && navigator.serviceWorker.controller){
               // نسخة جديدة جاهزة: ناخد الملكية ونعمل ريلود مرة واحدة بس
-              try{ if (!sessionStorage.getItem('salah_sw_reload')){ sessionStorage.setItem('salah_sw_reload','1'); location.reload() } }catch(e){}
+              try{ if (sessionStorage.getItem('salah_sw_reload') !== String(window.APP_VERSION||'')){ sessionStorage.setItem('salah_sw_reload', String(window.APP_VERSION||'')); location.reload() } }catch(e){}
             }
           });
         });
       }).catch(function(){});
       navigator.serviceWorker.addEventListener('controllerchange', function(){
-        try{ if (!sessionStorage.getItem('salah_sw_reload')){ sessionStorage.setItem('salah_sw_reload','1'); location.reload() } }catch(e){}
+        try{ if (sessionStorage.getItem('salah_sw_reload') !== String(window.APP_VERSION||'')){ sessionStorage.setItem('salah_sw_reload', String(window.APP_VERSION||'')); location.reload() } }catch(e){}
       });
     }
   }catch(e){}
