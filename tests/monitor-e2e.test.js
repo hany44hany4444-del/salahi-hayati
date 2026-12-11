@@ -11,7 +11,10 @@ const ok=(n,c,x)=>{ if(c){pass++;console.log('PASS',n)} else {fail++;console.log
 /* ---------- مواعيد ثابتة: إحنا جوّه الظهر ---------- */
 const hm=(d)=>('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);
 const NOW=new Date();
-const D=new Date(NOW.getTime()-60*60000), A=new Date(NOW.getTime()+120*60000);
+// الظهر = الدقيقة الحالية نفسها: لو حطّيناها «قبل ساعة» بتعدّي نص الليل بعد ١٢ بالليل،
+// وساعتها الفجر (00:05) بيبقى هو صلاة الوقت والاختبار بيسقط. بالطريقة دي صلاة الوقت
+// دايمًا الظهر مهما كان وقت تشغيل الاختبار (محلي أو على CI بـUTC).
+const D=new Date(NOW.getTime()), A=new Date(NOW.getTime()+120*60000);
 const T={Fajr:'00:05', Dhuhr:hm(D), Asr:hm(A), Maghrib:'23:50', Isha:'23:55'};
 const DH=Dhuhr=T.Dhuhr;
 let GROQ=[];
