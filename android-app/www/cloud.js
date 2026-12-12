@@ -2012,7 +2012,7 @@
     var media = String((arg&&arg.media)||'');
     if (['text','sticker','image','voice','file'].indexOf(kind) < 0) kind='text';
     if (kind==='text' && !txt) return Promise.resolve({ok:false, error:'الرسالة فاضية'});
-    if (media && media.length > 800000) return Promise.resolve({ok:false, error:'الملف كبير — جرّب حاجة أصغر'});
+    if (media && media.length >= 800000) return Promise.resolve({ok:false, error:'الملف كبير — جرّب حاجة أصغر'});
     if (txt && hasLink(txt)) return Promise.resolve({ok:false, error:'ممنوع تبعت روابط في الغرفة'});
     return requireMember(uid).then(function(m){
       // v254: ts من ساعة الجهاز. جهاز ساعته ورا آخر رسالة في الغرفة بيعمل رسايل
@@ -2157,7 +2157,7 @@
     var media = String((arg&&arg.media)||'');
     if (['text','sticker','image','voice','file'].indexOf(kind)<0) kind='text';
     if (kind==='text' && !txt) return Promise.resolve({ok:false, error:'الرسالة فاضية'});
-    if (media && media.length>800000) return Promise.resolve({ok:false, error:'الملف كبير — جرّب حاجة أصغر'});
+    if (media && media.length>=800000) return Promise.resolve({ok:false, error:'الملف كبير — جرّب حاجة أصغر'});
     if (txt && hasLink(txt)) return Promise.resolve({ok:false, error:'ممنوع تبعت روابط'});
     return signedIn().then(function(u){ var uid = u && u.uid;
     return requireMember(uid).then(function(m){
@@ -2252,7 +2252,7 @@
     var media = String((arg&&arg.media)||'');
     if (['text','sticker','image','voice','file'].indexOf(kind) < 0) kind='text';
     if (kind==='text' && !txt) return Promise.resolve({ok:false, error:'الرسالة فاضية'});
-    if (media && media.length > 800000) return Promise.resolve({ok:false, error:'الملف كبير — جرّب حاجة أصغر'});
+    if (media && media.length >= 800000) return Promise.resolve({ok:false, error:'الملف كبير — جرّب حاجة أصغر'});
     if (txt && hasLink(txt)) return Promise.resolve({ok:false, error:'ممنوع تبعت روابط في الغرفة'});
     return requireMember(uid).then(function(m){
       if (!(isAdminRole(m.role) || (m.role==='supervisor' && (m.groupIds||[]).indexOf(gid)>-1)))
@@ -2297,11 +2297,15 @@
   var SUP_FMT = ['csv','txt'];
   var SUP_KIND = ['log','absence'];
   function supCsv(rows){
-    var lines = [['الاسم','اليوم','الصلاة','الوقت','الحالة'].join(',')];
+    // (v254f) نفس حماية إكسل: أي خلية بتبدأ بـ = + - @ أو تاب/سطر جديد تتسبق بـ ' تفضل نص
+    var cell = function(c){
+      var v = String(c==null?'':c);
+      if (/^[=+\-@\t\r]/.test(v)) v = "'" + v;
+      return '"' + v.replace(/"/g,'""') + '"';
+    };
+    var lines = [['الاسم','اليوم','الصلاة','الوقت','الحالة'].map(cell).join(',')];
     rows.forEach(function(r){
-      lines.push([r.name, r.date, r.prayerAr||r.prayer||'', r.time||'', r.statusAr||r.status||''].map(function(c){
-        return '"' + String(c==null?'':c).replace(/"/g,'""') + '"';
-      }).join(','));
+      lines.push([r.name, r.date, r.prayerAr||r.prayer||'', r.time||'', r.statusAr||r.status||''].map(cell).join(','));
     });
     return '\ufeff' + lines.join('\r\n');
   }
@@ -2418,7 +2422,7 @@
     var media = String((arg&&arg.media)||'');
     if (['text','sticker','image','voice','file'].indexOf(kind) < 0) kind='text';
     if (kind==='text' && !txt) return Promise.resolve({ok:false, error:'الرسالة فاضية'});
-    if (media && media.length > 800000) return Promise.resolve({ok:false, error:'الملف كبير — جرّب حاجة أصغر'});
+    if (media && media.length >= 800000) return Promise.resolve({ok:false, error:'الملف كبير — جرّب حاجة أصغر'});
     if (txt && hasLink(txt)) return Promise.resolve({ok:false, error:'ممنوع تبعت روابط في الغرفة'});
     return requireMember(uid).then(function(m){
       if (m.role==='child') throw new Error('مش مسموح');
@@ -2474,7 +2478,7 @@
     var media = String((arg&&arg.media)||'');
     if (['text','sticker','image','voice','file'].indexOf(kind) < 0) kind='text';
     if (kind==='text' && !txt) return Promise.resolve({ok:false, error:'الرسالة فاضية'});
-    if (media && media.length > 800000) return Promise.resolve({ok:false, error:'الملف كبير — جرّب حاجة أصغر'});
+    if (media && media.length >= 800000) return Promise.resolve({ok:false, error:'الملف كبير — جرّب حاجة أصغر'});
     if (txt && hasLink(txt)) return Promise.resolve({ok:false, error:'ممنوع تبعت روابط في الغرفة'});
     return requireManagerRole(uid).then(function(m){
       var d = {name:m.name, role:m.role, text:txt, time:nowHM(), ts:Date.now(), uid:uid, kind:kind, seen:[]};

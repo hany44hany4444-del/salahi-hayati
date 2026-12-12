@@ -141,6 +141,29 @@ const rep=(arg)=>Cloud.supReport(Object.assign({token:'u_sup1', groupId:'g1', ki
   ok('القواعد: القراءة للمشرفين والإدارة بس', /allow read, delete: if isAdmin\(\) \|\| isSupOf\(gid\)/.test(sup), 'read');
   ok('السيرفر بيرفض أي محاولة كتابة باسم المراقب', /رسالة المراقب محلية/.test(CLOUD), 'server bot');
 
+  // ---------- دفاعي: نسبة الرسائل للمراقب ----------
+  const chatSec = RULES.slice(RULES.indexOf('match /chat/{msgId}'), RULES.indexOf('match /supchat/{msgId}'));
+  const dmSec = RULES.slice(RULES.indexOf('match /msgs/{msgId}'), RULES.indexOf('match /inbox/{uid}'));
+  [['الغرفة', chatSec], ['الخاص', dmSec], ['غرفة المشرفين', sup]].forEach(function(pair){
+    const nm = pair[0], sec = pair[1];
+    ok('قواعد '+nm+': رسالة مستخدم ممنوعة من علامة bot', /get\('bot', false\) == false/.test(sec), nm);
+    ok('قواعد '+nm+': رسالة مستخدم ممنوعة من اسم «مراقب»', /get\('name', ''\) != 'مراقب'/.test(sec), nm);
+  });
+  ok('الواجهة ما تثقش في علامة bot من مستخدم', /var bot = \(m\.bot === true && m\.uid === 'app'\)/.test(APP), 'ui bot gate');
+
+  // ---------- دفاعي: CSV injection ----------
+  seed();
+  store.set('groups/g1/children/c1',{name:'=cmd|calc',code:'111111',used:true,uid:'u_kid'});
+  store.set('groups/g1/log/u_kid_2026-12-12_fajr',{uid:'u_kid',childId:'c1',name:'=cmd|calc',groupId:'g1',prayer:'fajr',time:'05:10',date:'2026-12-12',status:'ontime'});
+  env.setUser({uid:'u_sup1'});
+  r = await rep({});
+  ok('CSV: خلية بتبدأ بـ = بتتسبق بـ \' (مش صيغة)', String(r.content||'').indexOf('"\'=cmd|calc"')>-1, String(r.content||'').slice(0,160));
+  ok('CSV: تصدير السجل في التطبيق فيه نفس الحماية', /function csvCell\(c\)/.test(APP) && /\^\[=\+\\-@/.test(APP), 'app csvCell');
+
+  // ---------- دفاعي: حد الميديا متطابق ----------
+  ok('الميديا: القواعد ترفض من ٨٠٠٠٠٠', /size\(\) < 800000/.test(RULES), 'rules limit');
+  ok('الميديا: العميل يرفض من نفس الحد (>=)', /\.length >= 800000/.test(CLOUD) && !/\.length > 800000/.test(CLOUD), 'client limit');
+
   console.log('\n== sup report (المراقب في غرفة المشرفين): '+pass+' passed, '+fail+' failed ==');
   process.exit(fail?1:0);
 })().catch(e=>{ console.log('FAIL crashed', e && e.message, e && e.stack); process.exit(1) });

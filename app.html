@@ -1447,7 +1447,9 @@ function mnameColor(uid){
   return MCOLORS[h % MCOLORS.length];
 }
 function msgHtml(m, me, delAttr, tapDm){
-  var bot = !!m.bot, kind = m.kind || 'text';
+  // v254f: علامة البوت محجوزة — بنصدّقها بس لو جاية من المراقب نفسه (uid app).
+  // أي رسالة كتبها مستخدم وعلّم عليها bot مايتعرضش كرسالة مراقب.
+  var bot = (m.bot === true && m.uid === 'app'), kind = m.kind || 'text';
   var body;
   if (kind==='sticker'){
     body = isBadge(m.text)
@@ -5018,14 +5020,19 @@ function shareFile(blob, filename, mime){
   return shareNative(blob, filename);
 }
 
+// (v254f) أي خلية بتبدأ بـ = + - @ أو تاب/سطر جديد بتتفسّر كصيغة في إكسل،
+// فبنحطّ قبلها علامة ' عشان تفضل نص. الاسم والمحتوى جايين من المستخدم.
+function csvCell(c){
+  var v = String(c == null ? '' : c);
+  if (/^[=+\-@\t\r]/.test(v)) v = "'" + v;
+  return '"' + v.replace(/"/g, '""') + '"';
+}
 function buildLogCsv(){
   var rows = [['الاسم','اليوم','الصلاة','الوقت','الحالة','النص','الصوت']];
   logExportRows().forEach(function(r){
     rows.push([r.name, r.date, r.prayer, r.time, r.status, (r.text || 'غير متاح'), r.audio]);
   });
-  var csv = '\ufeff' + rows.map(function(row){
-    return row.map(function(c){ return '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"' }).join(',');
-  }).join('\r\n');
+  var csv = '\ufeff' + rows.map(function(row){ return row.map(csvCell).join(',') }).join('\r\n');
   return new Blob([csv], {type: 'text/csv;charset=utf-8'});
 }
 function exportSheet(){
