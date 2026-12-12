@@ -5020,12 +5020,19 @@ function shareFile(blob, filename, mime){
   return shareNative(blob, filename);
 }
 
-// (v254f) أي خلية بتبدأ بـ = + - @ أو تاب/سطر جديد بتتفسّر كصيغة في إكسل،
-// فبنحطّ قبلها علامة ' عشان تفضل نص. الاسم والمحتوى جايين من المستخدم.
-function csvCell(c){
+// (v254f) حماية CSV: أي قيمة جاية من المستخدم تفضل نص في إكسل/شيتس.
+// بنشيل المسافات ومحارف التحكم اللي في الأول (بما فيها NBSP وzero-width) قبل الفحص،
+// وبنعتبر أي بداية بتتشبه بصيغة صيغةً محتملة — بما فيها الأشكال الكاملة والشرطات البديلة.
+// الأسماء العربية والأرقام العادية (زي 05:10) مابتتغيّرش.
+var CSV_FORMULA_HEAD = /^[=+\-@\uFF1D\uFF0B\uFF0D\uFF20\u2212\u2013\u2014\u2012\u2015]/;
+var CSV_LEAD_JUNK = /^[\s\u00a0\u200b\u200c\u200d\ufeff]+/;
+function csvText(c){
   var v = String(c == null ? '' : c);
-  if (/^[=+\-@\t\r]/.test(v)) v = "'" + v;
-  return '"' + v.replace(/"/g, '""') + '"';
+  if (CSV_FORMULA_HEAD.test(v.replace(CSV_LEAD_JUNK, ''))) v = "'" + v;
+  return v;
+}
+function csvCell(c){
+  return '"' + csvText(c).replace(/"/g, '""') + '"';
 }
 function buildLogCsv(){
   var rows = [['الاسم','اليوم','الصلاة','الوقت','الحالة','النص','الصوت']];

@@ -158,7 +158,36 @@ const rep=(arg)=>Cloud.supReport(Object.assign({token:'u_sup1', groupId:'g1', ki
   env.setUser({uid:'u_sup1'});
   r = await rep({});
   ok('CSV: خلية بتبدأ بـ = بتتسبق بـ \' (مش صيغة)', String(r.content||'').indexOf('"\'=cmd|calc"')>-1, String(r.content||'').slice(0,160));
-  ok('CSV: تصدير السجل في التطبيق فيه نفس الحماية', /function csvCell\(c\)/.test(APP) && /\^\[=\+\\-@/.test(APP), 'app csvCell');
+
+  // حالات دفاعية على مساري التصدير مع بعض: السيرفر (supCsv) والتطبيق (csvCell)
+  const CASES = [
+    ['=1+1', true], ['  =1+1', true], ['\t=1+1', true], ['\u00a0=1+1', true],
+    ['\u200b=1+1', true], ['＝1+1', true], ['＋1', true], ['−1', true], ['—1', true], ['@SUM(A1)', true], ['+1', true],
+    ['أحمد', false], ['زياد محمد', false], ['05:10', false], ['12:00', false], ['في الوقت', false], ['', false]
+  ];
+  // نستخرج csvText/csvCell من app.html ونشغّلها فعليًا (مش فحص نصي)
+  const src = APP.slice(APP.indexOf('var CSV_FORMULA_HEAD'), APP.indexOf('function buildLogCsv(){'));
+  const appCsv = new Function(src + '; return {csvText: csvText, csvCell: csvCell};')();
+  CASES.forEach(function(c){
+    const v = c[0], risky = c[1];
+    const got = appCsv.csvText(v);
+    const okApp = risky ? got.indexOf("'")===0 : got===v;
+    ok('CSV التطبيق: ' + JSON.stringify(v) + (risky?' يتعامل كنص':' يفضل زي ما هو'), okApp, got);
+  });
+  // والسيرفر: نمرّر نفس القيم كأسماء أطفال ونتأكد من نفس السلوك
+  for (const c of CASES){
+    const v = c[0], risky = c[1];
+    if (!v) continue;
+    seed();
+    store.set('groups/g1/children/c1',{name:v,code:'111111',used:true,uid:'u_kid'});
+    store.set('groups/g1/log/u_kid_2026-12-12_fajr',{uid:'u_kid',childId:'c1',name:v,groupId:'g1',prayer:'fajr',time:'05:10',date:'2026-12-12',status:'ontime'});
+    env.setUser({uid:'u_sup1'});
+    const rr = await rep({});
+    const line = String(rr.content||'').split('\r\n')[1] || '';
+    const first = line.slice(0, line.indexOf('","')+1);
+    const wanted = risky ? '"\'' + v.replace(/"/g,'""') + '"' : '"' + v.replace(/"/g,'""') + '"';
+    ok('CSV السيرفر: ' + JSON.stringify(v), first===wanted, {got:first, wanted:wanted});
+  }
 
   // ---------- دفاعي: حد الميديا متطابق ----------
   ok('الميديا: القواعد ترفض من ٨٠٠٠٠٠', /size\(\) < 800000/.test(RULES), 'rules limit');
