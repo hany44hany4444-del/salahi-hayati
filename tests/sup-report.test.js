@@ -29,6 +29,7 @@ require(path.join(__dirname,'..','cloud.js'));
 const Cloud=global.Cloud;
 const APP=fs.readFileSync(path.join(__dirname,'..','app.html'),'utf8');
 const RULES=fs.readFileSync(path.join(__dirname,'..','firestore.rules'),'utf8');
+const CLOUD=fs.readFileSync(path.join(__dirname,'..','cloud.js'),'utf8');
 
 function seed(){
   store.clear();
@@ -124,7 +125,7 @@ const rep=(arg)=>Cloud.supReport(Object.assign({token:'u_sup1', groupId:'g1', ki
   FAKE = new RealDate(2026, 11, 12, 20, 0, 0);
 
   // ---------- رسالة التأكيد: من غير أسماء ولا روابط ----------
-  ok('رسالة المراقب مبنية من النوع والمدة والعدد بس (مفيش أسماء)', !/supBotSay\([^)]*name/.test(APP), 'name in bot text');
+  ok('رسالة المراقب محلية ومفيهاش أسماء', /function supNote\(/.test(APP) && !/supBotSay/.test(APP) && !/supNote\([^)]*name/.test(APP), 'bot text');
   const botLine = (APP.match(/النسخة جاهزة عندك[^']*/)||[''])[0];
   ok('نص التأكيد فيه نوع/مدة/صيغة/عدد بس', /النسخة جاهزة عندك/.test(botLine) && !/name|اسم/.test(botLine), botLine);
 
@@ -135,10 +136,10 @@ const rep=(arg)=>Cloud.supReport(Object.assign({token:'u_sup1', groupId:'g1', ki
   // ---------- القواعد ----------
   const sup = RULES.slice(RULES.indexOf('match /supchat/{msgId}'), RULES.indexOf('match /people/{puid}'));
   ok('القواعد: الكتابة باسم صاحب الجلسة', /request\.resource\.data\.get\('uid', ''\) == request\.auth\.uid/.test(sup), 'uid check');
-  ok('القواعد: رسالة المراقب شكلها محدود', /get\('bot', false\) == true/.test(sup) && /get\('uid', ''\) == 'app'/.test(sup) && /hasOnly\(\['name','uid','bot','kind','text','time','ts','seen'\]\)/.test(sup), sup.slice(0,300));
-  ok('القواعد: سقف ١٨٠ حرف لرسالة المراقب', /size\(\) <= 180/.test(sup), 'limit');
-  ok('القواعد: ممنوع روابط في رسالة المراقب', /https\?/.test(sup), 'links');
+  ok('القواعد: مفيش أي مسار كتابة باسم المراقب (uid app)', !/== 'app'/.test(sup), sup.slice(0,400));
+  ok('القواعد: مفيش كتابة بحقل bot في الغرفة', !/get\('bot', false\) == true/.test(sup), 'bot branch');
   ok('القواعد: القراءة للمشرفين والإدارة بس', /allow read, delete: if isAdmin\(\) \|\| isSupOf\(gid\)/.test(sup), 'read');
+  ok('السيرفر بيرفض أي محاولة كتابة باسم المراقب', /رسالة المراقب محلية/.test(CLOUD), 'server bot');
 
   console.log('\n== sup report (المراقب في غرفة المشرفين): '+pass+' passed, '+fail+' failed ==');
   process.exit(fail?1:0);

@@ -2257,16 +2257,9 @@
     return requireMember(uid).then(function(m){
       if (!(isAdminRole(m.role) || (m.role==='supervisor' && (m.groupIds||[]).indexOf(gid)>-1)))
         throw new Error('المجموعة دي مش تحت إشرافك');
-      // (v254) رسالة المراقب: نص تأكيد قصير بس، من غير أسماء ولا بيانات —
-      // والقواعد بتتحقق من نفس الشكل، فمفيش حد يقدر يزوّر رسالة أطول أو بمحتوى تاني.
-      if (arg && arg.bot === true){
-        var bt = String((arg&&arg.text)||'').replace(/\s+/g,' ').trim().slice(0,180);
-        if (!bt) return Promise.resolve({ok:false, error:'الرسالة فاضية'});
-        if (hasLink(bt)) return Promise.resolve({ok:false, error:'ممنوع روابط'});
-        return db.collection('groups').doc(gid).collection('supchat').add({
-          name:'مراقب', uid:'app', bot:true, kind:'report', text:bt, time:nowHM(), ts:Date.now(), seen:[]
-        }).then(function(){ return {ok:true, bot:true} });
-      }
+      // (v254f) مفيش كتابة باسم المراقب من العميل: أي عميل يقدر يكتب uid:'app'،
+      // فالرسالة دي بقت محلية على جهاز اللي طلب (supNote في app.html) ومش بتتخزن.
+      if (arg && arg.bot === true) return Promise.resolve({ok:false, error:'رسالة المراقب محلية — مش بتتبعت للسيرفر'});
       var d = {name:m.name, text:txt, time:nowHM(), ts:Date.now(), uid:uid, role:m.role, kind:kind, seen:[]};
       var rp = cleanReply(arg && arg.reply); if (rp) d.reply = rp;
       if (arg && arg.fwd) { var _f=arg.fwd, _o={}; if (_f.n) _o.n=String(_f.n).slice(0,40); if (_f.g) _o.g=String(_f.g).slice(0,40); if (_o.n || _o.g) d.fwd=_o; }

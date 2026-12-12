@@ -4258,8 +4258,22 @@ function syncTally(){ try{ if (S.token && S.role==='child') API.call('syncTally'
    مفيش ملف بيتحط في الشات، والرسالة اللي المراقب بيكتبها فيها نوع النسخة والعدد بس
    — من غير أي اسم طفل ولا رابط. */
 var SUP_REQ_RE = /(ابعت|هات|عايز|عاوز|محتاج|نسخة|طلع|اعمل)/;
-function supBotSay(txt){
-  return chCall('supChatSend', {bot:true, text:String(txt||'').slice(0,170)}).catch(function(){ return null });
+/* ملاحظة المراقب محليًا على جهاز اللي طلب بس — مفيش كتابة باسم المراقب في قاعدة البيانات،
+   عشان محدش يقدر يزوّر رسالة منسوبة للمراقب من عميل عادي. */
+function supNote(txt){
+  var t = String(txt||'').slice(0,200);
+  S.supNote = {text:t, at:Date.now()};
+  try{ toast(t) }catch(e){}
+  try{
+    var box = document.getElementById('msgs');
+    if (box){
+      box.insertAdjacentHTML('afterbegin',
+        '<div class="msg bot supnote" style="align-self:stretch"><div class="who">مراقب</div>'+
+        '<div class="bubble" style="background:#eef7f2;border:1px solid #cfe0d6">'+esc(t)+'</div></div>');
+      box.scrollTop = 0;
+    }
+  }catch(e){}
+  return null;
 }
 function supMaybeReport(txt){
   var t = String(txt||'');
@@ -4269,11 +4283,11 @@ function supMaybeReport(txt){
   try{ p = Cloud.supParseRequest(t) }catch(e){ p = null }
   if (!p || !p.kind){
     // طلب مش واضح: بنسأل بدل ما نطلّع تقرير غلط
-    supBotSay('مش فاهم — عايز نسخة السجل ولا نسخة الغياب؟ اكتب مثلًا: «ابعت السجل csv آخر أسبوع».');
+    supNote('مش فاهم — عايز نسخة السجل ولا نسخة الغياب؟ اكتب مثلًا: «ابعت السجل csv آخر أسبوع».');
     return;
   }
   if (p.format === 'pdf'){
-    supBotSay('الـPDF مابيتعملش من هنا — المتاح csv أو txt. جرّب: «ابعت '+(p.kind==='log'?'السجل':'الغياب')+' csv».');
+    supNote('الـPDF مابيتعملش من هنا — المتاح csv أو txt. جرّب: «ابعت '+(p.kind==='log'?'السجل':'الغياب')+' csv».');
     return;
   }
   var gid = CH.gid || S.groupId || '';
@@ -4287,7 +4301,7 @@ function supMaybeReport(txt){
     var rangeAr = r.range==='week' ? 'آخر أسبوع' : (r.range==='month' ? 'الشهر' : 'النهاردة');
     shareFile(blob, r.filename||('report.'+(r.format||'csv')), mime).then(function(how){
       if (how === 'cancelled'){ toast('اتلغى'); return }
-      supBotSay('النسخة جاهزة عندك — '+(r.kind==='log'?'سجل':'غياب')+'، '+rangeAr+'، '+r.format+'، '+r.count+' سطر.');
+      supNote('النسخة جاهزة عندك — '+(r.kind==='log'?'سجل':'غياب')+'، '+rangeAr+'، '+r.format+'، '+r.count+' سطر.');
     }).catch(function(){ toast('مش قادر أطلع الملف هنا') });
   }).catch(function(e){ toast((e&&e.message)||'مش قادر أجهّز النسخة') });
 }

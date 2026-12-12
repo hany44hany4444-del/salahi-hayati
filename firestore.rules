@@ -330,13 +330,8 @@ service cloud.firestore {
           && request.resource.data.get('uid', '') == request.auth.uid
           && request.resource.data.get('kind', 'text') in ['text','sticker','image','voice','file']
           && request.resource.data.get('media', '').size() < 800000;
-        allow create: if (isAdmin() || isSupOf(gid))
-          && request.resource.data.get('bot', false) == true
-          && request.resource.data.get('uid', '') == 'app'
-          && request.resource.data.get('kind', '') == 'report'
-          && request.resource.data.keys().hasOnly(['name','uid','bot','kind','text','time','ts','seen'])
-          && request.resource.data.get('text', '').size() <= 180
-          && !request.resource.data.get('text', '').matches('.*(https?://|www\\.).*');
+        // مفيش فرع لرسالة المراقب: أي عميل يقدر يكتب uid:'app'، فمفيش حد يكتب باسمه.
+        // تأكيد المراقب بيتعرض محليًا على جهاز اللي طلب بس.
         allow update: if (isAdmin() || isSupOf(gid))
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen']);
       }
