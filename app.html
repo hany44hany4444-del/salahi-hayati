@@ -1412,7 +1412,8 @@ function voiceHtml(m){
   var seed = String(m.id||'x').split('').reduce(function(a,c){ return a + c.charCodeAt(0) }, 0);
   var bars = '';
   for (var i=0;i<24;i++){ var h = 5 + ((seed*(i+3))%15); bars += '<i style="height:'+h+'px"></i>'; }
-  return '<div class="voice"><audio preload="none" src="'+esc(m.media||'')+'" style="display:none"></audio>'+
+  var vsrc = /^data:audio\//i.test(String(m.media||'')) ? String(m.media) : '';
+  return '<div class="voice"><audio preload="none" src="'+esc(vsrc)+'" style="display:none"></audio>'+
     '<button class="play" type="button" data-play="1">\u25B6</button>'+
     '<div class="wave">'+bars+'</div>'+
     '<span class="dur">'+esc(dur)+'</span></div>';
@@ -1453,12 +1454,17 @@ function msgHtml(m, me, delAttr, tapDm){
       ? '<div class="stk stkimg" data-a="'+stkAnim(m.text)+'">'+badgeHtml(true)+'</div>'
       : '<div class="stk" data-a="'+stkAnim(m.text)+'">'+esc(m.text)+(stkLabel(m.text)?('<span class="stkn">'+esc(stkLabel(m.text))+'</span>'):'')+'</div>';
   }
-  else if (kind==='image') body = m.media
+  else if (kind==='image') body = /^data:image\/(?!svg)/i.test(String(m.media||''))
     ? '<img class="chatimg" loading="lazy" decoding="async" src="'+esc(m.media)+'" alt="صورة">'
     : '<button type="button" class="chatfile" data-loadmedia="'+esc(m.id)+'">\u{1F5BC}\uFE0F صورة — اضغط للتحميل</button>';
-  else if (kind==='file') body = m.media
-    ? '<a class="chatfile" href="'+esc(m.media)+'" download="'+esc(m.fname||'ملف')+'">\u{1F4CE} '+esc(m.fname||'ملف')+'</a>'
-    : '<button type="button" class="chatfile" data-loadmedia="'+esc(m.id)+'">\u{1F4CE} '+esc(m.fname||'ملف')+' — اضغط للتحميل</button>';
+  // v254b: الملفات (PDF/مستندات) كانت بتقع على «اضغط للتحميل» والزر ما بيعملش حاجة —
+  // الفحص بقى يمنع html/svg/xhtml بس
+  else if (kind==='file') body = mediaOk(m.media)
+    ? '<a class="chatfile" href="'+esc(String(m.media).replace(/[\u0000-\u0020]/g,''))+'" download="'+esc(m.fname||'ملف')+'">\u{1F4CE} '+esc(m.fname||'ملف')+'</a>'
+    : (m.media
+        // v254d: الميديا موجودة بس نوعها مش مسموح — نص واضح بدل زر ما بيعملش حاجة
+        ? '<span class="chatfile">\u{1F4CE} '+esc(m.fname||'ملف')+' — نوع مش مدعوم</span>'
+        : '<button type="button" class="chatfile" data-loadmedia="'+esc(m.id)+'">\u{1F4CE} '+esc(m.fname||'ملف')+' — اضغط للتحميل</button>');
   else if (kind==='voice'){
     var _cap = (!m.bot && m.text) ? ('<div class="vcap">'+esc(m.text)+'</div>') : '';
     var _v = m.media ? voiceHtml(m)
@@ -1486,7 +1492,8 @@ function msgHtml(m, me, delAttr, tapDm){
   var q = (m.reply && (m.reply.text || m.reply.name))
     ? '<div class="q" data-qid="'+esc(m.reply.id||'')+'"><span class="qn">'+esc(m.reply.name||'')+'</span><span class="qt">'+esc(qText(m.reply))+'</span></div>'
     : '';
-  var mph = bot ? '' : String(PHOTOS[m.uid]||'');
+  var safeMedia = mediaOk(m.media) ? String(m.media) : '';
+  var mph = bot ? '' : (/^data:image\/(?!svg)/i.test(String(PHOTOS[m.uid]||'')) ? String(PHOTOS[m.uid]) : '');
   var av = bot
     ? '<div class="av botav"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M12 3.2l1.9 5.1 5.1 1.9-5.1 1.9L12 17.2l-1.9-5.1L5 10.2l5.1-1.9z" fill="#fff"/><circle cx="18.4" cy="18.2" r="1.7" fill="#fff"/></svg></div>'
     : (mph?('<div class="av"><img src="'+esc(mph)+'" alt=""></div>'):'');
@@ -1506,6 +1513,18 @@ function msgHtml(m, me, delAttr, tapDm){
   '</div>';
 }
 
+// v254c: قايمة مسموحة مش ممنوعة — وبعد شيل المسافات وحروف التحكم، لأن المتصفح
+// بيتجاهلها في data: text/html بيتحول لـhtml حتى لو فيه مسافة أو سطر جديد
+function mediaOk(x){
+  var s = String(x||'').replace(/[\u0000-\u0020]/g,'');
+  // v254d: زوّدنا الأنواع الشائعة اللي كانت بتتبعت وتطلع زر ميت (zip ويندوز، rar، 7z، rtf، json، markdown)
+  // v254g: بدل vnd.* الواسعة (كانت بتدخل vnd.wap.xhtml+xml) — أنواع Office الصريحة بس
+  // v254j: أي نوع +xml (image/foo+xml وvnd.wap.xhtml+xml) بيتماشى كـXML في المتصفح — ممنوع
+  if (/\+xml/i.test(s.split(';')[0])) return false;
+  return /^data:(image\/(?!svg)|audio\/|video\/)/i.test(s)
+    || /^data:application\/(pdf|zip|octet-stream|msword|rtf|json|x-zip-compressed|x-rar-compressed|x-7z-compressed|vnd\.rar|vnd\.openxmlformats-officedocument\.[\w.+-]+|vnd\.ms-excel[\w.+-]*|vnd\.ms-powerpoint[\w.+-]*|vnd\.oasis\.opendocument\.[\w.+-]+);/i.test(s)
+    || /^data:text\/(plain|csv|markdown|x-markdown);/i.test(s);
+}
 function roomBubbles(list, delAttr, myName){
   if (!list || !list.length) return '<div class="msgs"><div class="empty">مفيش رسايل لسه. ابدأ انت.</div></div>';
   return '<div class="msgs">'+list.map(function(m){
@@ -1842,14 +1861,15 @@ function closeProfile(){
 }
 // جوه الدايره: الصورة لو موجودة، وإلا أيقونة شخص — مفيش حرف من الاسم
 function avInner(uid, px){
-  var ph = (uid && PHOTOS && PHOTOS[uid]) ? String(PHOTOS[uid]) : '';
+  // v254b: صورة البروفايل صورة بس — data:image من غير svg (svg بيتنفّذ في بعض المتصفحات)
+  var ph = (uid && PHOTOS && PHOTOS[uid] && /^data:image\/(?!svg)/i.test(String(PHOTOS[uid]).replace(/[\u0000-\u0020]/g,''))) ? String(PHOTOS[uid]) : '';
   if (ph) return '<img src="'+esc(ph)+'" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover;display:block">';
   var s = px||20;
   return '<svg viewBox="0 0 24 24" width="'+s+'" height="'+s+'" fill="none" stroke="#fbf7ec" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8.4" r="3.4"/><path d="M4.9 20c1.5-3.5 4.1-5.1 7.1-5.1s5.6 1.6 7.1 5.1"/></svg>';
 }
 function profAvatar(photo, name, size){
   var sz = size||56;
-  if (!photo) return '';
+  if (!photo || !/^data:image\/(?!svg)/i.test(String(photo))) return '';
   return '<img class="prof-img" style="width:'+sz+'px;height:'+sz+'px" src="'+esc(photo)+'" alt="">';
 }
 function viewProfile(){
@@ -2502,9 +2522,12 @@ function openRank(range){
 function audioSrc(audio, mime){
   var s = String(audio||'');
   if (!s) return '';
-  if (/^data:/i.test(s)) return s;
-  if (/^https?:/i.test(s)) return s;
-  return 'data:'+(mime||'audio/webm')+';base64,'+s;
+  // v254c: قايمة مسموحة بس، ومفيش https (مفيش أي حاجة في التطبيق بتكتب صوت برابط)
+  if (mediaOk(s)) return s;
+  // v254g: الـmime من الرسالة من غير فحص كان ممكن يطلع data:text/html
+  var mm = /^audio\//i.test(String(mime||'')) ? String(mime) : 'audio/webm';
+  if (/^[A-Za-z0-9+\/=]+$/.test(s)) return 'data:'+mm+';base64,'+s;
+  return '';
 }
 function playFail(e){
   var n = String((e&&e.name)||'');
@@ -4229,6 +4252,45 @@ function askAssistant(txt, kind, cls, extra){
 // عدّادي أنا في people (عشان ترتيبي يبان لباقي الجروب من غير ما حد يقرا سجلي)
 function syncTally(){ try{ if (S.token && S.role==='child') API.call('syncTally',{token:S.token}).catch(function(){}) }catch(e){} }
 
+/* ===== المراقب في غرفة مشرفين الجروب: نسخة السجل / الغياب =====
+   حصرية لغرفة المشرفين (CH.kind==='sup'). الصلاحية بتتحقق في السيرفر
+   (Cloud.supReport) كل طلب، والملف بيتعمل على جهاز اللي طلب وبيتحفظ من عنده هو.
+   مفيش ملف بيتحط في الشات، والرسالة اللي المراقب بيكتبها فيها نوع النسخة والعدد بس
+   — من غير أي اسم طفل ولا رابط. */
+var SUP_REQ_RE = /(ابعت|هات|عايز|عاوز|محتاج|نسخة|طلع|اعمل)/;
+function supBotSay(txt){
+  return chCall('supChatSend', {bot:true, text:String(txt||'').slice(0,170)}).catch(function(){ return null });
+}
+function supMaybeReport(txt){
+  var t = String(txt||'');
+  if (!SUP_REQ_RE.test(t)) return;
+  if (!/(سجل|السجل|غياب|الغياب|غايب|تقرير)/.test(t)) return;
+  var p = null;
+  try{ p = Cloud.supParseRequest(t) }catch(e){ p = null }
+  if (!p || !p.kind){
+    // طلب مش واضح: بنسأل بدل ما نطلّع تقرير غلط
+    supBotSay('مش فاهم — عايز نسخة السجل ولا نسخة الغياب؟ اكتب مثلًا: «ابعت السجل csv آخر أسبوع».');
+    return;
+  }
+  if (p.format === 'pdf'){
+    supBotSay('الـPDF مابيتعملش من هنا — المتاح csv أو txt. جرّب: «ابعت '+(p.kind==='log'?'السجل':'الغياب')+' csv».');
+    return;
+  }
+  var gid = CH.gid || S.groupId || '';
+  if (!gid) return;
+  toast('بجهّز النسخة…');
+  API.call('supReport', {token: bellToken(), groupId: gid, kind: p.kind, format: p.format, range: p.range}).then(function(r){
+    // تحقق عند التحميل: الرد لازم يكون للمجموعة المفتوحة دي بالظبط
+    if (!r || !r.ok || String(r.gid||'') !== String(gid)){ toast((r&&r.error)||'مش قادر أجهّز النسخة'); return }
+    var mime = (r.format==='csv') ? 'text/csv;charset=utf-8' : 'text/plain;charset=utf-8';
+    var blob = new Blob([String(r.content||'')], {type:mime});
+    var rangeAr = r.range==='week' ? 'آخر أسبوع' : (r.range==='month' ? 'الشهر' : 'النهاردة');
+    shareFile(blob, r.filename||('report.'+(r.format||'csv')), mime).then(function(how){
+      if (how === 'cancelled'){ toast('اتلغى'); return }
+      supBotSay('النسخة جاهزة عندك — '+(r.kind==='log'?'سجل':'غياب')+'، '+rangeAr+'، '+r.format+'، '+r.count+' سطر.');
+    }).catch(function(){ toast('مش قادر أطلع الملف هنا') });
+  }).catch(function(e){ toast((e&&e.message)||'مش قادر أجهّز النسخة') });
+}
 function sendMsg(){
   var el=$('msgInput'); if(!el) return;
   var txt=(el.value||'').trim();
@@ -4242,6 +4304,8 @@ function sendMsg(){
     REPLY=null; setReplyStrip();
     try{ sfxSend() }catch(e){}
     chPull(true);
+    // (v254) غرفة مشرفين الجروب بس: المراقب بيجهّز نسخة السجل/الغياب لصاحب الطلب على جهازه
+    if (CH.kind==='sup' && S.view==='chat'){ try{ supMaybeReport(txt) }catch(e){} }
     // مراقب يرد بس على سؤال عن الصلاة/السجل/الترتيب أو لو الكلام بيناديه بالاسم
     if (chSendName()==='chatSend' && qaMaybeLocal(txt)) askAssistant(txt, 'text');
   }).catch(function(e){ toast(e.message); if(el) el.value=txt });
@@ -4453,6 +4517,8 @@ function onFilePicked(ev){
   fr.onload=function(){
     var data=String(fr.result);
     if (data.length>450000){ toast('الملف كبير — جرّب ملف أصغر'); return }
+    // v254d: نرفض وقت الإرسال بدل ما نبعت ملف المشرف مش هيعرف يفتحه
+    if (!mediaOk(data)){ toast('نوع الملف ده مش مدعوم — جرّب PDF أو صورة أو ملف نصي'); return }
     toast('بيبعت الملف...');
     chCall(chSendName(), {kind:'file', media:data, fname:(file.name||'ملف').slice(0,60)}).then(function(r){
       if(!r||!r.ok){ toast((r&&r.error)||'الملف مبعتش'); return } chPull(true);
@@ -5387,7 +5453,15 @@ function obAdd(rec){
   var item={id:id, prayer:(rec&&rec.prayer)||'', text:String((rec&&rec.text)||'').slice(0,2000),
             mime:(rec&&rec.mime)||'', gid:(rec&&rec.gid)||'', at:Date.now()};
   var a=obRead(); a.push(item); obWrite(a);
-  try{ if (window.LDB && rec && rec.blob) LDB.put('rec_'+id, {blob:rec.blob, at:Date.now()}) }catch(e){}
+  try{
+    if (window.LDB && rec && rec.blob){
+      var _p=LDB.put('rec_'+id, {blob:rec.blob, at:Date.now()});
+      if (_p && _p.then) _p.then(function(v){
+        // v254b: lastErr مابيتصفّرش غير في obFlush، فأي فشل قديم كان بيطلّع رسالة كاذبة لكل put ناجح
+        if (v===null){ try{ toast('التسجيل اتحفظ من غير الصوت — التخزين على الجهاز مش متاح') }catch(e){} }
+      });
+    }
+  }catch(e){}
   return id;
 }
 function obRemove(id){
@@ -5401,16 +5475,18 @@ function obFlush(){
   OUTBOX.busy=true;
   var done=function(){ OUTBOX.busy=false; if (S.view==='home'){ try{ render() }catch(e){} } };
   // بنمشي على الطابور كله: عنصر فاشل مايعلّقش الباقي، وبعد ٥ محاولات بنسيبه
-  // المحاولة بتتحسب على الرفض النهائي بس (صلاحية/طلب غلط)، وفشل النت يستنى
   var bump=function(id){
     try{ obWrite(obRead().map(function(x){ if (x && x.id===id){ x.tries=(x.tries||0)+1; if (x.tries>=5) x.blocked=true } return x })) }catch(e){}
   };
   var isPermErr=function(msg){ return /permission|insufficient|مسموح|ناقص|مرفوض|invalid|argument|not-found/i.test(String(msg||'')) };
-  var i=0, moved=0, blocked=0;
+  // v254: حالات مش هتنجح بالتكرار — بنعلّمها blocked بدل ما نمسحها أو نعيد للأبد
+  var permanentSkip=function(k){ return k==='past-day' || k==='not-a-record' || k==='other-prayer' || k==='contradiction'; };
+  var i=0, moved=0, blocked=0, waiting=0;
   var next=function(){
     if (i>=a.length){
       if (moved){ try{ toast('اترفع '+moved+' تسجيل محفوظ — ربنا يتقبل') }catch(e){} ; if (isChatView()){ try{ loadHome(true) }catch(e){} } }
       if (blocked){ try{ toast('فيه '+blocked+' تسجيل مقدرش يترفع — التسجيل محفوظ على الجهاز، كلّم المشرف') }catch(e){} }
+      if (waiting){ try{ toast('فيه '+waiting+' تسجيل مستني — هنعيد المحاولة بعدين') }catch(e){} }
       done(); return;
     }
     var item=a[i++];
@@ -5418,8 +5494,26 @@ function obFlush(){
     if (item.blocked || (item.tries||0)>=5){ blocked++; next(); return }
     try{
       if (!window.LDB){ done(); return }
+      // v254: نصفّر آخر خطأ قبل القراءة. لو اتسجل خطأ بعدها، يبقى التخزين فشل لحظيًا
+      // والتسجيل لسه موجود — مش معنى إن القراءة رجّعت null إن مفيش تسجيل.
+      try{ LDB.lastErr=null }catch(e0){}
       LDB.get('rec_'+item.id).then(function(rec){
-        if (!rec || !rec.blob){ obRemove(item.id); next(); return }
+        if (window.LDB && LDB.lastErr){ waiting++; next(); return }
+        if (!rec || !rec.blob){
+          // v254b: الصوت ضاع من التخزين المحلي — لو النص موجود ارفعه بدل ما نمسح التسجيل
+          if (!item.text){ obRemove(item.id); next(); return }
+          API.call('voiceReport',{token:S.token, prayer:item.prayer, confirm:true, audio:'',
+            mime:item.mime||'audio/webm', text:item.text||'', noBless:true, groupId:item.gid||'',
+            at:(item.at||0)}).then(function(r){
+            if (r && r.ok && !r.skipped){ obRemove(item.id); moved++; next() }
+            else if (r && r.notyet){ next() }
+            else if (r && r.skipped && permanentSkip(r.skipped)){ bump(item.id); blocked++; next() }
+            else if (r && r.skipped){ bump(item.id); waiting++; next() }
+            else if (isPermErr(r && r.error)){ bump(item.id); next() }
+            else { next() }
+          }).catch(function(){ waiting++; next() });
+          return;
+        }
         var fr=new FileReader();
         fr.onloadend=function(){
           var b64=String(fr.result||'').split(',')[1]||'';
@@ -5428,14 +5522,17 @@ function obFlush(){
           API.call('voiceReport',{token:S.token, prayer:item.prayer, confirm:true, audio:(big?'':b64),
             mime:item.mime||'audio/webm', text:item.text||'', noBless:true, groupId:item.gid||'',
             at:(item.at||0)}).then(function(r){
-            if (r && r.ok){ obRemove(item.id); moved++; next() }
+            // v254: النجاح = مفيش skipped. أي رد فيه skipped معناه مفيش سطر اتكتب في السجل.
+            if (r && r.ok && !r.skipped){ obRemove(item.id); moved++; next() }
             else if (r && r.notyet){ next() }
+            else if (r && r.skipped && permanentSkip(r.skipped)){ bump(item.id); blocked++; next() }
+            else if (r && r.skipped){ bump(item.id); waiting++; next() }
             else if (isPermErr(r && r.error)){ bump(item.id); next() }
             else { next() }
-          }).catch(function(){ next() });
+          }).catch(function(){ waiting++; next() });
         };
         fr.readAsDataURL(rec.blob);
-      }).catch(function(){ next() });
+      }).catch(function(){ waiting++; next() });
     }catch(e){ next() }
   };
   next();
@@ -5810,3 +5907,4 @@ try{
 </script>
 </body>
 </html>
+

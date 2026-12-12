@@ -38,7 +38,7 @@ function seed(){
   store.set('members/u_owner', { role:'owner', name:'هاني' });
   store.set('members/u_sup', { role:'supervisor', name:'مشرف', groupIds:['g1'] });
   store.set('members/u_kid', { role:'child', name:'يوسف', groupId:'g1' });
-  store.set('groups/g1', { name:'جروب ١١ سنة' });
+  store.set('groups/g1', { name:'جروب ١١ سنة', isTest:true });
   store.set('groups/g2', { name:'جروب تاني' });
   store.set('groups/g1/children/c1', { name:'يوسف', uid:'u_kid' });
   store.set('groups/g1/children/c2', { name:'مريم', uid:'u_kid2' });

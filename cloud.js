@@ -569,16 +569,19 @@
         var nmv = (st && st.d.name) || (mem && mem.d.name) || '';
         var groupIds = (st && (st.d.groupIds||[])) || [];
         var gid = (mem && mem.d.groupId) || '';
+        var cid = (mem && mem.d.childId) || '';
         var sid = staffId || ((mem && mem.d.staffId) || '');
         var oldCode = String((st && st.d.code) || (mem && mem.d.code) || '');
+        if (role === 'child' && (!gid || !cid)) return {ok:false, error:'بيانات الطفل ناقصة'};
         var nc = '';
         for (var k=0;k<20;k++){ nc = String(Math.floor(100000 + Math.random()*900000)); if (nc !== oldCode) break }
         var payload = {role:role, name:nm(nmv), used:false, createdAt:Date.now(), by:uid, reset:true};
         if (role === 'supervisor'){ payload.groupIds = groupIds; if (sid) payload.staffId = sid; }
-        else { payload.groupId = gid; if (sid) payload.staffId = sid; }
+        else { payload.groupId = gid; payload.childId = cid; if (sid) payload.staffId = sid; }
         var batch = db.batch();
         batch.set(db.collection('codes').doc(nc), payload);
         if (st && sid) batch.update(db.collection('staff').doc(sid), {code:nc, used:false});
+        if (role === 'child' && gid && cid) batch.update(db.collection('groups').doc(gid).collection('children').doc(cid), {code:nc, used:false, uid:null});
         return batch.commit().then(function(){
           var jobs = [];
           // الريست بيمسح مستند الاسم عشان الشخص يقدر يعمل create جديد بكلمة السر الجديدة
@@ -589,11 +592,20 @@
             }).catch(function(){}));
           }
           if (oldCode) jobs.push(db.collection('codes').doc(oldCode).update({used:true, usedBy:'reset', usedAt:Date.now()}).catch(function(){}));
-          if (mem && mem.id) jobs.push(db.collection('members').doc(mem.id).update({code:nc, credRev:Date.now()}).catch(function(){}));
-          else if (sid) jobs.push(db.collection('members').where('staffId','==',sid).get().then(function(q){
-            var jj=[]; q.forEach(function(d){ jj.push(db.collection('members').doc(d.id).update({code:nc, credRev:Date.now()}).catch(function(){})) });
-            return Promise.all(jj);
-          }).catch(function(){ return null }));
+          if (role === 'child'){
+            if (gid && cid) jobs.push(db.collection('groups').doc(gid).collection('children').doc(cid).update({code:nc, used:false, uid:null}).catch(function(){}));
+            if (mem && mem.id) jobs.push(db.collection('members').doc(mem.id).delete().catch(function(){}));
+            if (cid) jobs.push(db.collection('members').where('childId','==',cid).get().then(function(q){
+              var jj=[]; q.forEach(function(d){ jj.push(db.collection('members').doc(d.id).delete().catch(function(){})) });
+              return Promise.all(jj);
+            }).catch(function(){ return null }));
+          } else {
+            if (mem && mem.id) jobs.push(db.collection('members').doc(mem.id).update({code:nc, credRev:Date.now()}).catch(function(){}));
+            else if (sid) jobs.push(db.collection('members').where('staffId','==',sid).get().then(function(q){
+              var jj=[]; q.forEach(function(d){ jj.push(db.collection('members').doc(d.id).update({code:nc, credRev:Date.now()}).catch(function(){})) });
+              return Promise.all(jj);
+            }).catch(function(){ return null }));
+          }
           return Promise.all(jobs).then(function(){
             Cloud.clearCache();
             return {ok:true, code:nc, name:nmv, role:role};
@@ -636,10 +648,11 @@
         // لو السجل فيه صوت خلاص، منلمسش حاجة.
         return ref.get().catch(function(){ return {exists:false, data:function(){ return null }} }).then(function(snap){
           var ex = (snap && snap.exists) ? (snap.data()||{}) : null;
-          if (ex && ex.audio) return {ok:true, time:ex.time||time, kept:true};
+          // v254b: صف missed مش «محفوظ» — الدوسة الجديدة لازم تصحّحه (كان بيرجّع kept ويفضل missed)
+          if (ex && ex.status !== 'missed') return {ok:true, time:ex.time||time, kept:true};
           var data = {uid:uid, childId:m.childId||'', name:m.name, groupId:gid, prayer:prayer,
                       time:time, date:todayKey(), status:statusOf(time,t,prayer),
-                      createdAt:(ex&&ex.createdAt)||Date.now()};
+                      createdAt:(ex && ex.createdAt) || Date.now()};
           return ref.set(data, {merge:true}).then(function(){
             return blessPost(gid, m, prayer, uid).then(function(){ return {ok:true, time:time} });
           });
@@ -1135,12 +1148,12 @@
   // سطوري أنا بس (القواعد بتسمح للطفل يقرا سطوره هو)
   function qaMyRows(gid, uid){
     return db.collection('groups').doc(gid).collection('log').where('uid','==',uid).limit(2000).get()
-      .then(function(q){ var a=[]; q.forEach(function(d){ a.push(qaRow(d)) }); return a })
+      .then(function(q){ var a=[]; q.forEach(function(d){ a.push(qaRow(d)) }); a.sort(function(x,y){ return ((y.date||'')+(y.time||'')) < ((x.date||'')+(x.time||'')) ? -1 : (((y.date||'')+(y.time||'')) > ((x.date||'')+(x.time||'')) ? 1 : 0) }); return a })
       .catch(function(){ return null });
   }
   // سطور الجروب كلها (للمشرف/المدير بس — القواعد بتسمح لهم)
   function qaGroupRows(gid, from){
-    return db.collection('groups').doc(gid).collection('log').where('date','>=',from).limit(2000).get()
+    return db.collection('groups').doc(gid).collection('log').where('date','>=',from).orderBy('date','desc').limit(2000).get()
       .then(function(q){ var a=[]; q.forEach(function(d){ a.push(qaRow(d)) }); return a })
       .catch(function(){ return null });
   }
@@ -1154,6 +1167,7 @@
   function qaCount(rows, from, to){
     var seen={}, n=0;
     (rows||[]).forEach(function(r){
+      if (!r || r.status==='missed') return;
       var d=String(r.date||''); if (d<from || d>to) return;
       var key=d+'|'+String(r.prayer||'');
       if (seen[key]) return; seen[key]=1; n++;
@@ -1597,11 +1611,11 @@
     if (!_inTxt && arg && arg.audio){
       return transcribeAudio(arg.audio, arg.mime).then(function(raw){
         var heardTxt = String(raw||'').replace(/\s+/g,' ').trim().slice(0,300);
-        if (!heardTxt) return {ok:true, answered:false, skipped:'empty-voice'};
+        if (!heardTxt) return {ok:false, answered:false, skipped:'empty-voice', error:'تعذّر تفريغ الصوت'};
         var a2 = {}; for (var k in arg){ a2[k] = arg[k] }
         a2.text = heardTxt;
         return Cloud.voiceReport(a2);
-      }).catch(function(){ return {ok:true, answered:false, skipped:'transcribe-failed'} });
+      }).catch(function(){ return {ok:false, answered:false, skipped:'transcribe-failed', error:'تعذّر تفريغ الصوت'} });
     }
     // اللي الكلام قاله الأول، وبعده اختيار الشخص. heard بتيجي من الكلام بس،
     // ولو الكلام مفيهوش صلاة مبنكتبش سطر من نفسنا — بنسأل الأول.
@@ -1619,13 +1633,15 @@
         return {ok:true, answered:true, answer:'التسجيل للطلاب بس — حسابك '+(m.role==='owner'?'مالك':(m.role==='manager'?'مدير مشرفين':'مشرف'))+'، فمفيش تسجيل.'};
       return adhanTimes().then(function(t){
         var time = nowHM();
+        var recDay = todayKey();
         // (v252) الطابور بيرفع متأخر: الوقت المعتبر هو وقت الكلام مش وقت الرفع،
         // وإلا تسجيل اتقال في العصر واترفع في المغرب يتكتب على المغرب.
         if (arg && arg.at){
           var _ts = Number(arg.at)||0;
-          if (_ts>0 && (Date.now()-_ts) < 24*3600*1000){
+          if (_ts>0 && (Date.now()-_ts) < 7*24*3600*1000){
             var _d = new Date(_ts);
             time = ('0'+_d.getHours()).slice(-2)+':'+('0'+_d.getMinutes()).slice(-2);
+            recDay = _d.getFullYear()+'-'+('0'+(_d.getMonth()+1)).slice(-2)+'-'+('0'+_d.getDate()).slice(-2);
           }
         }
         // قاعدة هاني: الصلاة صاحبة الوقت بس. أي اسم صلاة تانية في الكلام بيتجاهل،
@@ -1710,7 +1726,8 @@
             if (!_vrFin) return {ok:true, answered:false, skipped:'no-verb'};
             neg = (_vrFin === 'neg');
           }
-          return voiceLog(m, gid, t, time, prayer, said, neg, arg, cur, heard);
+          var aDay = Object.assign({}, arg, {recDay: recDay});
+          return voiceLog(m, gid, t, time, prayer, said, neg, aDay, cur, heard);
         });
       });
     });
@@ -1718,6 +1735,14 @@
   function voiceLog(m, gid, t, time, prayer, said, neg, arg, cur, heard){
     var uid = arg && arg.token;
     var parsed = arg && arg.parsedPrayer;
+    var logDay = (arg && arg.recDay) || todayKey();
+    if (!arg || !arg.recDay){
+      var _vts = Number((arg && arg.at)||0);
+      if (_vts>0 && (Date.now()-_vts) < 7*24*3600*1000){
+        var _vd = new Date(_vts);
+        logDay = _vd.getFullYear()+'-'+('0'+(_vd.getMonth()+1)).slice(-2)+'-'+('0'+_vd.getDate()).slice(-2);
+      }
+    }
     // حارس أخير: مفيش كتابة في السجل من غير جملة تسجيل صريحة، ومفيش كتابة من سؤال.
     // أي مسار جديد يستدعي voiceLog بيعدّي من هنا.
     var _guardTxt = String((arg && arg.text)||'');
@@ -1725,16 +1750,16 @@
       return Promise.resolve({ok:false, skipped:'not-a-record'});
     {
         // نفس قاعدة submitPrayer: مينفعش تسجل صلاة لسه ما جاءش وقتها
-        if (t && t[prayer] && time < t[prayer])
+        if (logDay === todayKey() && t && t[prayer] && time < t[prayer])
           return {ok:false, notyet:true, error:'وقت '+prayerAr(prayer)+' لسه مجاش ('+t[prayer]+')'};
-        var ref = db.collection('groups').doc(gid).collection('log').doc(uid+'_'+todayKey()+'_'+prayer);
+        var ref = db.collection('groups').doc(gid).collection('log').doc(uid+'_'+logDay+'_'+prayer);
         return ref.get().catch(function(){ return null }).then(function(d){
           // لو الوقت نفسه محدّد الصلاة (cur) مفيش أي سؤال — بنكتب على طول.
           // السؤال بيفضل بس لو إحنا مش في وقت صلاة معروف والكلام مفيهوش صلاة.
           if (!(d && d.exists) && !cur && !heard && !(arg && arg.confirm))
             return {ok:false, needConfirm:true, suggest:prayer, error:'مفيش صلاة واضحة في الكلام'};
           var row = (d && d.exists) ? d.data() : {uid:uid, childId:m.childId||'', name:m.name, groupId:gid,
-            prayer:prayer, time:time, date:todayKey(), status:statusOf(time,t,prayer), createdAt:Date.now()};
+            prayer:prayer, time:time, date:logDay, status:statusOf(time,t,prayer), createdAt:Date.now()};
           // النفي بيتفهم: «ما صليتش العشاء» معناها ما صلّاش، مش صلّى
           if (neg) row.status = 'missed';
           else if (row.status === 'missed') row.status = statusOf(time,t,prayer);
@@ -1858,6 +1883,10 @@
                        media:(lite?'':(r.media||'')), hasMedia:(lite?hasM:false), dur:r.dur||'', fname:r.fname||'',
                        uid:r.uid||'', seen:r.seen||[], reply:r.reply||null, fwd:r.fwd||null, to:r.to||'', prayer:r.prayer||''}) });
           if (list.length) last = list[list.length-1].ts||0;
+          // v254: آخر ts شافه الجهاز في الغرفة — الشات بيستخدمه عشان ما يعملش
+          // رسالة ts بتاعها ورا آخر رسالة (كانت بتضيع من المزامنة التزايدية)
+          // v254b: سقف ساعة — ts مزوّر أو ساعة جهاز قدّام مايرفعش آخر ts للكل
+          try{ if (last && last > _lastChatTs && last <= Date.now()+3600000) _lastChatTs = last; }catch(e){}
           return {ok:true, messages:list, more:list.length===CHAT_PAGE, last:last};
         });
     });
@@ -1974,6 +2003,8 @@
       }).catch(function(){ return {ok:false, error:'مواعيد اليوم مش متاحة'} });
     });
   };
+  // v254: آخر ts بعتناه من الجهاز ده — عشان الساعة اللي ورا ما تعملش رسايل مش هتظهر
+  var _lastChatTs = 0;
   Cloud.chatSend = function(arg){
     var uid = arg && arg.token;
     var kind = String((arg&&arg.kind)||'text');
@@ -1984,7 +2015,12 @@
     if (media && media.length > 800000) return Promise.resolve({ok:false, error:'الملف كبير — جرّب حاجة أصغر'});
     if (txt && hasLink(txt)) return Promise.resolve({ok:false, error:'ممنوع تبعت روابط في الغرفة'});
     return requireMember(uid).then(function(m){
-      var d = {name:m.name, text:txt, time:nowHM(), ts:Date.now(), uid:uid, role:m.role, kind:kind, seen:[]};
+      // v254: ts من ساعة الجهاز. جهاز ساعته ورا آخر رسالة في الغرفة بيعمل رسايل
+      // مش هتظهر في المزامنة التزايدية (after). فبنخلي ts دايمًا بعد آخر ts معروف.
+      var _tsNow = Date.now();
+      if (_lastChatTs && _tsNow <= _lastChatTs) _tsNow = _lastChatTs + 1;
+      _lastChatTs = _tsNow;
+      var d = {name:m.name, text:txt, time:nowHM(), ts:_tsNow, uid:uid, role:m.role, kind:kind, seen:[]};
       var rp = cleanReply(arg && arg.reply); if (rp) d.reply = rp;
       if (arg && arg.fwd) { var _f=arg.fwd, _o={}; if (_f.n) _o.n=String(_f.n).slice(0,40); if (_f.g) _o.g=String(_f.g).slice(0,40); if (_o.n || _o.g) d.fwd=_o; }
       if (arg && arg.to) d.to = String(arg.to).slice(0,80);
@@ -2221,6 +2257,16 @@
     return requireMember(uid).then(function(m){
       if (!(isAdminRole(m.role) || (m.role==='supervisor' && (m.groupIds||[]).indexOf(gid)>-1)))
         throw new Error('المجموعة دي مش تحت إشرافك');
+      // (v254) رسالة المراقب: نص تأكيد قصير بس، من غير أسماء ولا بيانات —
+      // والقواعد بتتحقق من نفس الشكل، فمفيش حد يقدر يزوّر رسالة أطول أو بمحتوى تاني.
+      if (arg && arg.bot === true){
+        var bt = String((arg&&arg.text)||'').replace(/\s+/g,' ').trim().slice(0,180);
+        if (!bt) return Promise.resolve({ok:false, error:'الرسالة فاضية'});
+        if (hasLink(bt)) return Promise.resolve({ok:false, error:'ممنوع روابط'});
+        return db.collection('groups').doc(gid).collection('supchat').add({
+          name:'مراقب', uid:'app', bot:true, kind:'report', text:bt, time:nowHM(), ts:Date.now(), seen:[]
+        }).then(function(){ return {ok:true, bot:true} });
+      }
       var d = {name:m.name, text:txt, time:nowHM(), ts:Date.now(), uid:uid, role:m.role, kind:kind, seen:[]};
       var rp = cleanReply(arg && arg.reply); if (rp) d.reply = rp;
       if (arg && arg.fwd) { var _f=arg.fwd, _o={}; if (_f.n) _o.n=String(_f.n).slice(0,40); if (_f.g) _o.g=String(_f.g).slice(0,40); if (_o.n || _o.g) d.fwd=_o; }
@@ -2249,6 +2295,115 @@
       return db.collection('groups').doc(gid).collection('supchat').doc(id).delete()
         .then(function(){ return {ok:true} });
     });
+  };
+
+  /* ---------- نسخة السجل / الغياب من غرفة المشرفين (v254) ----------
+     المراقب في غرفة المشرفين: المشرف بيطلب نسخة، والسيرفر بيتأكد من صلاحيته على
+     المجموعة دي تحديدًا (كل طلب) ويرجّع بيانات المجموعة دي بس. الملف بيتعمل على
+     جهاز اللي طلب — مفيش نسخة بتتبعت لحد تاني ومفيش بيانات بتتحفظ في الشات. */
+  var SUP_FMT = ['csv','txt'];
+  var SUP_KIND = ['log','absence'];
+  function supCsv(rows){
+    var lines = [['الاسم','اليوم','الصلاة','الوقت','الحالة'].join(',')];
+    rows.forEach(function(r){
+      lines.push([r.name, r.date, r.prayerAr||r.prayer||'', r.time||'', r.statusAr||r.status||''].map(function(c){
+        return '"' + String(c==null?'':c).replace(/"/g,'""') + '"';
+      }).join(','));
+    });
+    return '\ufeff' + lines.join('\r\n');
+  }
+  function supTxt(rows, title){
+    var out = [title, ''];
+    rows.forEach(function(r){ out.push([r.name, r.date, r.prayerAr||r.prayer||'', r.time||'', r.statusAr||r.status||''].join(' | ')) });
+    return out.join('\n');
+  }
+  // تحليل طلب المشرف: بيرجّع النوع/الصيغة/المدة. لو الطلب مش واضح النوع بيرجع فاضي
+  // عشان ما نطلعش تقرير غلط — العميل بيسأل سؤال توضيحي بدل ما يصدّر حاجة.
+  Cloud.supParseRequest = function(text){
+    var n = String(text||'').replace(/\s+/g,' ').trim();
+    var out = {kind:'', format:'csv', range:'day'};
+    // «تقرير» لوحدها مش نوع — لازم يقول سجل ولا غياب، عشان ما نطلّعش تقرير غلط
+    var hasLog = /(سجل|السجل|صلوات)/.test(n);
+    var hasAbs = /(غياب|الغياب|غايب|غيابهم|ماحضروش|ما حضروش|محدش سجل)/.test(n);
+    if (hasLog && !hasAbs) out.kind = 'log';
+    else if (hasAbs && !hasLog) out.kind = 'absence';
+    if (/(pdf|بيدي اف|بي دي اف)/i.test(n)) out.format = 'pdf';
+    else if (/(txt|نص|تكست)/i.test(n)) out.format = 'txt';
+    else if (/(csv|اكسل|إكسل|excel|شيت)/i.test(n)) out.format = 'csv';
+    if (/(اسبوع|أسبوع|الاسبوع|الأسبوع|٧ ايام|7 ايام)/.test(n)) out.range = 'week';
+    else if (/(شهر|الشهر)/.test(n)) out.range = 'month';
+    return out;
+  };
+  Cloud.supReport = function(arg){
+    var uid = arg && arg.token, gid = String((arg&&arg.groupId)||'');
+    var kind = String((arg&&arg.kind)||'').toLowerCase();
+    var fmt = String((arg&&arg.format)||'csv').toLowerCase();
+    var range = String((arg&&arg.range)||'day').toLowerCase();
+    if (!gid) return Promise.resolve({ok:false, error:'مفيش مجموعة محددة'});
+    // النوع لازم يكون صريح — مفيش تخمين، عشان طلب مش واضح ما يطلعش تقرير غلط
+    if (SUP_KIND.indexOf(kind) < 0) return Promise.resolve({ok:false, error:'مش فاهم المطلوب — سجل ولا غياب؟'});
+    if (SUP_FMT.indexOf(fmt) < 0) return Promise.resolve({ok:false, error:'الصيغة دي مش مدعومة — المتاح csv أو txt'});
+    if (['day','week','month'].indexOf(range) < 0) range = 'day';
+    return requireMember(uid).then(function(m){
+      // نفس فحص الغرفة بالحرف، وبيتعاد كل طلب
+      var supOk = (m.role==='supervisor' && (m.groupIds||[]).indexOf(gid) > -1);
+      if (!(isAdminRole(m.role) || supOk)) throw new Error('المجموعة دي مش تحت إشرافك');
+      var rg = logRangeDates(range);
+      return Promise.all([
+        db.collection('groups').doc(gid).collection('log').where('date','>=',rg.from).orderBy('date','desc').limit(2000).get(),
+        db.collection('groups').doc(gid).collection('children').get(),
+        kind==='absence' ? adhanTimes().catch(function(){ return null }) : Promise.resolve(null)
+      ]).then(function(res){
+        var rows=[], kids=[];
+        res[0].forEach(function(d){ var r=d.data()||{}; rows.push(r) });
+        res[1].forEach(function(d){ var c=d.data()||{}; kids.push({id:d.id, name:nm(c.name||''), uid:c.uid||''}) });
+        var kidName = function(r){
+          for (var i=0;i<kids.length;i++){ if (kids[i].id===r.childId || (r.uid && kids[i].uid===r.uid)) return kids[i].name }
+          return nm(r.name||'');
+        };
+        var stAr = function(st){ return st==='ontime'?'في الوقت':(st==='late'?'متأخرة':(st==='missed'?'ما صلّاش':'')) };
+        var out=[];
+        if (kind==='log'){
+          rows.forEach(function(r){
+            out.push({name:kidName(r), date:r.date||'', prayer:r.prayer||'', prayerAr:prayerAr(r.prayer),
+                      time:r.time||'', status:r.status||'', statusAr:stAr(r.status)});
+          });
+        } else {
+          // الغياب = صلاة وقتها دخل ومفيش ليها سطر. الأطفال بس، والمجموعة دي بس.
+          // نفس تعريف شيت التطبيق بالحرف (daySheet): «فاتت» = خرج وقت الصلاة (windowEnd)
+          // ومفيش ليها سطر. فالفجر مايتحسبش غياب قبل ما يخلص وقته، زي الشيت بالظبط.
+          var t = res[2];
+          if (!t) throw new Error('مواعيد الأذان مش متاحة دلوقتي — جرّب تاني');
+          var ends = prayerEnds(t);
+          var have={};
+          rows.forEach(function(r){
+            var k = String(r.childId || '') || ('u:'+String(r.uid||'')) || ('n:'+String(r.name||''));
+            have[k+'|'+(r.date||'')+'|'+String(r.prayer||'')]=1;
+          });
+          var now = nowHM(), today = todayKey(), dates=[];
+          var d0=new Date(rg.from+'T00:00:00'), d1=new Date(rg.to+'T00:00:00');
+          for (var dd=new Date(d0); dd<=d1; dd.setDate(dd.getDate()+1)) dates.push(ymd(dd));
+          dates.forEach(function(day){
+            PRAYER_LIST.forEach(function(pl){
+              var end = ends ? ends[pl.key] : '';
+              if (!end) return;
+              if (day===today && !(now >= end)) return;   // وقته لسه ما خلصش
+              kids.forEach(function(k){
+                var key = String(k.id||'')+'|'+day+'|'+pl.key;
+                if (have[key] || have[('u:'+String(k.uid||''))+'|'+day+'|'+pl.key] || have[('n:'+String(k.name||''))+'|'+day+'|'+pl.key]) return;
+                out.push({name:k.name, date:day, prayer:pl.key, prayerAr:pl.label, time:'', status:'absent', statusAr:'مفيش تسجيل'});
+              });
+            });
+          });
+        }
+        out = out.slice(0, 800);
+        var title = (kind==='log' ? 'سجل الصلوات' : 'الغياب') + ' — ' + rg.from + ' إلى ' + rg.to;
+        var content = (fmt==='csv') ? supCsv(out) : supTxt(out, title);
+        return {ok:true, gid:gid, kind:kind, format:fmt, range:range, from:rg.from, to:rg.to,
+                filename:(kind==='log'?'سجل-':'غياب-')+rg.from+'_'+rg.to+'.'+fmt,
+                count:out.length, content:content, title:title};
+      });
+    }).catch(function(e){ return {ok:false, error:(e&&e.message)||'مش قادر أجهّز النسخة'} });
   };
 
   /* ---------- الغرفة الإدارية ---------- */
@@ -2614,7 +2769,51 @@
           if (k in clean) merged[k] = clean[k];
           else if (old[k] != null) merged[k] = old[k];
         });
-        return ref.update({templates:merged}).then(function(){ return {ok:true, templates:merged} });
+        // v254f: نصوص الأذان المسموحة — القواعد بتشترط إن نص رسالة الأذان يكون واحد منهم،
+        // فمفيش عضو يكتب نص من عنده. الجروبات اللي ماحفظتش قوالب بتقع على النصوص الافتراضية في القواعد.
+        var adhanOk = [];
+        PRAYER_KEYS.forEach(function(k){
+          // v254l: merged ممكن ييجي من old (قالب متخزن كنص) — لازم tplList
+          tplList(merged, k).forEach(function(x){
+            var s2 = String(x||'').replace(/\s+/g,' ').trim().slice(0,200);
+            if (s2 && adhanOk.indexOf(s2) < 0 && adhanOk.length < 40) adhanOk.push(s2);
+          });
+        });
+        return ref.update({templates:merged, adhanOk:adhanOk}).then(function(){ return {ok:true, templates:merged} });
+      });
+    });
+  };
+
+  // v254k: تعبئة adhanOk من القوالب — بتستخدم tplList (بتقبل نص أو مصفوفة) وبتعد النجاح الحقيقي
+  function fillAdhanOk(querySnap){
+    var okN = 0;
+    var jobs = [];
+    querySnap.forEach(function(d){
+      var tpl = (d.data()||{}).templates || {};
+      var arr = [];
+      PRAYER_KEYS.forEach(function(k){
+        tplList(tpl, k).forEach(function(x){
+          var s2 = String(x||'').replace(/\s+/g,' ').trim().slice(0,200);
+          if (s2 && arr.indexOf(s2) < 0 && arr.length < 40) arr.push(s2);
+        });
+      });
+      // v254m: المقارنة الأول — لو القوالب اتفضّت لازم adhanOk يتفضّى كمان
+      var cur = (d.data()||{}).adhanOk;
+      if (Array.isArray(cur) && cur.length === arr.length && cur.every(function(v,i){ return v===arr[i] })){ okN++; return }
+      if (!arr.length && !(cur && cur.length)) return;
+      jobs.push(d.ref.update({adhanOk:arr}).then(function(){ okN++ }).catch(function(){ return null }));
+    });
+    return Promise.all(jobs).then(function(){ return okN });
+  }
+  var _ADHAN_MIGRATED = false;
+  // v254g: مرة واحدة بس — بيملا adhanOk للجروبات اللي عندها قوالب قديمة (كانت هتفقد الأذان المخصص)
+  Cloud.migrateAdhanOk = function(arg){
+    var uid = arg && arg.token;
+    return requireMember(uid).then(function(m){
+      if (m.role !== 'owner') throw new Error('للمالك بس');
+      return db.collection('groups').get().then(function(q){
+        var done = 0;
+        return fillAdhanOk(q).then(function(n){ done = n; return {ok:true, groups:done} });
       });
     });
   };
@@ -2636,7 +2835,9 @@
           var dayNum = parseInt(String(day).replace(/-/g,''), 10) || 0;
           return Promise.all(due.map(function(k){
             var list = tplList(tpl,k);
-            var txt = (list.length ? list[dayNum % list.length] : '') || ('حان وقت صلاة '+PRAYER_AR[k]+' - صلّي وسجّل');
+            // v254g: نفس تطبيع adhanOk بالحرف — وإلا القاعدة ترفض النص
+            var txt = String((list.length ? list[dayNum % list.length] : '') || ('حان وقت صلاة '+PRAYER_AR[k]+' - صلّي وسجّل'))
+              .replace(/\s+/g,' ').trim().slice(0,200);
             return col.doc('adhan_'+k+'_'+day).set({
               uid:'app', bot:true, kind:'adhan', prayer:k, day:day,
               name:'صلاتي حياتي', text:txt, time:t[k], ts:Date.now()
@@ -2654,6 +2855,11 @@
     return requireMember(uid).then(function(m){
       if (m.role==='child') throw new Error('مش مسموح');
       var admin = isAdminRole(m.role);
+      // v254k: مرة واحدة في الجلسة — الإدارة بتفتح اللوحة فبنمللا adhanOk للجروبات القديمة
+      if (admin && !_ADHAN_MIGRATED){
+        _ADHAN_MIGRATED = true;
+        db.collection('groups').get().then(function(q){ return fillAdhanOk(q) }).catch(function(){});
+      }
       // المدير بيقرا كل المجموعات وكل الطاقم. المشرف بيقرا مجموعاته هو بس (باليـ id)
       function groupRow(id, data){
         var x = data || {};
@@ -2932,6 +3138,7 @@
       }
     });
     clean.forEach(function(r){
+      if (r.status==='missed') return;
       var k=kidOf(r); if (!k) return;
       k.total++; if (r.status==='ontime') k.ontime++; else k.late++;
       k.days[r.date]=1;
@@ -2989,7 +3196,7 @@
       groupAccess(m, gid);
       var rg=logRangeDates(range);
       return Promise.all([
-        db.collection('groups').doc(gid).collection('log').where('date','>=',rg.from).limit(2000).get(),
+        db.collection('groups').doc(gid).collection('log').where('date','>=',rg.from).orderBy('date','desc').limit(2000).get(),
         db.collection('groups').doc(gid).collection('children').get()
       ]).then(function(res){
         var rows=[], kids=[];
@@ -2997,7 +3204,7 @@
           rows.push({id:d.id, name:r.name, prayer:r.prayer, time:r.time, status:r.status, text:r.text||'',
                      hasAudio:!!r.audio, date:r.date, childId:r.childId||'', uid:r.uid||''}) });
         res[1].forEach(function(d){ kids.push({id:d.id, name:d.data().name, gid:gid, uid:d.data().uid||''}) });
-        rows.sort(function(a,b){ return ((b.date||'')+(b.time||'')) < ((a.date||'')+(a.time||'')) ? -1 : 1 });
+        rows.sort(function(a,b){ return ((b.date||'')+(b.time||'')) < ((a.date||'')+(a.time||'')) ? -1 : (((b.date||'')+(b.time||'')) > ((a.date||'')+(a.time||'')) ? 1 : 0) });
         var st=buildStats(kids, rows, rg);
         var out={ok:true, rows:rows, range:range, from:rg.from, to:rg.to, stats:st.list, daysTotal:st.daysTotal, children:kids};
         // قاعدة هاني: شيت اليوم فيه كل أطفال الجروب دايمًا — مين صلّى ومين ما صلّاش.
@@ -3027,6 +3234,7 @@
           var rows=[], kids=[];
           res[0].forEach(function(d){ var r=d.data(); rows.push({childId:r.childId||'', uid:r.uid||'', name:r.name||'',
             prayer:r.prayer||'', time:r.time||'', status:r.status||'', date:r.date||'', hasAudio:!!r.audio}) });
+          rows.sort(function(a,b){ return ((b.date||'')+(b.time||'')) < ((a.date||'')+(a.time||'')) ? -1 : (((b.date||'')+(b.time||'')) > ((a.date||'')+(a.time||'')) ? 1 : 0) });
           res[1].forEach(function(d){ kids.push({id:d.id, name:d.data().name, gid:gid, uid:d.data().uid||''}) });
           var sheet = daySheet(kids, rows, t, todayKey());
           // خصوصية: أسماء الأطفال مابتطلعش لجروك — بنبعت «طفل ١/٢/٣» ونرجّع الأسماء هنا.
@@ -3072,10 +3280,15 @@
       if (!gid) throw new Error('الجروب مش محدد');
       groupAccess(m, gid);
       var gRef = db.collection('groups').doc(gid);
-      return Promise.all([
-        gRef.collection('log').get(),
-        gRef.collection('chat').get()
-      ]).then(function(res){
+      // v254: التنضيف لجروب تجريبي بس — قبل كده كان بيمسح سجلات أي جروب
+      return gRef.get().then(function(gd){
+        var gv = (gd && gd.exists) ? (gd.data()||{}) : {};
+        if (gv.isTest !== true) throw new Error('التنضيف للجروبات التجريبية بس (isTest)');
+        return Promise.all([
+          gRef.collection('log').get(),
+          gRef.collection('chat').get()
+        ]);
+      }).then(function(res){
         var ids = [], logN = 0, botN = 0;
         res[0].forEach(function(d){ ids.push(['log', d.id]); logN++ });
         res[1].forEach(function(d){
@@ -3122,7 +3335,7 @@
         var rg=logRangeDates(range);
         return Promise.all(ids.map(function(gid){
           return Promise.all([
-            db.collection('groups').doc(gid).collection('log').where('date','>=',rg.from).limit(2000).get(),
+            db.collection('groups').doc(gid).collection('log').where('date','>=',rg.from).orderBy('date','desc').limit(2000).get(),
             db.collection('groups').doc(gid).collection('children').get(),
             db.collection('groups').doc(gid).get()
           ]).then(function(res){
@@ -3134,6 +3347,7 @@
         })).then(function(parts){
           var kids=[], rows=[];
           parts.forEach(function(p){ kids=kids.concat(p.kids); rows=rows.concat(p.rows) });
+          rows.sort(function(a,b){ return ((b.date||'')+(b.time||'')) < ((a.date||'')+(a.time||'')) ? -1 : (((b.date||'')+(b.time||'')) > ((a.date||'')+(a.time||'')) ? 1 : 0) });
           var st=buildStats(kids, rows, rg);
           // الأطفال بيقروا ترتيبهم من العدّادات؛ بنحدّثها هنا وإحنا أصلاً قارين السطور
           qaTallyRefresh(null, kids, rows).catch(function(){});
@@ -3263,10 +3477,25 @@
         if (!d.exists) throw new Error('الطفل مش موجود');
         var c = d.data();
         return newCode().then(function(code){
+          var oldCode = String(c.code || '');
+          var oldUid = String(c.uid || '');
           var batch = db.batch();
           batch.update(d.ref, {code:code, used:false, uid:null});
           batch.set(db.collection('codes').doc(code), {role:'child', name:c.name, groupId:d.ref.parent.parent.id, childId:childId, used:false, createdAt:Date.now(), by:uid});
-          return batch.commit().then(function(){ return {ok:true, name:c.name, code:code} });
+          return batch.commit().then(function(){
+            var jobs = [];
+            if (oldCode && oldCode !== code){
+              // v254b: المشرف مش مسموح له يعلّم الكود مستخدم (القاعدة بتطلب usedBy == auth.uid)،
+              // فالرفض كان بيتبلع والكود القديم يفضل شغال. الحذف مسموح للمشرف لكود طفل جروبه.
+              jobs.push(db.collection('codes').doc(oldCode).update({used:true, usedBy:'replaced', usedAt:Date.now()})
+                .catch(function(){ return db.collection('codes').doc(oldCode).delete() })
+                .catch(function(){}));
+            }
+            if (oldUid){
+              jobs.push(db.collection('members').doc(oldUid).delete().catch(function(){}));
+            }
+            return Promise.all(jobs).then(function(){ return {ok:true, name:c.name, code:code} });
+          });
         });
       });
     });
@@ -3340,8 +3569,13 @@
         var c = d.data() || {};
         var batch = db.batch();
         batch.delete(d.ref);
-        batch.update(db.collection('groups').doc(gid), {kidsCount: firebase.firestore.FieldValue.increment(-1)});
-        return batch.commit().then(function(){
+        // v254: العدّاد ما ينزلش تحت الصفر — increment(-1) على صفر بيرجّع -1
+        // والقاعدة بترفض السالب فالدفعة كلها بتفشل (المشرف ما يقدرش يمسح طفل)
+        return db.collection('groups').doc(gid).get().catch(function(){ return null }).then(function(gd){
+          var kc = (gd && gd.exists) ? Number((gd.data()||{}).kidsCount||0) : 0;
+          if (kc > 0) batch.update(db.collection('groups').doc(gid), {kidsCount: firebase.firestore.FieldValue.increment(-1)});
+          return batch.commit();
+        }).then(function(){
           // مسح الكود للمالك/المدير بس — للمشرف بيفشل بهدوء ومش بيلغي الحذف
           if (c.code) db.collection('codes').doc(String(c.code)).delete().catch(function(){});
           // من غير مسح عضويته، حسابه يفضل قادر يقرا سجلات المجموعة
@@ -3463,7 +3697,9 @@
     Cloud.groupData = function(a){ return memoCall('group:'+((a&&a.groupId)||''), 300000, function(){ return _group(a) }) };
     Cloud.groupLog = function(a){ return memoCall('log:'+((a&&a.groupId)||'')+':'+((a&&a.range)||'day'), 60000, function(){ return _log(a) }) };
     Cloud.rank = function(a){ return memoCall('rank:'+((a&&a.token)||'')+':'+((a&&a.range)||'month'), 60000, function(){ return _rank(a) }) };
-    var WRITES = ['addGroup','addChild','delChild','moveChild','newChildCode','addSupervisor','assignSupervisor','addManager','markPrayer','saveTemplates','chatSend','dmSend','inboxPull','supChatSend','staffSend','adminChatSend','chatDelete','supChatDelete','staffDelete','adminChatDelete','postAdhan','exportSheet'];
+    // v254: أسماء الدوال الحقيقية — كان فيها delChild وmarkPrayer وexportSheet
+    // اللي مش موجودة، فالكاش مكانش بيتفضّى بعد الكتابة والشاشة تفضل قديمة
+    var WRITES = ['addGroup','addChild','deleteChild','moveChild','newChildCode','addSupervisor','assignSupervisor','addManager','saveTemplates','submitPrayer','attachAudio','setMyName','chatSend','dmSend','inboxPull','supChatSend','staffSend','adminChatSend','chatDelete','supChatDelete','staffDelete','adminChatDelete','postAdhan','sheetSummary','renameGroup','archiveGroup','renameMember','deleteStaff','deleteMyAccount','cleanTest'];
     WRITES.forEach(function(n){
       var f = Cloud[n]; if (typeof f !== 'function') return;
       Cloud[n] = function(a){ Cloud.clearCache(); return f(a) };
@@ -3502,3 +3738,4 @@
     });
   })();
 })();
+

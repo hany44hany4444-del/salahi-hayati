@@ -41,8 +41,10 @@ service cloud.firestore {
         && resource.data.get('used', false) == false
         && request.resource.data.used == true
         && request.resource.data.get('usedBy', '') == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used','usedBy','usedAt','groupIds']);
-      allow update: if isAdmin();
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used','usedBy','usedAt']);
+      // v254c: المدير مايغيّرش role الكود — كان يقدر يحوّل كود مشرف لمالك ويدخل بيه
+      allow update: if role() == 'owner'
+        || (isAdmin() && request.resource.data.get('role', '') == resource.data.get('role', ''));
       // المالك والمديرين يحذفوا أي كود، وصاحب الكود يقدر يحذف كوده هو (حذف حسابي)
       allow delete: if isAdmin()
         || (signedIn() && code == me().get('code', ''))
@@ -60,13 +62,30 @@ service cloud.firestore {
         && (
           (exists(/databases/$(db)/documents/codes/$(request.resource.data.code))
             && get(/databases/$(db)/documents/codes/$(request.resource.data.code)).data.get('used', false) == false
-            && get(/databases/$(db)/documents/codes/$(request.resource.data.code)).data.role == request.resource.data.role)
+            && get(/databases/$(db)/documents/codes/$(request.resource.data.code)).data.role == request.resource.data.role
+            // v254: الحقول بتتطابق مع مستند الكود نفسه — قبل كده كان أي حد بكود طفل
+            // يقدر يكتب groupId/childId بتاع جروب تاني
+            && request.resource.data.get('groupId', '') == get(/databases/$(db)/documents/codes/$(request.resource.data.code)).data.get('groupId', '')
+            && request.resource.data.get('childId', '') == get(/databases/$(db)/documents/codes/$(request.resource.data.code)).data.get('childId', '')
+            // v254b: كود المشرف/المدير شايل groupIds وstaffId — لازم يتطابقوا هم كمان،
+            // وإلا أي حد معاه كود مشرف يكتب groupIds لأي جروب ويشوف سجلات أطفاله
+            && request.resource.data.get('groupIds', []) == get(/databases/$(db)/documents/codes/$(request.resource.data.code)).data.get('groupIds', [])
+            && request.resource.data.get('staffId', null) == get(/databases/$(db)/documents/codes/$(request.resource.data.code)).data.get('staffId', null)
+            // v254: الكود لازم يتعلّم مستخدم في نفس العملية (مرة واحدة فعلاً)
+            && getAfter(/databases/$(db)/documents/codes/$(request.resource.data.code)).data.get('used', false) == true
+            && getAfter(/databases/$(db)/documents/codes/$(request.resource.data.code)).data.get('usedBy', '') == request.auth.uid)
           || (request.resource.data.role == 'owner'
               && request.resource.data.get('code', '') == ''
               && isOwnerEmail())
         );
       // المالك بجيميله المتأكد يقدر يرقّي حسابه هو لمالك
-      allow update: if isAdmin()
+      // v254: المدير مايغيّرش role ولا groupIds — قبل كده كان يقدر يرقّي نفسه مالك
+      allow update: if (role() == 'owner' && resource.data.get('role', '') != 'owner')
+        // v254b: المدير يعدّل مشرف/طفل بس ومن غير ما يغيّر الدور — groupIds مفتوحة
+        // لأن assignSupervisor بيكتبها؛ قفلها كان بيكسر إضافة المشرف للجروب وإزالته منه
+        || (role() == 'manager'
+            && resource.data.get('role', '') in ['supervisor','child']
+            && request.resource.data.get('role', '') == resource.data.get('role', ''))
         || (request.auth.uid == uid
             && request.resource.data.role == 'owner'
             && isOwnerEmail());
@@ -157,7 +176,12 @@ service cloud.firestore {
         allow create: if dmUidInPair(pairId)
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.get('kind', 'text') in ['text','sticker','image','voice','file']
-          && request.resource.data.get('media', '').size() < 800000;
+          && request.resource.data.get('media', '').size() < 800000
+          // v254b: ts من ساعة الجهاز — بسقف ساعة واحدة قدام، عشان رسالة بـts=9e15
+          // تسمّم آخر ts لكل الأجهزة وتخلي المزامنة التزايدية تفوت رسايل
+          && request.resource.data.get('ts', 0) <= request.time.toMillis() + 3600000
+          // v254c: وحد أدنى — رسالة بـts=1 تتخبى فوق في أول التاريخ بعيد عن المشرف
+          && request.resource.data.get('ts', 0) >= request.time.toMillis() - 172800000;
         allow update: if dmUidInPair(pairId)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen']);
         allow delete: if isAdmin();
@@ -169,7 +193,22 @@ service cloud.firestore {
     // وارد كل شخص: هو بس اللي يقراه، وأي عضو مسجل يقدر يبعتله إشعار
     match /inbox/{uid}/items/{itemId} {
       allow read, delete: if signedIn() && request.auth.uid == uid;
-      allow create: if signedIn() && request.resource.data.get('from', '') == request.auth.uid;
+      // v254: قيود حقول وحجم — الحقول الحقيقية اللي الكود بيكتبها في الإشعار
+      allow create: if signedIn()
+        && request.resource.data.get('from', '') == request.auth.uid
+        && request.resource.data.keys().hasOnly(['from','fromName','text','ts','kind','pair'])
+        && request.resource.data.get('kind', '') == 'dm'
+        && request.resource.data.get('text', '') is string
+        && request.resource.data.get('text', '').size() <= 200
+        && request.resource.data.get('fromName', '') is string
+        && request.resource.data.get('fromName', '').size() <= 60
+        // v254c: الإشعار لازم يكون لمحادثة موجودة بين الاتنين، والاسم اسم المُرسل نفسه
+        // (كان أي مسجل يكتب لأي uid، وfromName ينفع يبقى «المالك»)
+        && request.resource.data.get('fromName', '') == me().get('name', '')
+        && (request.resource.data.get('pair', '') == request.auth.uid + '__' + uid
+            || request.resource.data.get('pair', '') == uid + '__' + request.auth.uid)
+        // v254d: والمحادثة لازم تكون موجودة فعلًا — من غير كده أي مسجل يبعت لأي uid
+        && exists(/databases/$(db)/documents/dms/$(request.resource.data.get('pair', '')));
       allow update: if false;
     }
 
@@ -179,7 +218,8 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin();
       // المشرف يعدّل قوالب رسايل أوقات الصلاة لمجموعته بس، وعدّاد الأطفال اللي بيتحدّث مع الإضافة/الحذف
       allow update: if isSupOf(gid)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['templates']);
+        // v254g: adhanOk بيتكتب مع القوالب في نفس الحفظ — لازم يبقى مسموح للمشرف
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['templates','adhanOk']);
       // المشرف يزوّد أو ينقّص واحد بس — مش أي رقم يحبه
       allow update: if isSupOf(gid)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['kidsCount'])
@@ -205,7 +245,11 @@ service cloud.firestore {
         // الطفل يعلّم سطره هو بس إنه اتفتح
         allow update: if isAdmin() || isSupOf(gid)
           || (isChildOf(gid)
-              && (!('uid' in resource.data) || resource.data.uid == request.auth.uid)
+              // v254b: uid ممكن يكون null (newChildCode وresetPersonPassword بيكتبوه كده)
+              && (resource.data.get('uid', null) == null || resource.data.uid == request.auth.uid)
+              // v254c: والقيمة الجديدة لازم تكون uid الطفل نفسه — كان يقدر يكتب uid مشرف
+              // وnewChildCode بعدها يمسح عضوية المشرف ده
+              && request.resource.data.get('uid', request.auth.uid) == request.auth.uid
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used','uid']));
       }
 
@@ -215,11 +259,20 @@ service cloud.firestore {
         allow read: if isAdmin() || isSupOf(gid)
           || (isChildOf(gid) && (resource == null || resource.data.uid == request.auth.uid));
         // المالك/المدير يقدر يكتب سطر أي طفل — لازم لنقل الطفل بسجلاته بين الجروبات
+        // v254b: السطر الجديد لازم يكون للطفل نفسه، ومعرّفه لازم يطابق uid_تاريخ_صلاة —
+        // كان الطفل يقدر يعمل create بسطر لطفل تاني أو يحجز معرّف حد
         allow create: if isAdmin()
-          || ((isChildOf(gid) || isSupOf(gid)) && request.resource.data.uid == request.auth.uid);
+          || ((isChildOf(gid) || isSupOf(gid))
+              && request.resource.data.uid == request.auth.uid
+              && request.resource.data.get('childId', '') == (role() == 'child' ? me().get('childId', '') : '')
+              && logId == request.auth.uid + '_' + request.resource.data.get('date', '') + '_' + request.resource.data.get('prayer', ''));
         // المشرف قراءة بس — مفيش تعديل ولا مسح لسجل صلاة طفل
         allow update: if isAdmin()
-          || (isChildOf(gid) && resource.data.uid == request.auth.uid);
+          || (isChildOf(gid) && resource.data.uid == request.auth.uid
+              // v254: الطفل ما يقدرش يغيّر uid/childId/groupId — كان يقدر ينقل سطره لطفل تاني
+              && request.resource.data.get('uid', '') == resource.data.get('uid', '')
+              && request.resource.data.get('childId', '') == resource.data.get('childId', '')
+              && request.resource.data.get('groupId', '') == resource.data.get('groupId', ''));
         allow delete: if isAdmin();
       }
 
@@ -228,12 +281,28 @@ service cloud.firestore {
         allow create: if (isChildOf(gid) || isSupOf(gid) || isAdmin())
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.get('kind', 'text') in ['text','sticker','image','voice','file']
-          && request.resource.data.get('media', '').size() < 800000;
+          && request.resource.data.get('media', '').size() < 800000
+          // v254b: ts من ساعة الجهاز — بسقف ساعة واحدة قدام، عشان رسالة بـts=9e15
+          // تسمّم آخر ts لكل الأجهزة وتخلي المزامنة التزايدية تفوت رسايل
+          && request.resource.data.get('ts', 0) <= request.time.toMillis() + 3600000
+          // v254c: وحد أدنى — رسالة بـts=1 تتخبى فوق في أول التاريخ بعيد عن المشرف
+          && request.resource.data.get('ts', 0) >= request.time.toMillis() - 172800000;
         // رسالة الأذان التلقائية: معرّف ثابت لكل صلاة في اليوم (مستحيل تتكرر)
         allow create: if (isChildOf(gid) || isSupOf(gid) || isAdmin())
           && request.resource.data.get('bot', false) == true
           && request.resource.data.uid == 'app'
           && request.resource.data.get('kind', '') == 'adhan'
+          && request.resource.data.get('text', '').size() <= 300
+          // v254f: نص الأذان لازم يكون من نصوص الجروب اللي الإدارة حفظتها،
+          // أو واحد من النصوص الافتراضية (عشان أي جروب ماحفظش قوالب يفضل شغال)
+          && (request.resource.data.get('text', '') in get(/databases/$(db)/documents/groups/$(gid)).data.get('adhanOk', [])
+              || request.resource.data.get('text', '') == 'حان وقت صلاة الفجر - صلّي وسجّل'
+              || request.resource.data.get('text', '') == 'حان وقت صلاة الظهر - صلّي وسجّل'
+              || request.resource.data.get('text', '') == 'حان وقت صلاة العصر - صلّي وسجّل'
+              || request.resource.data.get('text', '') == 'حان وقت صلاة المغرب - صلّي وسجّل'
+              || request.resource.data.get('text', '') == 'حان وقت صلاة العشاء - صلّي وسجّل')
+          && request.resource.data.get('ts', 0) <= request.time.toMillis() + 3600000
+          && request.resource.data.get('ts', 0) >= request.time.toMillis() - 172800000
           && msgId.matches('adhan_(fajr|dhuhr|asr|maghrib|isha)_[0-9]{4}-[0-9]{2}-[0-9]{2}');
         // رد المساعد الآلي على تسجيل الصلاة: معرّف ثابت لكل طفل/يوم/صلاة (مستحيل يتكرر)
         allow create: if (isChildOf(gid) || isSupOf(gid) || isAdmin())
@@ -241,7 +310,10 @@ service cloud.firestore {
           && request.resource.data.uid == 'app'
           && request.resource.data.get('kind', '') == 'bless'
           && request.resource.data.get('text', '').size() <= 200
-          && msgId.matches('bless_[A-Za-z0-9]{1,40}_[0-9]{4}-[0-9]{2}-[0-9]{2}_(fajr|dhuhr|asr|maghrib|isha)(_[a-z0-9]{4,16})?');
+          && request.resource.data.get('ts', 0) <= request.time.toMillis() + 3600000
+          && request.resource.data.get('ts', 0) >= request.time.toMillis() - 172800000
+          // v254e: معرّف الرد لازم يبقى للمستخدم نفسه — كان أي عضو يزوّر رد باسم حد تاني
+          && msgId.matches('bless_' + request.auth.uid + '_[0-9]{4}-[0-9]{2}-[0-9]{2}_(fajr|dhuhr|asr|maghrib|isha)(_[a-z0-9]{4,16})?');
         allow update: if isAdmin() || isSupOf(gid);
         // علامات القراءة: أي عضو في الغرفة يعلّم إنه شاف الرسالة
         allow update: if (isChildOf(gid) || isSupOf(gid) || isAdmin())
@@ -251,7 +323,22 @@ service cloud.firestore {
       }
 
       match /supchat/{msgId} {
-        allow read, create, update, delete: if isAdmin() || isSupOf(gid);
+        // v254f: الغرفة دي للمشرفين والإدارة بس — والكتابة باسم صاحب الجلسة،
+        // إلا رسالة المراقب اللي ليها شكل محدود جدًا (نص تأكيد قصير من غير بيانات).
+        allow read, delete: if isAdmin() || isSupOf(gid);
+        allow create: if (isAdmin() || isSupOf(gid))
+          && request.resource.data.get('uid', '') == request.auth.uid
+          && request.resource.data.get('kind', 'text') in ['text','sticker','image','voice','file']
+          && request.resource.data.get('media', '').size() < 800000;
+        allow create: if (isAdmin() || isSupOf(gid))
+          && request.resource.data.get('bot', false) == true
+          && request.resource.data.get('uid', '') == 'app'
+          && request.resource.data.get('kind', '') == 'report'
+          && request.resource.data.keys().hasOnly(['name','uid','bot','kind','text','time','ts','seen'])
+          && request.resource.data.get('text', '').size() <= 180
+          && !request.resource.data.get('text', '').matches('.*(https?://|www\\.).*');
+        allow update: if (isAdmin() || isSupOf(gid))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen']);
       }
 
       // دليل الأشخاص: كل واحد بيسجّل اسمه ودوره بس (مفيش أكواد)،
@@ -270,7 +357,11 @@ service cloud.firestore {
                       || resource.data.get('role', '') == 'child')))
           && (isAdmin() || isSupOf(gid) || isChildOf(gid))
           && request.resource.data.get('name', '').size() < 60
-          && request.resource.data.get('role', '') in ['child','supervisor','manager','owner'];
+          && request.resource.data.get('role', '') in ['child','supervisor','manager','owner']
+          // v254e: الدور في الدليل لازم يطابق الدور الحقيقي — كان الطفل يكتب «مالك» عن نفسه
+          // v254k: المشرف يكتب مدخل حد تاني من فرعه هو (واللي بيجبر role=='child')،
+          // لكن مدخله هو لازم يطابق دوره الحقيقي — كان يقدر يكتب نفسه «مالك»
+          && (isAdmin() || request.auth.uid != puid || request.resource.data.get('role', '') == me().get('role', ''));
         // المشرف يمسح سطور أطفال مجموعته بس — مش المالك ولا مشرف تاني
         allow delete: if isAdmin()
           || (isSupOf(gid)
@@ -330,3 +421,4 @@ service cloud.firestore {
     }
   }
 }
+

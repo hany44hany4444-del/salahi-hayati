@@ -9,11 +9,26 @@ function makeEnv(){
       ref: docRef(path)
     };
   }
+  // سلسلة الآباء زي Firestore: doc.parent = collection، collection.parent = doc، إلخ.
+  // cloud.js بيستخدم d.ref.parent.parent.id عشان يجيب gid، وكان ناقص في الموك.
+  function parentOf(path, depth){
+    var parts = path.split('/');
+    var up = parts.slice(0, parts.length - depth);
+    if (!up.length) return null;
+    var isDoc = (up.length % 2) === 0;
+    if (isDoc){
+      var p = up.join('/');
+      return { id: up[up.length-1], path: p, parent: parentOf(p, 1) };
+    }
+    var cp = up.join('/');
+    return { id: up[up.length-1], path: cp, parent: parentOf(cp, 1) };
+  }
   function docRef(path){
     var parts = path.split('/');
     return {
       id: parts[parts.length-1],
       path: path,
+      get parent(){ return parentOf(path, 1) },
       get: function(){ return Promise.resolve(snapDoc(path)) },
       set: function(v, opt){ store.set(path, JSON.parse(JSON.stringify(v))); return Promise.resolve() },
       update: function(v){ var cur = store.get(path)||{}; var n = Object.assign({}, cur, v); store.set(path, n); return Promise.resolve() },

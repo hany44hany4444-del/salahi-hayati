@@ -1,0 +1,145 @@
+// ميزة المراقب في غرفة مشرفين الجروب: نسخة السجل / الغياب.
+// بيانات وهمية بس. بيغطي: الصلاحية على المجموعة (كل طلب)، حصر الغرفة، صيغة/نوع مدعوم،
+// تعريف الغياب زي شيت التطبيق، إن مفيش صفوف من مجموعة تانية، وإن رسالة التأكيد مالهاش أسماء ولا روابط.
+const { makeEnv } = require('./fb-mock.js');
+const fs=require('fs'), path=require('path');
+const env=makeEnv(), store=env.store;
+let pass=0,fail=0;
+const ok=(n,c,x)=>{ if(c){pass++;console.log('PASS',n)} else {fail++;console.log('FAIL',n,String(JSON.stringify(x===undefined?null:x)).slice(0,300))} };
+
+const T={Fajr:'05:00',Sunrise:'06:30',Dhuhr:'12:00',Asr:'15:30',Maghrib:'18:00',Isha:'19:30'};
+let FAKE = new Date(2026, 11, 12, 20, 0, 0);   // ٨ بالليل: كل الصلوات خلصت ما عدا العشاء (١٩:٣٠ خلص كمان)
+const RealDate = Date;
+function FakeDate(){ if(!arguments.length) return new RealDate(FAKE.getTime()); return new RealDate(...arguments) }
+FakeDate.now = ()=>FAKE.getTime();
+FakeDate.prototype = RealDate.prototype;
+global.Date = FakeDate;
+
+global.fetch=function(url){
+  url=String(url||'');
+  if (url.indexOf('api.aladhan.com')>-1) return Promise.resolve({ok:true,json:()=>Promise.resolve({data:{timings:T}})});
+  return Promise.reject(new Error('host'));
+};
+global.hasLink=(t)=>/(https?:\/\/)/i.test(String(t||''));
+global.window=global; global.FIREBASE_CONFIG={projectId:'demo',apiKey:'x'};
+global.firebase={apps:[{}],initializeApp(){},firestore:()=>env.db,auth:()=>env.auth};
+global.firebase.auth.EmailAuthProvider={credential:()=>({})};
+global.localStorage={_d:{},getItem(k){return (k in this._d)?this._d[k]:null},setItem(k,v){this._d[k]=String(v)},removeItem(k){delete this._d[k]},key(i){return Object.keys(this._d)[i]},get length(){return Object.keys(this._d).length}};
+require(path.join(__dirname,'..','cloud.js'));
+const Cloud=global.Cloud;
+const APP=fs.readFileSync(path.join(__dirname,'..','app.html'),'utf8');
+const RULES=fs.readFileSync(path.join(__dirname,'..','firestore.rules'),'utf8');
+
+function seed(){
+  store.clear();
+  store.set('members/u_owner',{role:'owner',name:'هاني'});
+  store.set('members/u_mgr',{role:'manager',name:'مدير'});
+  store.set('members/u_sup1',{role:'supervisor',name:'مشرفة ١',groupIds:['g1']});
+  store.set('members/u_sup2',{role:'supervisor',name:'مشرفة ٢',groupIds:['g2']});
+  store.set('members/u_supOld',{role:'supervisor',name:'مشرفة قديمة',groupIds:[]});   // اتشالت من الإشراف
+  store.set('members/u_kid',{role:'child',name:'زياد',groupId:'g1',childId:'c1'});
+  store.set('groups/g1',{name:'جروب ١'});
+  store.set('groups/g2',{name:'جروب ٢'});
+  store.set('groups/g1/children/c1',{name:'زياد',code:'111111',used:true,uid:'u_kid'});
+  store.set('groups/g1/children/c2',{name:'سلمى',code:'222222',used:true,uid:'u_kid2'});
+  store.set('groups/g2/children/c9',{name:'طفل جروب تاني',code:'999999',used:true,uid:'u_kid9'});
+  store.set('groups/g2/log/u_kid9_2026-12-12_fajr',{uid:'u_kid9',childId:'c9',name:'طفل جروب تاني',groupId:'g2',prayer:'fajr',time:'05:05',date:'2026-12-12',status:'ontime'});
+  env.setUser({uid:'u_sup1'});
+}
+const rep=(arg)=>Cloud.supReport(Object.assign({token:'u_sup1', groupId:'g1', kind:'log', format:'csv', range:'day'}, arg||{}));
+
+(async function(){
+  // ---------- تحليل الطلب ----------
+  let p=Cloud.supParseRequest('ابعت السجل csv آخر أسبوع');
+  ok('تحليل: سجل + csv + أسبوع', p.kind==='log' && p.format==='csv' && p.range==='week', p);
+  p=Cloud.supParseRequest('عايز نسخة الغياب');
+  ok('تحليل: غياب', p.kind==='absence' && p.format==='csv' && p.range==='day', p);
+  p=Cloud.supParseRequest('ابعت تقرير');
+  ok('تحليل: «تقرير» لوحدها = نوع مش واضح', p.kind==='', p);
+  p=Cloud.supParseRequest('هات السجل والغياب');
+  ok('تحليل: الاتنين مع بعض = مش واضح (مفيش تخمين)', p.kind==='', p);
+  p=Cloud.supParseRequest('ابعت الغياب pdf');
+  ok('تحليل: صيغة pdf بتتحلل عشان نرفضها برسالة', p.kind==='absence' && p.format==='pdf', p);
+
+  // ---------- الصلاحية ----------
+  seed();
+  let r=await rep({});
+  ok('مشرفة المجموعة: مسموح', r && r.ok===true && r.gid==='g1', r && {ok:r.ok, err:r.error});
+  env.setUser({uid:'u_sup2'});
+  r=await rep({});
+  ok('مشرفة مجموعة تانية: مرفوض', r && r.ok===false && /مش تحت إشرافك/.test(String(r.error)), r);
+  env.setUser({uid:'u_supOld'});
+  r=await rep({});
+  ok('مشرفة اتشالت من الإشراف: مرفوض', r && r.ok===false, r);
+  env.setUser({uid:'u_kid'});
+  r=await rep({});
+  ok('طفل: مرفوض', r && r.ok===false, r);
+  env.setUser({uid:'u_owner'});
+  r=await rep({});
+  ok('المالك: مسموح', r && r.ok===true, r && {ok:r.ok, err:r.error});
+  env.setUser({uid:'u_sup1'});
+  r=await rep({groupId:'g2'});
+  ok('مشرفة g1 تطلب g2: مرفوض', r && r.ok===false, r);
+  r=await rep({groupId:''});
+  ok('طلب من غير مجموعة: مرفوض', r && r.ok===false, r);
+
+  // ---------- النوع والصيغة ----------
+  r=await rep({kind:''});
+  ok('نوع فاضي: مرفوض', r && r.ok===false, r);
+  r=await rep({kind:'audio'});
+  ok('نوع غريب: مرفوض', r && r.ok===false, r);
+  r=await rep({format:'pdf'});
+  ok('صيغة pdf: مرفوضة', r && r.ok===false && /مش مدعومة/.test(String(r.error)), r);
+  r=await rep({format:'exe'});
+  ok('صيغة exe: مرفوضة ومفيش محتوى في الرد', r && r.ok===false && !r.content, r);
+  r=await rep({format:'txt'});
+  ok('صيغة txt: مسموحة', r && r.ok===true && r.format==='txt' && typeof r.content==='string', r && r.ok);
+
+  // ---------- العزل بين المجموعات ----------
+  seed();
+  r=await rep({});
+  const csv = String(r.content||'');
+  ok('مفيش أي صف من مجموعة تانية', csv.indexOf('طفل جروب تاني')<0, csv.slice(0,200));
+  ok('رد السجل بيقول اسم المجموعة اللي اتطلبت (gid)', r.gid==='g1', r.gid);
+
+  // ---------- الغياب: نفس تعريف شيت التطبيق ----------
+  seed();
+  // زياد سجل الفجر بس. سلمى ما سجلتش حاجة. الساعة ٨ بالليل: كل الصلوات خلصت (العشاء نهايته 23:59 → لسه).
+  store.set('groups/g1/log/u_kid_2026-12-12_fajr',{uid:'u_kid',childId:'c1',name:'زياد',groupId:'g1',prayer:'fajr',time:'05:10',date:'2026-12-12',status:'ontime'});
+  r=await rep({kind:'absence'});
+  ok('الغياب: مسموح وبيتملى', r && r.ok===true && r.count>0, r && {ok:r.ok, err:r.error, count:r.count});
+  let rows = String(r.content||'');
+  ok('الغياب: مفيش «زياد» على الفجر (سجله)', rows.indexOf('"زياد","2026-12-12","الفجر"')<0, rows.slice(0,300));
+  ok('الغياب: «زياد» موجود على الظهر (ما سجلهوش)', rows.indexOf('"زياد","2026-12-12","الظهر"')>-1, rows.slice(0,400));
+  ok('الغياب: سلمى موجودة', rows.indexOf('سلمى')>-1, rows.slice(0,300));
+  ok('الغياب: العشاء لسه ما خلصش وقته → مش غياب', rows.indexOf('"العشاء"')<0, rows.slice(-300));
+  ok('الغياب: مفيش صفوف من جروب تاني', rows.indexOf('طفل جروب تاني')<0, rows.slice(0,200));
+
+  // الساعة ٦:٤٠ الصبح: الفجر خلص (شروق ٦:٣٠) لكن الظهر لسه → الفجر بس
+  FAKE = new RealDate(2026, 11, 12, 6, 40, 0);
+  r=await rep({kind:'absence'});
+  rows = String(r.content||'');
+  ok('الغياب ٦:٤٠: الفجر غياب لسلمى', rows.indexOf('"سلمى","2026-12-12","الفجر"')>-1, rows.slice(0,300));
+  ok('الغياب ٦:٤٠: الظهر لسه ما دخلش', rows.indexOf('"الظهر"')<0, rows.slice(0,300));
+  FAKE = new RealDate(2026, 11, 12, 20, 0, 0);
+
+  // ---------- رسالة التأكيد: من غير أسماء ولا روابط ----------
+  ok('رسالة المراقب مبنية من النوع والمدة والعدد بس (مفيش أسماء)', !/supBotSay\([^)]*name/.test(APP), 'name in bot text');
+  const botLine = (APP.match(/النسخة جاهزة عندك[^']*/)||[''])[0];
+  ok('نص التأكيد فيه نوع/مدة/صيغة/عدد بس', /النسخة جاهزة عندك/.test(botLine) && !/name|اسم/.test(botLine), botLine);
+
+  // ---------- حصر الغرفة في العميل ----------
+  ok('العميل بينادي الميزة من غرفة المشرفين بس', /CH\.kind==='sup' && S\.view==='chat'/.test(APP), 'hook');
+  ok('العميل بيرفض الرد لو مش نفس المجموعة', /String\(r\.gid\|\|''\) !== String\(gid\)/.test(APP), 'gid check');
+
+  // ---------- القواعد ----------
+  const sup = RULES.slice(RULES.indexOf('match /supchat/{msgId}'), RULES.indexOf('match /people/{puid}'));
+  ok('القواعد: الكتابة باسم صاحب الجلسة', /request\.resource\.data\.get\('uid', ''\) == request\.auth\.uid/.test(sup), 'uid check');
+  ok('القواعد: رسالة المراقب شكلها محدود', /get\('bot', false\) == true/.test(sup) && /get\('uid', ''\) == 'app'/.test(sup) && /hasOnly\(\['name','uid','bot','kind','text','time','ts','seen'\]\)/.test(sup), sup.slice(0,300));
+  ok('القواعد: سقف ١٨٠ حرف لرسالة المراقب', /size\(\) <= 180/.test(sup), 'limit');
+  ok('القواعد: ممنوع روابط في رسالة المراقب', /https\?/.test(sup), 'links');
+  ok('القواعد: القراءة للمشرفين والإدارة بس', /allow read, delete: if isAdmin\(\) \|\| isSupOf\(gid\)/.test(sup), 'read');
+
+  console.log('\n== sup report (المراقب في غرفة المشرفين): '+pass+' passed, '+fail+' failed ==');
+  process.exit(fail?1:0);
+})().catch(e=>{ console.log('FAIL crashed', e && e.message, e && e.stack); process.exit(1) });
