@@ -1463,7 +1463,11 @@ var LOCAL_MONITOR_MESSAGES = new WeakSet();
 function msgHtml(m, me, delAttr, tapDm){
   // v254f: علامة البوت محجوزة — بنصدّقها بس لو جاية من المراقب نفسه (uid app).
   // أي رسالة كتبها مستخدم وعلّم عليها bot مايتعرضش كرسالة مراقب.
-  var bot = LOCAL_MONITOR_MESSAGES.has(m), trustedReply=m.monitorVerified===true, kind = m.kind || 'text';
+  // v254e: رسالة الأتمتة الجاية من السيرفر (uid=app و bot=true و kind=bless) كانت بتترسم كرسالة عادية
+  // فكانت تظهر مرتين: نسخة محلية خضراء + نسخة «قديمة غير موثقة». بقت تترسم بنفس شكل النسخة المحلية.
+  // رسالة الأتمتة الحقيقية: uid=app + bot=true + kind=bless + معرّف بيبدأ بـbless_
+  var bot = LOCAL_MONITOR_MESSAGES.has(m) || (m.uid==='app' && m.bot===true && (m.kind||'')==='bless' && /^bless_/.test(String(m.id||''))),
+      trustedReply=m.monitorVerified===true, kind = m.kind || 'text';
   var body;
   if (kind==='sticker'){
     body = isBadge(m.text)
@@ -4410,9 +4414,22 @@ function chatDenied(box, w, gid){
     '</div>';
 }
 
+/* v254e: نفس الرد الآلي كان بيتعرض مرتين — نسخة محلية (صدى فوري) ونسخة محفوظة على السيرفر.
+   بنسيب نسخة السيرفر بس عشان تفضل ظاهرة بعد إعادة فتح التطبيق، ونشيل الصدى المحلي المطابق. */
+function dedupeBotEchoes(list){
+  var saved = {};
+  (list||[]).forEach(function(m){
+    if (!m || LOCAL_MONITOR_MESSAGES.has(m)) return;
+    if (m.uid==='app' && m.bot===true) saved[String(m.text||'').trim()] = 1;
+  });
+  return (list||[]).filter(function(m){
+    if (!m || !LOCAL_MONITOR_MESSAGES.has(m)) return true;
+    return !saved[String(m.text||'').trim()];
+  });
+}
 function paintMsgs(list){
   var box=$('msgs'); if (!box) return;
-  var arr = (list||[]);
+  var arr = (typeof dedupeBotEchoes==='function') ? dedupeBotEchoes(list||[]) : (list||[]);
   if (CH.filter) arr = arr.filter(CH.filter);
   if (CH.prayerOnly) arr = arr.filter(function(m){ return !!m.prayer });
   var tapDm = (CH.kind==='kids' || CH.kind==='dm');
@@ -4661,7 +4678,8 @@ function showBotLocal(txt, stillHere){
     try{
       var ms = (CH.msgs||[]).slice();
       for (var i=Math.max(0, ms.length-15); i<ms.length; i++){
-        if (ms[i] && LOCAL_MONITOR_MESSAGES.has(ms[i]) && String(ms[i].text||'')===t) return;   // وصل من السيرفر خلاص
+        // v254e: لو نسخة السيرفر من نفس الرد وصلت خلاص، مفيش داعي للصدى المحلي
+        if (ms[i] && (LOCAL_MONITOR_MESSAGES.has(ms[i]) || (ms[i].uid==='app' && ms[i].bot===true)) && String(ms[i].text||'')===t) return;
       }
       var d=new Date();
       var local = {id:'loc_'+d.getTime(), uid:'app', bot:true, kind:'bless', name:'مراقب', text:t,

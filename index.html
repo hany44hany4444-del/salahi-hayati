@@ -503,23 +503,23 @@
 <div class="sheet" id="sheet"><div class="sheet-in" id="sheetIn"></div></div>
 <div class="toast" id="toast"></div>
 
-<meta name="app-source" content="sha256-a282772be4677122ac28d506572c8506ffbeed57d6eb3de4d0dbd1c1e273a35d">
+<meta name="app-source" content="sha256-fce88b9f755a427841d85c17bf2cce58d3f2e033e3918fdf48d32ae78761e660">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="254">
-<script>window.APP_VERSION="254";</script>
-<script src="fb-sdk-10.12.2.min.js?v=254"></script>
+<meta name="app-version" content="255">
+<script>window.APP_VERSION="255";</script>
+<script src="fb-sdk-10.12.2.min.js?v=255"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=254"></script>
-<script src="sheet-file.js?v=254"></script>
-<script src="sheet-settings.js?v=254"></script>
-<script src="monitor-replies.js?v=254"></script>
+<script src="localdb.js?v=255"></script>
+<script src="sheet-file.js?v=255"></script>
+<script src="sheet-settings.js?v=255"></script>
+<script src="monitor-replies.js?v=255"></script>
 <script>window.ESA_FEED_URL="https://salahi-prayer-feed.hany44hany4444.workers.dev/esa-prayer-times.json";</script>
 <script>window.MONITOR_ROOM_ENDPOINT="https://salahi-monitor-room.hany44hany4444.workers.dev";</script>
 <script>window.SHEET_SETTINGS_ENDPOINT="https://salahi-sheet-settings.hany44hany4444.workers.dev";</script>
-<script src="cloud.js?v=254"></script>
-<script src="notify.js?v=254"></script>
+<script src="cloud.js?v=255"></script>
+<script src="notify.js?v=255"></script>
 <script>
 /* المعالج الوحيد لـ unhandledrejection تحت — كان فيه اتنين بيرسموا حاجتين مختلفين */
 
@@ -1480,7 +1480,11 @@ var LOCAL_MONITOR_MESSAGES = new WeakSet();
 function msgHtml(m, me, delAttr, tapDm){
   // v254f: علامة البوت محجوزة — بنصدّقها بس لو جاية من المراقب نفسه (uid app).
   // أي رسالة كتبها مستخدم وعلّم عليها bot مايتعرضش كرسالة مراقب.
-  var bot = LOCAL_MONITOR_MESSAGES.has(m), trustedReply=m.monitorVerified===true, kind = m.kind || 'text';
+  // v254e: رسالة الأتمتة الجاية من السيرفر (uid=app و bot=true و kind=bless) كانت بتترسم كرسالة عادية
+  // فكانت تظهر مرتين: نسخة محلية خضراء + نسخة «قديمة غير موثقة». بقت تترسم بنفس شكل النسخة المحلية.
+  // رسالة الأتمتة الحقيقية: uid=app + bot=true + kind=bless + معرّف بيبدأ بـbless_
+  var bot = LOCAL_MONITOR_MESSAGES.has(m) || (m.uid==='app' && m.bot===true && (m.kind||'')==='bless' && /^bless_/.test(String(m.id||''))),
+      trustedReply=m.monitorVerified===true, kind = m.kind || 'text';
   var body;
   if (kind==='sticker'){
     body = isBadge(m.text)
@@ -4427,9 +4431,22 @@ function chatDenied(box, w, gid){
     '</div>';
 }
 
+/* v254e: نفس الرد الآلي كان بيتعرض مرتين — نسخة محلية (صدى فوري) ونسخة محفوظة على السيرفر.
+   بنسيب نسخة السيرفر بس عشان تفضل ظاهرة بعد إعادة فتح التطبيق، ونشيل الصدى المحلي المطابق. */
+function dedupeBotEchoes(list){
+  var saved = {};
+  (list||[]).forEach(function(m){
+    if (!m || LOCAL_MONITOR_MESSAGES.has(m)) return;
+    if (m.uid==='app' && m.bot===true) saved[String(m.text||'').trim()] = 1;
+  });
+  return (list||[]).filter(function(m){
+    if (!m || !LOCAL_MONITOR_MESSAGES.has(m)) return true;
+    return !saved[String(m.text||'').trim()];
+  });
+}
 function paintMsgs(list){
   var box=$('msgs'); if (!box) return;
-  var arr = (list||[]);
+  var arr = (typeof dedupeBotEchoes==='function') ? dedupeBotEchoes(list||[]) : (list||[]);
   if (CH.filter) arr = arr.filter(CH.filter);
   if (CH.prayerOnly) arr = arr.filter(function(m){ return !!m.prayer });
   var tapDm = (CH.kind==='kids' || CH.kind==='dm');
@@ -4678,7 +4695,8 @@ function showBotLocal(txt, stillHere){
     try{
       var ms = (CH.msgs||[]).slice();
       for (var i=Math.max(0, ms.length-15); i<ms.length; i++){
-        if (ms[i] && LOCAL_MONITOR_MESSAGES.has(ms[i]) && String(ms[i].text||'')===t) return;   // وصل من السيرفر خلاص
+        // v254e: لو نسخة السيرفر من نفس الرد وصلت خلاص، مفيش داعي للصدى المحلي
+        if (ms[i] && (LOCAL_MONITOR_MESSAGES.has(ms[i]) || (ms[i].uid==='app' && ms[i].bot===true)) && String(ms[i].text||'')===t) return;
       }
       var d=new Date();
       var local = {id:'loc_'+d.getTime(), uid:'app', bot:true, kind:'bless', name:'مراقب', text:t,
