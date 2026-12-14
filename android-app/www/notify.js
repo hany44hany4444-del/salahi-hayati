@@ -35,58 +35,34 @@ window.NOTIF = (function(){
   }
 
   /* ---------- تقويم مواعيد الصلاة (القاهرة) ---------- */
-  var CAL = {};
-  function calMonth(year, month){
-    var k = year + '-' + month;
-    if (CAL[k]) return Promise.resolve(CAL[k]);
-    var c = cfg();
-    if (c['cal' + k]){ CAL[k] = c['cal' + k]; return Promise.resolve(CAL[k]) }
-    var url = 'https://api.aladhan.com/v1/calendarByCity?city=Cairo&country=Egypt&method=5&month=' + month + '&year=' + year;
-    return fetch(url).then(function(r){ return r.json() }).then(function(j){
-      var out = {};
-      (j.data || []).forEach(function(d){
-        var g = (d && d.timings) || {}, dt = (((d || {}).date || {}).gregorian || {}).date || '';
-        var p = dt.split('-');
-        if (p.length !== 3) return;
-        out[p[2] + '-' + p[1] + '-' + p[0]] = {fajr:cut(g.Fajr), dhuhr:cut(g.Dhuhr), asr:cut(g.Asr), maghrib:cut(g.Maghrib), isha:cut(g.Isha)};
-      });
-      CAL[k] = out;
-      try{ var cc = cfg(); cc['cal' + k] = out; save(cc) }catch(e){}
-      return out;
-    }).catch(function(){ return null });
+  function calMonth(key){
+    if (!window.Cloud || !Cloud.prayerCalendar) return Promise.resolve(null);
+    return Cloud.prayerCalendar({month:key}).then(function(r){ return r&&r.ok?r.days:null }).catch(function(){return null});
   }
-
   /* ---------- ١) إشعارات الصلوات ---------- */
   function schedulePrayers(days){
     days = days || 10;
     return ready().then(function(ln){
       if (!ln) return {ok:false, why:'no-plugin'};
       var now = Date.now(), tasks = [];
-      var base = new Date();
-      for (var i = 0; i < days; i++){
+      var base=window.Cloud&&Cloud.cairoClock ? new Date(Cloud.cairoClock().day+'T12:00:00Z') : null;
+      for(var i=0;base && i<Math.min(days,31);i++){
         (function(d){
-          tasks.push(calMonth(d.getFullYear(), d.getMonth() + 1).then(function(map){
-            if (!map) return [];
-            var t = map[iso(d)];
-            if (!t) return [];
-            var out = [];
-            PRAYERS.forEach(function(p, idx){
-              var hm = t[p[0]];
-              if (!hm || hm.length < 5) return;
-              var when = new Date(d.getFullYear(), d.getMonth(), d.getDate(), parseInt(hm.slice(0,2),10), parseInt(hm.slice(3,5),10), 0, 0);
-              if (when.getTime() <= now + 60000) return;
-              out.push({
-                id: 1000 + (d.getDate() * 10 + idx),
-                title: 'وقت صلاة ' + p[1],
-                body: 'ادخل سجّل صلاتك — ' + hm,
-                schedule: {at: when, allowWhileIdle: true},
-                extra: {kind: 'prayer', prayer: p[0], date: iso(d)},
-                smallIcon: 'ic_stat_icon', iconColor: '#0b6b4f'
-              });
+          var key=d.toISOString().slice(0,10);
+          tasks.push(calMonth(key.slice(0,7)).then(function(map){
+            if (!map || !map[key]) return [];
+            var t=map[key], out=[];
+            PRAYERS.forEach(function(p,idx){
+              var at=Cloud.cairoInstant(key,t[p[0]]);
+              if(at===null || at<=now+60000) return;
+              var when=new Date(at);
+              out.push({id:1000+d.getUTCDate()*10+idx,title:'وقت صلاة '+p[1],body:'ادخل سجّل صلاتك · '+t[p[0]],
+                schedule:{at:when,allowWhileIdle:true},extra:{kind:'prayer',prayer:p[0],date:key},
+                smallIcon:'ic_stat_icon',iconColor:'#0b6b4f'});
             });
             return out;
           }));
-        })(new Date(base.getFullYear(), base.getMonth(), base.getDate() + i));
+        })(new Date(+base+i*86400000));
       }
       return Promise.all(tasks).then(function(parts){
         var jobs = [];
@@ -95,6 +71,8 @@ window.NOTIF = (function(){
         var cancel = old.length ? Promise.resolve(ln.cancel({notifications: old.map(function(id){ return {id:id} })}))
                                   .catch(function(){}) : Promise.resolve();
         return cancel.then(function(){
+          var clean=cfg(); clean.prayerIds=[];
+          Object.keys(clean).forEach(function(k){if(/^cal\d{4}-/.test(k)) delete clean[k]}); save(clean);
           if (!jobs.length) return {ok:true, scheduled:0};
           return ln.schedule({notifications: jobs}).then(function(){
             var cc = cfg(); cc.prayerIds = jobs.map(function(j){ return j.id }); save(cc);

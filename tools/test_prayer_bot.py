@@ -115,6 +115,7 @@ def run():
     chat = [{'id': 'm1', 'uid': 'uid-k2', 'role': 'child', 'text': 'هو الحكم إيه في كذا؟'}]
     fake = make_requests(store, kids, logs, chat)
     bot = load_bot(fake)
+    bot.fetch_month = lambda y,m: {'days':{'2026-12-09': {k:v for k,v in zip(bot.PRAYERS,['05:06','11:47','14:37','16:55','18:18'])}}}
     bot.datetime = datetime
     # الوقت بعد العشاء ب ٦٠ دقيقة
     fixed = datetime(2026, 12, 9, 19, 10, tzinfo=bot.CAIRO)

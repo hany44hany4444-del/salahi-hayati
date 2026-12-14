@@ -1,3 +1,4 @@
+const {esaFixture,cairoDay}=require('./esa-fixture');
 // مصفوفة المسارات: مسارات الدخول والتحميل — نفس cloud.js على مخزن وهمي
 const { makeEnv } = require('./fb-mock.js');
 const fs=require('fs'), path=require('path');
@@ -5,7 +6,7 @@ const env=makeEnv(); const store=env.store;
 let pass=0,fail=0; const ok=(n,c,x)=>{ if(c){pass++;console.log('PASS',n)} else {fail++;console.log('FAIL',n,String(JSON.stringify(x)).slice(0,300))} };
 const T={Fajr:'05:06',Sunrise:'06:39',Dhuhr:'11:47',Asr:'14:37',Maghrib:'16:55',Isha:'18:18'};
 global.fetch=function(url){ url=String(url||'');
-  if (url.indexOf('api.aladhan.com')>-1) return Promise.resolve({ok:true,json:()=>Promise.resolve({data:{timings:T}})});
+  if (url.indexOf('esa-prayer-times.json')>-1) return Promise.resolve(esaFixture(url,T));
   if (url.indexOf('api.groq.com')>-1) return Promise.resolve({ok:true,json:()=>Promise.resolve({choices:[{message:{content:'{"intent":"other"}'}}]})});
   return Promise.reject(new Error('host'));
 };

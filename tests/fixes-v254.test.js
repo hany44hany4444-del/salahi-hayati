@@ -1,3 +1,4 @@
+const {esaFixture,cairoDay}=require('./esa-fixture');
 // اختبارات الإصلاحات الجديدة (v254): كل إصلاح له اختبار بيقول السلوك الصح.
 // البنود: ١٣ (التفريغ الفاشل مش نجاح)، ١٤ (تاريخ التسجيل من وقت الكلام)،
 // ١٥ (الدوسة التانية ما بتغيّرش الوقت)، ١٦ (missed مش صلاة)،
@@ -13,7 +14,7 @@ const ok = (n, c, x) => { if (c) { pass++; console.log('PASS', n) } else { fail+
 const T = { Fajr: '05:06', Sunrise: '06:39', Dhuhr: '11:47', Asr: '14:37', Maghrib: '16:55', Isha: '18:18' };
 global.fetch = function (url) {
   url = String(url || '');
-  if (url.indexOf('api.aladhan.com') > -1) return Promise.resolve({ ok: true, json: () => Promise.resolve({ data: { timings: T } }) });
+  if (url.indexOf('esa-prayer-times.json') > -1) return Promise.resolve(esaFixture(url,T));
   return Promise.reject(new Error('host'));
 };
 global.hasLink = (t) => /(https?:\/\/)/i.test(String(t || ''));
@@ -136,7 +137,7 @@ function seed() {
   const big = 'data:audio/webm;base64,' + Buffer.alloc(9000, 7).toString('base64');
   const vf = await Cloud.voiceReport({ token: 'u_kid', groupId: 'g1', prayer: 'fajr', audio: big, mime: 'audio/webm', confirm: true });
   ok('T13-1 صوت من غير تفريغ مش بيرجّع ok:true', vf && vf.ok === false, vf);
-  ok('T13-2 فيها سبب واضح', !!(vf && (vf.skipped === 'empty-voice' || vf.skipped === 'transcribe-failed')), vf);
+  ok('T13-2 فيها سبب واضح', !!(vf && (vf.skipped === 'local-transcript-unavailable')), vf);
 
   console.log('\nRESULT pass=' + pass + ' fail=' + fail);
   process.exit(fail ? 1 : 0);

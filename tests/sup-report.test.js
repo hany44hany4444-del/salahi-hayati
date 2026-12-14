@@ -1,3 +1,4 @@
+const {esaFixture,cairoDay}=require('./esa-fixture');
 // ميزة المراقب في غرفة مشرفين الجروب: نسخة السجل / الغياب.
 // بيانات وهمية بس. بيغطي: الصلاحية على المجموعة (كل طلب)، حصر الغرفة، صيغة/نوع مدعوم،
 // تعريف الغياب زي شيت التطبيق، إن مفيش صفوف من مجموعة تانية، وإن رسالة التأكيد مالهاش أسماء ولا روابط.
@@ -12,12 +13,13 @@ let FAKE = new Date(2026, 11, 12, 20, 0, 0);   // ٨ بالليل: كل الصل
 const RealDate = Date;
 function FakeDate(){ if(!arguments.length) return new RealDate(FAKE.getTime()); return new RealDate(...arguments) }
 FakeDate.now = ()=>FAKE.getTime();
+FakeDate.parse=RealDate.parse;
 FakeDate.prototype = RealDate.prototype;
 global.Date = FakeDate;
 
 global.fetch=function(url){
   url=String(url||'');
-  if (url.indexOf('api.aladhan.com')>-1) return Promise.resolve({ok:true,json:()=>Promise.resolve({data:{timings:T}})});
+  if (url.indexOf('esa-prayer-times.json')>-1) return Promise.resolve(esaFixture(url,T));
   return Promise.reject(new Error('host'));
 };
 global.hasLink=(t)=>/(https?:\/\/)/i.test(String(t||''));
@@ -67,7 +69,7 @@ const rep=(arg)=>Cloud.supReport(Object.assign({token:'u_sup1', groupId:'g1', ki
   let r=await rep({});
   ok('مشرفة المجموعة: مسموح', r && r.ok===true && r.gid==='g1', r && {ok:r.ok, err:r.error});
   env.setUser({uid:'u_sup2'});
-  r=await rep({});
+  r=await rep({token:'u_sup2'});
   ok('مشرفة مجموعة تانية: مرفوض', r && r.ok===false && /مش تحت إشرافك/.test(String(r.error)), r);
   env.setUser({uid:'u_supOld'});
   r=await rep({});
@@ -76,13 +78,53 @@ const rep=(arg)=>Cloud.supReport(Object.assign({token:'u_sup1', groupId:'g1', ki
   r=await rep({});
   ok('طفل: مرفوض', r && r.ok===false, r);
   env.setUser({uid:'u_owner'});
-  r=await rep({});
+  r=await rep({token:'u_owner'});
   ok('المالك: مسموح', r && r.ok===true, r && {ok:r.ok, err:r.error});
   env.setUser({uid:'u_sup1'});
   r=await rep({groupId:'g2'});
   ok('مشرفة g1 تطلب g2: مرفوض', r && r.ok===false, r);
   r=await rep({groupId:''});
   ok('طلب من غير مجموعة: مرفوض', r && r.ok===false, r);
+
+  seed();
+  let warm=await Cloud.groupLog({token:'u_sup1',groupId:'g1',range:'day'});
+  ok('initial account can read its own group', warm.ok, warm.ok);
+  env.setUser({uid:'u_sup2'});
+  let denied=false;
+  try{ await Cloud.groupLog({token:'u_sup2',groupId:'g1',range:'day'}); }catch(e){ denied=true; }
+  ok('cached group log not reused under new account', denied);
+  r=await rep({});
+  ok('stale requester session returns no content', r.ok===false && r.error==='session-mismatch' && !r.content,r);
+  seed();
+  await rep({});
+  store.set('members/u_sup1',{role:'supervisor',name:'مشرفة ١',groupIds:[]});
+  r=await rep({});
+  ok('membership rechecked after revocation without identity change', r.ok===false && !r.content,r);
+  seed();
+  store.set('groups/g1/log/legacy',{name:'زياد',date:'2026-12-12',prayer:'fajr',status:'ontime'});
+  r=await rep({kind:'absence'});
+  ok('unique legacy name is matched when row has no ids', r.ok && !r.content.includes('"زياد","2026-12-12","الفجر"'),r.ok);
+  store.set('groups/g1/children/c10',{name:'زياد',uid:'different-dummy'});
+  r=await rep({kind:'absence'});
+  ok('ambiguous legacy name makes absence unavailable', !r.ok && !r.content,r);
+  seed();
+  for(let i=0;i<2010;i++) store.set('groups/g1/log/row'+i,{name:'زياد',childId:'c1',date:'2026-12-12',prayer:'fajr'});
+  r=await rep({kind:'absence'});
+  ok('no silent truncation of input rows', !r.ok && !r.content,r);
+  seed();
+  for(let i=0;i<230;i++) store.set('groups/g1/children/extra'+i,{name:'بيانات اختبار '+i});
+  r=await rep({kind:'absence'});
+  ok('absence includes all rows past the old 800 row cap', r.ok && r.count>800,r.count);
+  seed();
+
+  for (const name of ['مراقب','المراقب','اسم عادي']) {
+    seed();
+    store.set('members/u_sup1',{role:'supervisor',name,groupIds:['g1']});
+    const sent=await Cloud.supChatSend({token:'u_sup1',groupId:'g1',text:'رسالة تجريبية'});
+    const saved=[...store].find(([key])=>key.startsWith('groups/g1/supchat/'))?.[1];
+    ok('existing account sends with reserved label mapped only in chat', sent.ok && saved?.name===(name==='اسم عادي'?name:'عضو') && saved?.uid==='u_sup1' && store.get('members/u_sup1').name===name);
+  }
+  seed();
 
   // ---------- النوع والصيغة ----------
   r=await rep({kind:''});
@@ -130,7 +172,7 @@ const rep=(arg)=>Cloud.supReport(Object.assign({token:'u_sup1', groupId:'g1', ki
   ok('نص التأكيد فيه نوع/مدة/صيغة/عدد بس', /النسخة جاهزة عندك/.test(botLine) && !/name|اسم/.test(botLine), botLine);
 
   // ---------- حصر الغرفة في العميل ----------
-  ok('العميل بينادي الميزة من غرفة المشرفين بس', /CH\.kind==='sup' && S\.view==='chat'/.test(APP), 'hook');
+  ok('العميل بينادي الميزة من غرفة المشرفين بس', /S\.view==='room' && S\.room===room/.test(APP) && /room\.kind==='sup' && CH\.kind==='sup'/.test(APP) && /sendName==='supChatSend'/.test(APP), 'hook');
   ok('العميل بيرفض الرد لو مش نفس المجموعة', /String\(r\.gid\|\|''\) !== String\(gid\)/.test(APP), 'gid check');
 
   // ---------- القواعد ----------
@@ -138,7 +180,7 @@ const rep=(arg)=>Cloud.supReport(Object.assign({token:'u_sup1', groupId:'g1', ki
   ok('القواعد: الكتابة باسم صاحب الجلسة', /request\.resource\.data\.get\('uid', ''\) == request\.auth\.uid/.test(sup), 'uid check');
   ok('القواعد: مفيش أي مسار كتابة باسم المراقب (uid app)', !/== 'app'/.test(sup), sup.slice(0,400));
   ok('القواعد: مفيش كتابة بحقل bot في الغرفة', !/get\('bot', false\) == true/.test(sup), 'bot branch');
-  ok('القواعد: القراءة للمشرفين والإدارة بس', /allow read, delete: if isAdmin\(\) \|\| isSupOf\(gid\)/.test(sup), 'read');
+  ok('القواعد: المراقب لا يقرأ مستندات الشات الأصلية', /allow read: if isAdmin\(\) \|\| isSupOf\(gid\);/.test(sup), 'read');
   ok('السيرفر بيرفض أي محاولة كتابة باسم المراقب', /رسالة المراقب محلية/.test(CLOUD), 'server bot');
 
   // ---------- دفاعي: نسبة الرسائل للمراقب ----------
@@ -149,7 +191,7 @@ const rep=(arg)=>Cloud.supReport(Object.assign({token:'u_sup1', groupId:'g1', ki
     ok('قواعد '+nm+': رسالة مستخدم ممنوعة من علامة bot', /get\('bot', false\) == false/.test(sec), nm);
     ok('قواعد '+nm+': رسالة مستخدم ممنوعة من اسم «مراقب»', /get\('name', ''\) != 'مراقب'/.test(sec), nm);
   });
-  ok('الواجهة ما تثقش في علامة bot من مستخدم', /var bot = \(m\.bot === true && m\.uid === 'app'\)/.test(APP), 'ui bot gate');
+  ok('الواجهة ما تثقش في علامة bot من مستخدم', /var bot = LOCAL_MONITOR_MESSAGES\.has\(m\)/.test(APP), 'ui bot gate');
 
   // ---------- دفاعي: CSV injection ----------
   seed();

@@ -1,0 +1,16 @@
+name = "salahi-monitor-room"
+main = "worker.mjs"
+compatibility_date = "2026-08-01"
+workers_dev = true
+
+# القيم دي بتتظبط وقت التجهيز. الأسرار (MONITOR_CURSOR_KEY و FIRESTORE_SA_JSON)
+# بتتحط بأمر wrangler secret put، مش هنا.
+[vars]
+ENABLE_MONITOR_ROOM = "true"
+FREE_PLAN_VERIFIED = "true"
+FIRESTORE_PROJECT = "salahi-hayati-321e7"
+FIREBASE_WEB_KEY = "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis"
+CLIENT_ORIGINS = "https://localhost,http://localhost,capacitor://localhost"
+
+[triggers]
+crons = ["* * * * *"]

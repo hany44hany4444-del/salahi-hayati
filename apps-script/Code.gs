@@ -125,37 +125,23 @@ function groupById_(groupId) {
   return null;
 }
 
-/* أوقات الصلاة من Aladhan (مجاني، بدون مفتاح) مع تخزين مؤقت */
+/* Legacy backend: only an explicitly configured ESA adapter, no fallback hours. */
 function prayerTimes_() {
-  var cache = CacheService.getScriptCache();
-  var key = 'times_' + todayKey_() + '_' + setting_('CITY', 'القاهرة');
-  var hit = cache.get(key);
-  if (hit) return JSON.parse(hit);
-
-  var city = encodeURIComponent(setting_('CITY', 'القاهرة'));
-  var country = encodeURIComponent(setting_('COUNTRY', 'Egypt'));
-  var method = encodeURIComponent(setting_('METHOD', '5'));
-  var url = 'https://api.aladhan.com/v1/timingsByCity?city=' + city + '&country=' + country + '&method=' + method;
-
-  var times = null;
+  var url=PropertiesService.getScriptProperties().getProperty('ESA_FEED_URL');
+  if (!url || !/^https:\/\//.test(url)) return null;
+  var day=Utilities.formatDate(new Date(),'Africa/Cairo','yyyy-MM-dd'), month=day.slice(0,7);
   try {
-    var res = UrlFetchApp.fetch(url, {muteHttpExceptions: true});
-    var data = JSON.parse(res.getContentText());
-    if (data && data.code === 200) {
-      var t = data.data.timings;
-      times = {fajr: t.Fajr, sunrise: t.Sunrise, dhuhr: t.Dhuhr, asr: t.Asr, maghrib: t.Maghrib, isha: t.Isha};
-    }
-  } catch (e) { times = null; }
-
-  if (!times) {
-    var last = PropertiesService.getScriptProperties().getProperty('LAST_TIMES');
-    times = last ? JSON.parse(last)
-      : {fajr: '05:00', sunrise: '06:30', dhuhr: '12:00', asr: '15:00', maghrib: '18:00', isha: '19:30'};
-  } else {
-    PropertiesService.getScriptProperties().setProperty('LAST_TIMES', JSON.stringify(times));
-    cache.put(key, JSON.stringify(times), 21600);
-  }
-  return times;
+    var response=UrlFetchApp.fetch(url+(url.indexOf('?')<0?'?':'&')+'month='+month,{muteHttpExceptions:true});
+    if(response.getResponseCode()!==200) return null;
+    var j=JSON.parse(response.getContentText()), age=Date.now()-Date.parse(j.updatedAt), t=j.days&&j.days[day];
+    if(j.schema!==1||j.city!=='Cairo'||j.month!==month||j.timezone!=='Africa/Cairo'||!t||!isFinite(age)||age < -60000||age>=36*3600000) return null;
+    if(['https://www.esa.gov.eg/praytimes.aspx','https://www.esa.gov.eg/monthlymwaket.aspx'].indexOf(j.source)<0) return null;
+    var last='';
+    return ['fajr','sunrise','dhuhr','asr','maghrib','isha'].every(function(k){
+      if(typeof t[k]!=='string'||!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(t[k])||t[k]<=last) return false;
+      last=t[k]; return true;
+    }) ? t : null;
+  } catch (e) { return null }
 }
 
 function windowEnd_(key, t) {
@@ -294,11 +280,12 @@ function session(arg) {
   var prayers = PRAYERS.map(function (p) {
     var rec = mine[p] || null;
     var st;
-    if (rec) st = (rec <= windowEnd_(p, t)) ? 'ontime' : 'late';
+    if (!t) st = 'timingUnavailable';
+    else if (rec) st = (rec <= windowEnd_(p, t)) ? 'ontime' : 'late';
     else if (now > windowEnd_(p, t)) st = 'missing';
     else if (now < t[p]) st = 'notyet';
     else st = 'pending';
-    return {key: p, label: PRAYER_AR[p], adhan: t[p], recordedAt: rec, status: st};
+    return {key: p, label: PRAYER_AR[p], adhan: t ? t[p] : null, recordedAt: rec, status: st};
   });
 
   return {
@@ -320,6 +307,7 @@ function submitPrayer(arg) {
 
   var t = prayerTimes_();
   var today = todayKey_();
+  if (!t) return {ok:false,error:'مواقيت الهيئة المصرية العامة للمساحة مش متاحة دلوقتي'};
   var arName = PRAYER_AR[key];
 
   if (tab.getLastRow() > 1) {

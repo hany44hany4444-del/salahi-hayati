@@ -1,3 +1,4 @@
+const {esaFixture}=require('./esa-fixture');
 const { makeEnv } = require('./fb-mock.js');
 const env = makeEnv();
 global.window = global;
@@ -7,8 +8,8 @@ global.localStorage = { _d:{}, getItem(k){ return (k in this._d)?this._d[k]:null
 const CALLS = [];
 global.fetch = function(url, opts){
   CALLS.push({ url: String(url), body: opts && opts.body ? String(opts.body) : '' });
-  if (String(url).indexOf('aladhan') >= 0){
-    return Promise.resolve({ ok:true, json: () => Promise.resolve({ data:{ timings:{ Fajr:'00:01', Sunrise:'23:57', Dhuhr:'11:47', Asr:'14:37', Maghrib:'16:55', Isha:'18:18' } } }) });
+  if (String(url).indexOf('esa-prayer-times.json') >= 0){
+    return Promise.resolve(esaFixture(url,{Fajr:'00:01',Sunrise:'23:53',Dhuhr:'23:54',Asr:'23:55',Maghrib:'23:56',Isha:'23:57'}));
   }
   if (String(url).indexOf('groq.com') >= 0){
     const b = JSON.parse(opts.body);
@@ -88,12 +89,12 @@ function err(e){ return String((e && e.message) || e) }
   let s = await Cloud.sheetSummary({ token:'u_mgr', groupId:'g1' });
   const groq = CALLS.filter(c => c.url.indexOf('groq.com') >= 0);
   const body = groq.map(c => c.body).join('\n');
-  ok('T5 groq called', groq.length === 1, groq.length);
+  ok('T5 no groq request', groq.length === 0, groq.length);
   ok('T5 no child names to groq', body.indexOf('يوسف') < 0 && body.indexOf('مريم') < 0, body.slice(0,400));
   ok('T5 no uid to groq', body.indexOf('u_kid') < 0 && body.indexOf('c1') < 0);
-  ok('T5 placeholders sent', /طفل 1/.test(body), body.slice(0,400));
+  ok('T5 no row payload leaves app', body === '');
   ok('T5 rows mapped back', s.ok && s.rows.some(x => x.child === 'يوسف') && s.rows.some(x => x.child === 'مريم'), s.rows && s.rows.slice(0,3));
-  ok('T5 summary mapped back', String(s.summary||'').indexOf('يوسف') >= 0, s.summary);
+  ok('T5 report stays local', s.ai === false && s.summary === '', s.summary);
 
   // ---------- T6: رد المساعد — الاسم مش بيطلع لجروك، وبيتحط في الرسالة ----------
   seed();
@@ -105,7 +106,7 @@ function err(e){ return String((e && e.message) || e) }
   ok('T6 voiceReport ok', vr && vr.ok, vr);
   ok('T6 no name to groq', g2.indexOf('يوسف') < 0 && g2.indexOf('u_kid') < 0, g2.slice(0,400));
   ok('T6 bless posted with name', bless.length === 1 && String(bless[0].text).indexOf('يوسف') >= 0 && String(bless[0].text).indexOf('{name}') < 0, bless);
-  ok('T6 transcript went to groq', g2.indexOf('صليت') >= 0);
+  ok('T6 no student transcript goes to a provider', g2 === '');
 
   console.log('\n== v198: ' + pass + ' passed, ' + fail + ' failed ==');
   process.exit(fail ? 1 : 0);

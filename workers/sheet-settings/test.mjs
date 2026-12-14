@@ -1,0 +1,144 @@
+// اختبارات Worker معايير الشيت: مين مسموح، وإيه اللي بيتبعت للموديل، والرفض عند أي شكل غلط.
+import {createWorker} from './worker.mjs';
+import {checkCriteria,readModelJson,buildRequest} from './convert.mjs';
+import {checkChildText,readUnderstandJson,buildUnderstandRequest} from './understand.mjs';
+import {checkUpload,buildFileRequest} from './fileconvert.mjs';
+let pass=0,fail=0;
+const ok=(n,c,x)=>{if(c){pass++;return}fail++;console.log('FAIL',n,x===undefined?'':JSON.stringify(x).slice(0,300))};
+const eq=(n,a,b)=>ok(n,JSON.stringify(a)===JSON.stringify(b),{got:a,want:b});
+
+const validModel=JSON.stringify({prayers:[['fajr','الفجر'],['dhuhr','الظهر'],['asr','العصر'],['maghrib','المغرب'],['isha','العشاء']].map(([key,label])=>({key,label,synonyms:[label,'صلاة '+label]})),doneWords:['صليت','سجلت'],lateWords:['متأخر'],excusedWords:['مريض'],rules:{requirePrayerName:true,allowFuture:false}});
+const modelPayload=(text)=>({candidates:[{content:{parts:[{text}]}}]});
+
+eq('reject short criteria',checkCriteria('قصير').ok,false);
+eq('reject long criteria',checkCriteria('ا'.repeat(2001)).ok,false);
+eq('reject link',checkCriteria('شوف الرابط https://x.com').ok,false);
+eq('accept normal',checkCriteria('الطفل يسجل الصلوات الخمس والتأخير يتحسب').ok,true);
+const req=buildRequest('معايير','k');
+eq('model request has no child fields',/children|childName|messages/.test(req.init.body),false);
+eq('request sends criteria only',JSON.parse(req.init.body).contents[0].parts[0].text.includes('معايير'),true);
+eq('model json parsed',readModelJson(modelPayload(validModel)).ok,true);
+eq('model non-json rejected',readModelJson(modelPayload('تمام')).error,'model-not-json');
+eq('model bad shape rejected',readModelJson(modelPayload('{"prayers":[]}')).ok,false);
+eq('model missing prayer rejected',readModelJson(modelPayload(JSON.stringify({...JSON.parse(validModel),prayers:JSON.parse(validModel).prayers.slice(0,4)}))).ok,false);
+eq('empty output rejected',readModelJson({}).error,'empty-model-output');
+
+const env={ENABLE_SHEET_SETTINGS:'true',FIRESTORE_PROJECT:'salahi-hayati-321e7',FIREBASE_WEB_KEY:'k',GEMINI_API_KEY:'g',CLIENT_ORIGINS:'https://localhost'};
+const PATH='/sheetSettingsFromCriteria';
+const mk=({member={role:'supervisor',groupIds:['g1']},uidv='sup',conv}={})=>createWorker({
+  token:async()=>'t',
+  connect:()=>({doc:()=>({get:async()=>({exists:!!member,data:()=>member})})}),
+  uid:async()=>uidv,
+  convertFn:conv||(async()=>({ok:true,settings:JSON.parse(validModel),criteria:'معايير المشرف',model:'gemini-2.5-flash'}))
+}).fetch;
+const call=async(fetch,{body,method='POST',origin='https://localhost'}={})=>{
+  const r=await fetch(new Request('https://w.example'+PATH,{method,headers:origin?{Origin:origin,'content-type':'application/json'}:{'content-type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)}),env);
+  let j=null;try{j=await r.json()}catch{}
+  return {status:r.status,result:j&&j.result};
+};
+const good={data:{groupId:'g1',criteria:'الطفل يسجل الصلوات الخمس، والتأخير يتحسب'}};
+
+let out=await call(mk(),{body:good});
+eq('supervisor ok',[out.status,out.result.ok,out.result.settings.prayers.length],[200,true,5]);
+out=await call(mk({uidv:null}),{body:good});
+eq('no token 401',out.status,401);
+out=await call(mk({member:{role:'child',groupId:'g1'}}),{body:good});
+eq('child 403',out.status,403);
+out=await call(mk({member:null}),{body:good});
+eq('unknown member 403',out.status,403);
+out=await call(mk({member:{role:'supervisor',groupIds:['g2']}}),{body:good});
+eq('other group 403',out.status,403);
+out=await call(mk(),{body:{data:{groupId:'g1',criteria:'x',extra:1}}});
+eq('extra field 400',out.status,400);
+out=await call(mk(),{body:{data:{groupId:'g1'}}});
+eq('missing criteria 400',out.status,400);
+out=await call(mk(),{body:good,origin:'https://evil.example'});
+eq('bad origin 404',out.status,404);
+out=await call(mk(),{method:'GET'});
+eq('get 405',out.status,405);
+out=await call(mk({conv:async()=>({ok:false,error:'model-shape-invalid',errors:['prayer-missing:asr']})}),{body:good});
+eq('model failure reported',[out.result.ok,out.result.error],[false,'model-shape-invalid']);
+const envOff={...env,ENABLE_SHEET_SETTINGS:'false'};
+const r=await mk()(new Request('https://w.example'+PATH,{method:'POST',headers:{Origin:'https://localhost','content-type':'application/json'},body:JSON.stringify(good)}),envOff);
+eq('disabled 503',r.status,503);
+
+// ===== مسار فهم كلام الطفل (قرار هاني ٩:٤٠ص) =====
+eq('child text empty rejected',checkChildText('  ').error,'text-empty');
+eq('child text too long rejected',checkChildText('ا'.repeat(301)).error,'text-too-long');
+eq('child text with link rejected',checkChildText('شوف https://x.com').error,'text-has-link');
+eq('child text ok',checkChildText('العصر').ok,true);
+const ur=buildUnderstandRequest({text:'صليت العصر',criteria:'معايير المشرف',key:'k'});
+const urBody=JSON.parse(ur.init.body);
+eq('understand sends text + criteria only',urBody.contents[0].parts[0].text.includes('صليت العصر')&&urBody.contents[0].parts[0].text.includes('معايير المشرف'),true);
+eq('understand request has no identity fields',/uid|childId|groupId|phone/.test(ur.init.body),false);
+eq('understand json ok',readUnderstandJson(modelPayload(JSON.stringify({prayer:'asr',kind:'done',needsConfirm:false}))).decision,{prayer:'asr',kind:'done',needsConfirm:false});
+eq('understand none -> needs confirm',readUnderstandJson(modelPayload(JSON.stringify({prayer:'none',kind:'none',needsConfirm:false}))).decision.needsConfirm,true);
+eq('understand bad prayer rejected',readUnderstandJson(modelPayload(JSON.stringify({prayer:'fajr2',kind:'done',needsConfirm:false}))).error,'model-bad-prayer');
+eq('understand bad kind rejected',readUnderstandJson(modelPayload(JSON.stringify({prayer:'fajr',kind:'x',needsConfirm:false}))).error,'model-bad-kind');
+eq('understand non-bool confirm rejected',readUnderstandJson(modelPayload(JSON.stringify({prayer:'fajr',kind:'done',needsConfirm:'yes'}))).error,'model-bad-confirm');
+eq('understand non-json rejected',readUnderstandJson(modelPayload('تمام')).error,'model-not-json');
+
+const mkU=({member={role:'child',groupId:'g1'},uidv='kid',und}={})=>createWorker({
+  token:async()=>'t',
+  connect:()=>({doc:(path)=>({get:async()=>path.includes('sheetSettings')
+      ? {exists:true,data:()=>({sourceText:'معايير المشرف'})}
+      : {exists:!!member,data:()=>member}})}),
+  uid:async()=>uidv,
+  understandFn:und||(async()=>({ok:true,decision:{prayer:'asr',kind:'done',needsConfirm:false},model:'gemini-3.5-flash-lite'}))
+}).fetch;
+const UPATH='/understandChildMessage';
+const ucall=async(fetch,body)=>{
+  const r=await fetch(new Request('https://w.example'+UPATH,{method:'POST',headers:{Origin:'https://localhost','content-type':'application/json'},body:JSON.stringify(body)}),env);
+  let j=null;try{j=await r.json()}catch{}
+  return {status:r.status,result:j&&j.result};
+};
+let u1=await ucall(mkU(),{data:{groupId:'g1',text:'العصر'}});
+eq('child understand ok',[u1.status,u1.result.ok,u1.result.decision.prayer],[200,true,'asr']);
+u1=await ucall(mkU(),{data:{groupId:'g1',text:'العصر',childId:'c1'}});
+eq('understand rejects extra fields',u1.status,400);
+u1=await ucall(mkU({member:{role:'child',groupId:'g2'}}),{data:{groupId:'g1',text:'العصر'}});
+eq('other group child 403',u1.status,403);
+u1=await ucall(mkU({member:{role:'supervisor',groupIds:['g1']}}),{data:{groupId:'g1',text:'العصر'}});
+eq('supervisor cannot use understand',u1.status,403);
+u1=await ucall(mkU({und:async()=>({ok:false,error:'model-http-500'})}),{data:{groupId:'g1',text:'العصر'}});
+eq('model failure surfaces',[u1.result.ok,u1.result.error],[false,'model-http-500']);
+
+// ===== ملف المشرف (صورة/PDF) =====
+const PNG='AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=';
+eq('upload png ok',checkUpload({fileName:'a.png',mimeType:'image/png',dataBase64:PNG}).ok,true);
+eq('upload exe rejected',checkUpload({fileName:'a.exe',mimeType:'',dataBase64:PNG}).error,'file-type-not-allowed');
+eq('upload empty rejected',checkUpload({fileName:'a.png',mimeType:'image/png',dataBase64:''}).error,'file-empty');
+eq('upload not base64 rejected',checkUpload({fileName:'a.png',mimeType:'image/png',dataBase64:'!!!'}).error,'file-not-base64');
+eq('upload too large rejected',checkUpload({fileName:'a.pdf',mimeType:'application/pdf',dataBase64:'A'.repeat(6*1024*1024)}).error,'file-too-large');
+eq('upload with link rejected',checkUpload({fileName:'a.pdf',mimeType:'application/pdf',dataBase64:Buffer.from('see https://x.com now').toString('base64')}).error,'file-has-link');
+eq('upload email rejected',checkUpload({fileName:'a.pdf',mimeType:'application/pdf',dataBase64:Buffer.from('please mail me at a@b.com thanks').toString('base64')}).error,'file-has-link');
+const fr=JSON.parse(buildFileRequest({mimeType:'image/png',dataBase64:PNG,key:'k'}).init.body);
+eq('file request carries inline data',!!fr.contents[0].parts[0].inlineData,true);
+eq('file request has no identity fields',/uid|childId|phone|group/.test(JSON.stringify(fr)),false);
+
+const F_PATH='/sheetSettingsFromFile';
+const mkF=({member={role:'supervisor',groupIds:['g1']},uidv='s1',file}={})=>createWorker({
+  token:async()=>'t',
+  connect:()=>({doc:()=>({get:async()=>({exists:!!member,data:()=>member})})}),
+  uid:async()=>uidv,
+  fileFn:file||(async()=>({ok:true,settings:JSON.parse(validModel),model:'gemini-3.5-flash-lite'}))
+}).fetch;
+const fcall=async(fetch,body)=>{
+  const r=await fetch(new Request('https://w.example'+F_PATH,{method:'POST',headers:{Origin:'https://localhost','content-type':'application/json'},body:JSON.stringify(body)}),env);
+  let j=null;try{j=await r.json()}catch{}
+  return {status:r.status,result:j&&j.result};
+};
+const fbody={data:{groupId:'g1',fileName:'a.png',mimeType:'image/png',dataBase64:PNG}};
+let f1=await fcall(mkF(),fbody);
+eq('supervisor file ok',[f1.status,f1.result.ok,f1.result.settings.prayers.length],[200,true,5]);
+f1=await fcall(mkF({member:{role:'child',groupId:'g1'}}),fbody);
+eq('child file 403',f1.status,403);
+f1=await fcall(mkF({member:{role:'supervisor',groupIds:['g2']}}),fbody);
+eq('other group file 403',f1.status,403);
+f1=await fcall(mkF(),{data:{...fbody.data,extra:1}});
+eq('file extra field 400',f1.status,400);
+f1=await fcall(mkF({file:async()=>({ok:false,error:'file-has-link'})}),fbody);
+eq('file model failure surfaces',[f1.result.ok,f1.result.error],[false,'file-has-link']);
+
+console.log('pass',pass,'fail',fail);
+if(fail)process.exit(1);

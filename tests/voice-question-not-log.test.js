@@ -1,3 +1,4 @@
+const {esaFixture,cairoDay}=require('./esa-fixture');
 // باج v237: فويس سؤال عن المغرب اتسجل في سجل صلاة الظهر.
 // القاعدة: السؤال عمره ما يبقى تسجيل، والتسجيل لازم يبدأ بفعل تسجيل صريح.
 const { makeEnv } = require('./fb-mock.js');
@@ -11,9 +12,9 @@ const TOMORROW = {Fajr:'05:10', Sunrise:'06:42', Dhuhr:'11:47', Asr:'14:36', Mag
 let GROQ = { intent:'other' };
 global.fetch = function(url){
   url = String(url||'');
-  if (url.indexOf('api.aladhan.com') > -1){
-    const t = url.indexOf('date=') > -1 ? TOMORROW : TODAY;
-    return Promise.resolve({ ok:true, json:()=>Promise.resolve({ data:{ timings:t } }) });
+  if (url.indexOf('esa-prayer-times.json') > -1){
+    const t = !url.endsWith('&day='+cairoDay()) ? TOMORROW : TODAY;
+    return Promise.resolve(esaFixture(url,t));
   }
   if (url.indexOf('api.groq.com') > -1){
     return Promise.resolve({ ok:true, json:()=>Promise.resolve({ choices:[{ message:{ content: JSON.stringify(GROQ) } }] }) });

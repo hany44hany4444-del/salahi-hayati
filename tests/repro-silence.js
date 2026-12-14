@@ -1,3 +1,4 @@
+const {esaFixture,cairoDay}=require('./esa-fixture');
 // مراقب: الموديل يصنّف النية بس، والإجابة كلها من بيانات التطبيق (مواعيد/سجل/ترتيب)
 const { makeEnv } = require('./fb-mock.js');
 const fs = require('fs');
@@ -9,25 +10,22 @@ const store = env.store;
 let pass=0, fail=0;
 const ok = (n,c,x) => { if(c){pass++;console.log('PASS',n)} else {fail++;console.log('FAIL',n,String(JSON.stringify(x===undefined?null:x)).slice(0,300))} };
 
-// ---------- مواعيد وهمية ثابتة (زي ما aladhan بترجّع) ----------
+// ---------- مواعيد وهمية ثابتة (للاختبار فقط) ----------
 const TODAY = {Fajr:'05:06', Sunrise:'06:39', Dhuhr:'11:47', Asr:'14:37', Maghrib:'16:55', Isha:'18:18'};
 const TOMORROW = {Fajr:'05:10', Sunrise:'06:42', Dhuhr:'11:47', Asr:'14:36', Maghrib:'16:54', Isha:'18:17'};
 let MODE = { times:'fail', tomorrow:'fail', groq:null };   // بنبدأ والشبكة واقعة (لاختبار البديل)
 let GROQ_CALLS = 0, GROQ_LAST = null;
 
-function aladhan(t){
-  return { ok:true, json: () => Promise.resolve({ data: { timings: t } }) };
-}
 global.fetch = function(url, opt){
   url = String(url||'');
-  if (url.indexOf('api.aladhan.com') > -1){
-    var isTom = url.indexOf('date=') > -1;
+  if (url.indexOf('esa-prayer-times.json') > -1){
+    var isTom = !url.endsWith('&day='+cairoDay());
     if (isTom){
       if (MODE.tomorrow === 'fail') return Promise.reject(new Error('net'));
-      return Promise.resolve(aladhan(TOMORROW));
+      return Promise.resolve(esaFixture(url,TOMORROW));
     }
     if (MODE.times === 'fail') return Promise.reject(new Error('net'));
-    return Promise.resolve(aladhan(TODAY));
+    return Promise.resolve(esaFixture(url,TODAY));
   }
   if (url.indexOf('api.groq.com') > -1){
     GROQ_CALLS++; GROQ_LAST = opt && opt.body ? String(opt.body) : '';

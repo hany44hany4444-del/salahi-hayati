@@ -28,7 +28,7 @@ function ok(name, fn){ try { fn(); results.push(['ok', name]) } catch(e){ result
 function has(src, needle, name){ ok(name, () => assert.ok(src.indexOf(needle) >= 0, 'ناقص: ' + needle.slice(0, 60))) }
 
 // ١) codes: المدير مايغيّرش role
-has(rules, "allow update: if role() == 'owner'\n        || (isAdmin() && request.resource.data.get('role', '') == resource.data.get('role', ''));", 'R7 codes role lock');
+has(rules, "allow update: if (role() == 'owner' && request.resource.data.get('role','') != 'monitor')\n        || (isAdmin() && request.resource.data.get('role', '') == resource.data.get('role', ''));", 'R7 codes role lock');
 
 // ٢) children: القيمة الجديدة لـuid لازم تكون الطفل نفسه
 has(rules, "&& request.resource.data.get('uid', request.auth.uid) == request.auth.uid", 'R8 children uid self');
@@ -41,7 +41,7 @@ ok('R9/R10/R11 سقف ts للبوت والرسايل', () => {
 });
 
 // inbox
-has(rules, "request.resource.data.get('fromName', '') == me().get('name', '')", 'R12 inbox fromName');
+has(rules, "request.resource.data.get('fromName', '') == memberChatName()", 'R12 inbox fromName');
 has(rules, "request.resource.data.get('pair', '') == request.auth.uid + '__' + uid", 'R12 inbox pair');
 
 // ٣) الميديا: قايمة مسموحة، وبتعدّي المسافات وحروف التحكم

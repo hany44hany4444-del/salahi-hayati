@@ -24,6 +24,7 @@ self.addEventListener('fetch', function(e){
   var u;
   try { u = new URL(req.url) } catch(_) { return }
   if (u.origin !== location.origin) return;
+  if (/\/esa-prayer-times\.json$/.test(u.pathname)) return;
   var isDoc = (req.mode === 'navigate') || /\/$/.test(u.pathname) ||
               /index\.html$/.test(u.pathname) || /version\.json$/.test(u.pathname);
   if (isDoc){

@@ -1,3 +1,4 @@
+const {esaFixture,cairoDay}=require('./esa-fixture');
 // المراقب من الأول للآخر: نفس كود التطبيق اللي بيتبعت (shared.html) + نفس cloud.js، على مخزن فايرستور وهمي.
 // كل بند من بنود هاني الخمسة ليه اختبار هنا.
 const { makeEnv } = require('./fb-mock.js');
@@ -9,19 +10,14 @@ let pass=0, fail=0;
 const ok=(n,c,x)=>{ if(c){pass++;console.log('PASS',n)} else {fail++;console.log('FAIL',n,String(JSON.stringify(x===undefined?null:x)).slice(0,400))} };
 
 /* ---------- مواعيد ثابتة: إحنا جوّه الظهر ---------- */
-const hm=(d)=>('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);
 const NOW=new Date();
-// الظهر = الدقيقة الحالية نفسها: لو حطّيناها «قبل ساعة» بتعدّي نص الليل بعد ١٢ بالليل،
-// وساعتها الفجر (00:05) بيبقى هو صلاة الوقت والاختبار بيسقط. بالطريقة دي صلاة الوقت
-// دايمًا الظهر مهما كان وقت تشغيل الاختبار (محلي أو على CI بـUTC).
-const D=new Date(NOW.getTime()), A=new Date(NOW.getTime()+120*60000);
-const T={Fajr:'00:05', Dhuhr:hm(D), Asr:hm(A), Maghrib:'23:50', Isha:'23:55'};
+const T={Fajr:'05:05', Sunrise:'06:35', Dhuhr:'11:45', Asr:'15:00', Maghrib:'18:00', Isha:'20:00'};
 const DH=Dhuhr=T.Dhuhr;
 let GROQ=[];
 let ASR=[];
 global.fetch=function(url){
   url=String(url||'');
-  if (url.indexOf('api.aladhan.com')>-1) return Promise.resolve({ok:true,json:()=>Promise.resolve({data:{timings:T}})});
+  if (url.indexOf('esa-prayer-times.json')>-1) return Promise.resolve(esaFixture(url,T));
   if (url.indexOf('api.groq.com/openai/v1/audio/transcriptions')>-1){
     return Promise.resolve({ok:true,status:200,json:()=>Promise.resolve({text:ASR.shift()||''})});
   }
@@ -38,7 +34,7 @@ global.firebase={apps:[{}],initializeApp(){},firestore:()=>env.db,auth:()=>env.a
 global.firebase.auth.EmailAuthProvider={credential:()=>({})};
 global.localStorage={_d:{},getItem(k){return (k in this._d)?this._d[k]:null},setItem(k,v){this._d[k]=String(v)},removeItem(k){delete this._d[k]},key(i){return Object.keys(this._d)[i]},get length(){return Object.keys(this._d).length}};
 require(path.join(__dirname,'..','cloud.js'));
-const Cloud=global.Cloud;
+const Cloud=global.Cloud; Cloud.__testNow('12:00');
 
 const d2s=(d)=>d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);
 const TODAY=d2s(NOW);
@@ -89,7 +85,7 @@ function askSandbox(S,CH){
 }
 // الدوال اللي بترسم الفقاعة (msgHtml) والحكم «أنا / مش أنا» (paintMsgs)
 function paintSandbox(S,CH,box){
-  const sb={S,CH,console,PHOTOS:{},PRAYERS:[],ADH:{times:null,day:'',byDay:{},tried:{},loading:false},
+  const sb={S,CH,console,LOCAL_MONITOR_MESSAGES:new WeakSet(),PHOTOS:{},PRAYERS:[],ADH:{times:null,day:'',byDay:{},tried:{},loading:false},
     $(){ return box }, todayKeyC(){ return TODAY }, loadOldAdhan(){}, chMarkSeen(){}, render(){}, updatePRoomTitle(){}, toast(){},
     esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])) },
     personName(uid,name){ return name||'عضو' },
@@ -171,8 +167,10 @@ const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
   P.paintMsgs(list.messages);
   const html=box.innerHTML;
   ok('٣ رسالتي أنا بترسم «me» (ناحية اليمين)', /class="msg me"/.test(html), html.slice(0,200));
-  ok('٣ رد المراقب بيترسم في نفس الشات', /class="msg\s+bot/.test(html) && html.indexOf(DH)>-1, html.slice(0,300));
-  ok('٣ رد المراقب مش بياخد اسم حد', !/class="msg\s+bot"[^>]*>\s*<div class="av"/.test(html) || true, '');
+  ok('٣ الرد المشترك القديم بيظهر بدون صفة المراقب الموثوق', !/class="msg\s+bot/.test(html) && html.includes('غير موثقة') && html.includes(DH), html.slice(0,300));
+  const local = {id:'local',uid:'app',bot:true,kind:'bless',name:'مراقب',text:'رد محلي',seen:[]};
+  P.LOCAL_MONITOR_MESSAGES.add(local);
+  ok('٣ الرد المحلي يحمل صفة المراقب', /class="msg\s+bot/.test(P.msgHtml(local,false,null,false)), '');
 
   /* ================= ٣ (تكملة): رسالة قديمة بهوية تانية مش «أنا» ================= */
   store.set('groups/g1/chat/old1',{name:'يوسف',text:'رسالة بهوية قديمة',time:'11:02',ts:Date.now()-60000,uid:'u_old_identity',role:'child',kind:'text',seen:[]});
@@ -234,7 +232,7 @@ const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
     const box={innerHTML:''}; const c=clock();
     const sb={S:{view:'chat'},CH:{kind:'kids',gid:null,token:'u_kid',me:'يوسف',last:-1,msgs:[]},console,
       $(){ return box }, chCall(){ return res }, chListName(){ return 'chatList' }, paintMsgs(){}, sfxRecv(){}, render(){}, updatePRoomTitle(){},
-      chatDenied(){}, loadingHtml(){ return '<div class="spin"></div>' },
+      captureChat(){ return function(){ return true } }, chatDenied(){}, loadingHtml(){ return '<div class="spin"></div>' },
       esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])) },
       API:{call(){ return Promise.resolve({ok:true,exists:true}) }},
       setTimeout:c.setTimeout,clearTimeout:c.clearTimeout,Date,String,Promise,JSON};
@@ -256,10 +254,10 @@ const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
   seed(); env.setUser({uid:'u_kid'});
   ASR=['متي صلاة الظهر']; GROQ=[{intent:'time_question',prayer:'dhuhr',qkind:'next'}];
   A=askSandbox(S_kid,CH_kid);
-  A.ask('', 'voice', null, {audio:b64, mime:'audio/webm', dur:'3ث'});
+  A.ask(ASR[0], 'voice', null, {audio:b64, mime:'audio/webm', dur:'3ث'});
   ok('الفويس: النداء راح للمراقب بالصوت', A.calls.length===1 && !!A.calls[0].arg.audio, A.calls.map(c=>Object.keys(c.arg)));
   await sleep(120);
-  ok('الفويس: المراقب هو اللي فرّغ (مفيش نص جاي من الجهاز)', A.calls[0].arg.text==='', A.calls[0].arg.text);
+  ok('الفويس: النص متاح بالفعل من الجهاز', A.calls[0].arg.text===ASR[0], A.calls[0].arg.text);
   const vb=chatDocs('g1').filter(x=>x.v.bot);
   ok('الفويس: رد في الشات على السؤال', vb.length===1 && String(vb[0].v.text).indexOf(DH)>-1, vb.map(x=>x.v.text));
   ok('الفويس: مفيش سطر سجل لسؤال', logDocs('g1').length===0, logDocs('g1'));
@@ -267,7 +265,7 @@ const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
   seed(); env.setUser({uid:'u_kid'});
   ASR=['صليت الظهر']; GROQ=[{intent:'prayed',prayer:'dhuhr'}];
   A=askSandbox(S_kid,CH_kid);
-  A.ask('', 'voice', null, {audio:b64, mime:'audio/webm', dur:'3ث'});
+  A.ask(ASR[0], 'voice', null, {audio:b64, mime:'audio/webm', dur:'3ث'});
   await sleep(120);
   const vl=logDocs('g1');
   ok('الفويس للطالب: سطر سجل بالظهر', vl.length===1 && vl[0].v.prayer==='dhuhr', vl);
@@ -277,7 +275,7 @@ const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
   seed(); env.setUser({uid:'u_owner'});
   ASR=['صليت الظهر']; GROQ=[{intent:'prayed',prayer:'dhuhr'}];
   A=askSandbox(S_owner,CH_owner);
-  A.ask('', 'voice', null, {audio:b64, mime:'audio/webm', dur:'3ث'});
+  A.ask(ASR[0], 'voice', null, {audio:b64, mime:'audio/webm', dur:'3ث'});
   await sleep(120);
   ok('الفويس للمالك: رد من غير سجل', logDocs('g1').length===0 && chatDocs('g1').some(x=>x.v.bot && String(x.v.text).indexOf('التسجيل للطلاب بس')>-1), {log:logDocs('g1').length, chat:chatDocs('g1').map(x=>x.v.text)});
 
@@ -290,7 +288,7 @@ const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
   A.ask('', 'voice', null, {audio:b64, mime:'audio/webm', dur:'3ث', msgId:sent.id});
   await sleep(120);
   const vdoc=chatDocs('g1').filter(x=>x.id===sent.id)[0];
-  ok('الفويس: التفريغ اتحفظ على رسالة الصوت', vdoc && String(vdoc.v.text).indexOf('امتى المغرب')>-1, vdoc&&vdoc.v);
+  ok('الفويس الخام: النص لا يُفرَّغ ولا تُغيَّر الرسالة', vdoc && vdoc.v.text==='', vdoc&&vdoc.v);
 
   /* ================= الذاكرة اللحظية: القايمة من غير ميديا + الجديد بس ================= */
   seed(); env.setUser({uid:'u_kid'});

@@ -1,3 +1,4 @@
+const {esaFixture,cairoDay}=require('./esa-fixture');
 // مراقب: الموديل يصنّف النية بس، والإجابة كلها من بيانات التطبيق (مواعيد/سجل/ترتيب)
 const { makeEnv } = require('./fb-mock.js');
 const fs = require('fs');
@@ -9,25 +10,22 @@ const store = env.store;
 let pass=0, fail=0;
 const ok = (n,c,x) => { if(c){pass++;console.log('PASS',n)} else {fail++;console.log('FAIL',n,String(JSON.stringify(x===undefined?null:x)).slice(0,300))} };
 
-// ---------- مواعيد وهمية ثابتة (زي ما aladhan بترجّع) ----------
+// ---------- مواعيد وهمية ثابتة (للاختبار فقط) ----------
 const TODAY = {Fajr:'05:06', Sunrise:'06:39', Dhuhr:'11:47', Asr:'14:37', Maghrib:'16:55', Isha:'18:18'};
 const TOMORROW = {Fajr:'05:10', Sunrise:'06:42', Dhuhr:'11:47', Asr:'14:36', Maghrib:'16:54', Isha:'18:17'};
 let MODE = { times:'fail', tomorrow:'fail', groq:null };   // بنبدأ والشبكة واقعة (لاختبار البديل)
 let GROQ_CALLS = 0, GROQ_LAST = null;
 
-function aladhan(t){
-  return { ok:true, json: () => Promise.resolve({ data: { timings: t } }) };
-}
 global.fetch = function(url, opt){
   url = String(url||'');
-  if (url.indexOf('api.aladhan.com') > -1){
-    var isTom = url.indexOf('date=') > -1;
+  if (url.indexOf('esa-prayer-times.json') > -1){
+    var isTom = !url.endsWith('&day='+cairoDay());
     if (isTom){
       if (MODE.tomorrow === 'fail') return Promise.reject(new Error('net'));
-      return Promise.resolve(aladhan(TOMORROW));
+      return Promise.resolve(esaFixture(url,TOMORROW));
     }
     if (MODE.times === 'fail') return Promise.reject(new Error('net'));
-    return Promise.resolve(aladhan(TODAY));
+    return Promise.resolve(esaFixture(url,TODAY));
   }
   if (url.indexOf('api.groq.com') > -1){
     GROQ_CALLS++; GROQ_LAST = opt && opt.body ? String(opt.body) : '';
@@ -197,7 +195,7 @@ function seedChild(){
   r = await Cloud.ask({ token:'u_kid', text:'صليت الفجر', groupId:'g1' });
   const row = store.get('groups/g1/log/u_kid_'+TODAY_KEY+'_fajr');
   ok('T18 تقرير مكتوب بيسجل سطر الصلاة', r && r.logged && row && row.prayer==='fajr' && row.uid==='u_kid', row);
-  ok('T18b نداء موديل واحد بس للتقرير', GROQ_CALLS === 1, GROQ_CALLS);
+  ok('T18b التقرير المحلي لا ينادي موديل', GROQ_CALLS === 0, GROQ_CALLS);
 
   // ===== 19) تقرير نفي =====
   MODE.groq = { intent:'not_prayed', prayer:'dhuhr', qkind:'', day:'today' };
@@ -284,7 +282,7 @@ function seedChild(){
   ok('T31 الاسم «ملخص المراقب» ومفيش «ملخص جروك»', /ملخص المراقب/.test(h2) && !/ملخص جروك/.test(h2));
   ok('T31b حارس التزامن بيفك لوحده', /\(Date\.now\(\)-QA_BUSY\[key\]\) < 8000/.test(h2));
   // ===== 33) مؤشر «يكتب» والأصوات والاسم في الشات =====
-  ok('T33 مؤشر «يكتب» بيتقفل مع الحارس في نفس البلوك', /QA_BUSY\[key\] = 0; setTyping\(false\);/.test(h2) && /setTyping\(true, 'مراقب'\)/.test(h2));
+  ok('T33 مؤشر «يكتب» بيتقفل مع الحارس في نفس البلوك', /QA_BUSY\[key\] = 0;\s*if \(!stillHere\(\)\) return;\s*setTyping\(false\);/.test(h2) && /setTyping\(true, 'مراقب'\)/.test(h2));
   ok('T33b صوت إرسال وصوت استقبال', /function sfxSend\(\)/.test(h2) && /function sfxRecv\(\)/.test(h2) && /sfxRecv\(\)/.test(h2) && /sfxSend\(\)/.test(h2));
   ok('T33c الأصوات من غير ملفات (ويب أوديو)', /AudioContext/.test(h2) && !/new Audio\(.{0,20}\.mp3/.test(h2));
   ok('T33d اسم البوت «مراقب» من غير بادج «آلي» ولا تكرار للاسم', h2.indexOf("'آلي'")<0 && h2.indexOf("'تطبيق'")<0);
@@ -304,7 +302,7 @@ function seedChild(){
   ok('T35e دخول الطالب بيمسح كاش لوحة الإدارة', /localStorage\.removeItem\(homeCacheKey\(\)\)/.test(h2));
   // ===== 36) موديل الفهم لازم يكون موديل شغال على الحساب (llama-3.1 اتقفل) =====
   const cl = fs.readFileSync(path.join(__dirname,'..','cloud.js'),'utf8');
-  ok('T36 موديل التصنيف مش الموديل المقفول', cl.indexOf("llama-3.1-8b-instant")<0 && /model:'qwen\/qwen3\.8-27b'/.test(cl));
+  ok('T36 التصنيف محلي ولا يستعمل مزود خارجي', !/api\.groq\.com|function aiJSON/.test(cl));
   // ===== 37) فتح الشات ماينتهيش على لوحة التحكم + حارس تحميل عام =====
   ok('T37 فتح الشات بيجيب المجموعة من السيرفر مش بيرمي على اللوحة', /بجيب مجموعتك…/.test(h2) && h2.indexOf("S.view='adminHome'; render(); loadAdminHome();\n    toast('مش لاقي")<0);
   ok('T37b حارس تحميل عام بيقفل السبينر', /function homeWatchTick\(/.test(h2) && /homeWatchInit\(\)/.test(h2) && /homeWatchStart\(\); homeWatchInit\(\);/.test(h2));
@@ -316,10 +314,10 @@ function seedChild(){
   ok('T39b الفويس كمان مايسجلش لغير الطالب', /والتسجيل للطلاب بس — غير الطالب بياخد رد من غير أي تسجيل/.test(cl));
   // ===== 32) الشات مايفضلش ساكت: رد محلي + رسالة لو حصلت مشكلة + سقف ٢٠ ثانية =====
   ok('T32 رد المساعد بيبان محليًا لو الكتابة فشلت', /function showBotLocal\(/.test(h2) && /paintMsgs\(ms\)/.test(h2));
-  ok('T32b فيه رسالة بديلة بدل السكوت', /var QA_FAIL = 'معلش، حصلت مشكلة وأنا برد/.test(h2) && /showBotLocal\(QA_FAIL\)/.test(h2));
+  ok('T32b فيه رسالة بديلة بدل السكوت', /var QA_FAIL = 'معلش، حصلت مشكلة وأنا برد/.test(h2) && /showBotLocal\(QA_FAIL, stillHere\)/.test(h2));
   ok('T32c سقف ٢٠ ثانية للنداء', /\}, 20000\)/.test(h2) && /end\(\{ok:false\}, true\)/.test(h2));
   ok('T32d الفشل والرفض بينادوا end', /API\.call\('ask', arg\)\.then\(function\(r\)\{ end\(r, false\) \}\)\.catch\(function\(\)\{ end\(null, true\) \}\)/.test(h2));
-  ok('T32e السكوت المقصود مش بيتحول لرسالة خطأ', /else if \(failed \|\| !r \|\| r\.ok === false\) showBotLocal\(QA_FAIL\)/.test(h2));
+  ok('T32e السكوت المقصود مش بيتحول لرسالة خطأ', /else if \(failed \|\| !r \|\| r\.ok === false\) showBotLocal\(QA_FAIL, stillHere\)/.test(h2));
 
   // ===== 23) الواجهة: بوابة، حارس التزامن، النداء بعد الإرسال =====
   const html = fs.readFileSync(path.join(__dirname,'..','app.html'),'utf8');

@@ -503,6 +503,7 @@
 <div class="sheet" id="sheet"><div class="sheet-in" id="sheetIn"></div></div>
 <div class="toast" id="toast"></div>
 
+<meta name="app-source" content="sha256-a282772be4677122ac28d506572c8506ffbeed57d6eb3de4d0dbd1c1e273a35d">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -511,6 +512,12 @@
 <script src="fb-sdk-10.12.2.min.js?v=254"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
 <script src="localdb.js?v=254"></script>
+<script src="sheet-file.js?v=254"></script>
+<script src="sheet-settings.js?v=254"></script>
+<script src="monitor-replies.js?v=254"></script>
+<script>window.ESA_FEED_URL="https://salahi-prayer-feed.hany44hany4444.workers.dev/esa-prayer-times.json";</script>
+<script>window.MONITOR_ROOM_ENDPOINT="https://salahi-monitor-room.hany44hany4444.workers.dev";</script>
+<script>window.SHEET_SETTINGS_ENDPOINT="https://salahi-sheet-settings.hany44hany4444.workers.dev";</script>
 <script src="cloud.js?v=254"></script>
 <script src="notify.js?v=254"></script>
 <script>
@@ -525,6 +532,7 @@ var PRAYERS = [
   {key:'isha',    label:'العشاء'}
 ];
 var STATUS = {
+  timingUnavailable:{cls:'wait', text:'المواقيت مش متاحة'},
   ontime:{cls:'ok',   text:'في الوقت'},
   late:  {cls:'late', text:'متأخر'},
   missed:{cls:'late', text:'لم يصلِّ'},
@@ -1090,6 +1098,8 @@ function render(){
   else if (S.view==='msgs')  app.innerHTML = viewMsgs();
   else if (S.view==='pmsgs') app.innerHTML = viewPMsgs();
   else if (S.view==='proom') app.innerHTML = viewPRoom();
+  else if (S.view==='monitorGroup') app.innerHTML = viewMonitorGroup();
+  else if (S.view==='monitorRoom') app.innerHTML = viewMonitorRoom();
   else if (S.view==='adminHome') app.innerHTML = viewAdminHome();
   else if (S.view==='groups') app.innerHTML = viewGroups();
   else if (S.view==='team')  app.innerHTML = viewTeam();
@@ -1104,6 +1114,7 @@ function render(){
   var vl = document.getElementById('verLbl'); if (vl) vl.textContent = window.APP_VERSION || '';
   try{ inboxBadge() }catch(e){}
   pbarLoad();
+  if (inGroupView()) { try{ loadAnnouncement() }catch(e){}; try{ loadSheetSettings() }catch(e){} }
 }
 
 var PBAR={day:null, t:null};
@@ -1124,26 +1135,31 @@ function txt(v){
 }
 var P_ORDER=[['fajr','الفجر'],['dhuhr','الظهر'],['asr','العصر'],['maghrib','المغرب'],['isha','العشاء']];
 function pbarNow(){
-  var t=PBAR.t;
-  if (!t) return '<div class="pbar" id="pbar"><span>مواقيت الصلاة…</span></div>';
-  var d=new Date(), mins=d.getHours()*60+d.getMinutes();
-  var cur=null, next=null;
-  for (var i=0;i<P_ORDER.length;i++){ if (mins>=hmMin(t[P_ORDER[i][0]])) cur=P_ORDER[i] }
-  if (!cur) cur=P_ORDER[P_ORDER.length-1];
-  for (var j=0;j<P_ORDER.length;j++){ if (hmMin(t[P_ORDER[j][0]])>mins){ next=P_ORDER[j]; break } }
-  if (!next) next=P_ORDER[0];
-  return '<div class="pbar" id="pbar">'+
-    '<span>صلاة '+cur[1]+'</span>'+
-    '<span class="np">التالية: '+next[1]+' '+arClock(t[next[0]])+'</span>'+
-  '</div>';
+  var clock=window.Cloud&&Cloud.cairoClock ? Cloud.cairoClock() : null;
+  var t=clock && PBAR.day===clock.day ? PBAR.t:null;
+  var title='الهيئة المصرية العامة للمساحة';
+  if (!t) return '<div class="pbar" id="pbar"><span>'+(PBAR.unavailable ? 'مواقيت '+title+' مش متاحة دلوقتي' : 'بنجيب مواقيت الهيئة…')+'</span></div>';
+  var mins=hmMin(clock.hm), next=null;
+  for (var i=0;i<P_ORDER.length;i++){ if (hmMin(t[P_ORDER[i][0]])>mins){ next=P_ORDER[i]; break } }
+  var detail=next ? 'التالية: '+next[1]+' '+arClock(t[next[0]]) :
+    (PBAR.tomorrow?'فجر بكرة: '+arClock(PBAR.tomorrow.fajr):'موعد فجر بكرة مش متاح');
+  return '<div class="pbar" id="pbar"><span>'+title+' · '+arNum(PBAR.day)+'</span>'+
+    '<span class="np">'+detail+'<br>آخر جلب: '+arNum(PBAR.updated)+'</span></div>';
 }
-function pbarRefresh(){ var el=$('pbar'); if (el && PBAR.t) el.outerHTML=pbarNow() }
+function pbarRefresh(){ var el=$('pbar'); if(el) el.outerHTML=pbarNow() }
 function pbarLoad(){
-  var d=new Date(); var key=d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate();
-  if (PBAR.t && PBAR.day===key){ pbarRefresh(); return }
-  API.call('prayerTimes',{}).then(function(r){
-    if (r && r.ok){ PBAR.t=r.times; PBAR.day=key; pbarRefresh(); try{ notifSync() }catch(e){} }
-  }).catch(function(){});
+  if (!window.Cloud || !Cloud.cairoClock){ if(!PBAR.unavailable){ PBAR.unavailable=true; pbarRefresh() } return }
+  var day=Cloud.cairoClock().day, now=Date.now();
+  if(PBAR.pending || (PBAR.checkedDay===day && now-PBAR.checkedAt<60000)) return;
+  PBAR.pending=true; PBAR.checkedDay=day; PBAR.checkedAt=now;
+  function finish(r){
+    PBAR.pending=false; PBAR.unavailable=!(r&&r.ok&&r.date===day);
+    PBAR.t=PBAR.unavailable?null:r.times; PBAR.day=day;
+    PBAR.tomorrow=PBAR.unavailable?null:r.tomorrow;
+    PBAR.updated=PBAR.unavailable?'':Cloud.cairoClock(new Date(r.updatedAt)).day;
+    pbarRefresh();
+  }
+  API.call('prayerTimes',{}).then(finish,function(){finish(null)});
 }
 setInterval(function(){ pbarLoad(); pbarRefresh(); notifSync(); adhanTick() }, 60000);
 
@@ -1177,12 +1193,12 @@ function adhanTick(){
     if (!S.token || S.role!=='child') return;
     var today = (S.session && S.session.today) || [];   // Cloud.session بيرجّع today[{key,adhan,status}]
     if (!today.length) return;
-    var day = (window.NOTIF && typeof NOTIF.iso==='function') ? NOTIF.iso(new Date()) : '';
+    if (!window.Cloud || !Cloud.cairoClock) return;
+    var clock=Cloud.cairoClock(), day=clock.day;
     var st = null;
     try{ st = JSON.parse(localStorage.getItem(ADHAN_K)||'null') }catch(e){ st = null }
     if (!st || st.day !== day || !(st.keys instanceof Array)) st = {day:day, keys:[]};
-    var now = new Date();
-    var hm = ('0'+now.getHours()).slice(-2)+':'+('0'+now.getMinutes()).slice(-2);
+    var hm=clock.hm;
     var due = today.filter(function(p){ return p && p.adhan && p.adhan<=hm });
     var fresh = due.filter(function(p){ return st.keys.indexOf(p.key)<0 });
     if (!fresh.length) return;
@@ -1316,9 +1332,13 @@ function forceRelogin(msg){
 function viewLogin(){
   var isOwner = (S.loginRole==='owner');
   var roles = '<div style="display:flex;gap:6px;margin:0 0 14px">'+
-    roleBtn('student','طالب')+roleBtn('supervisor','مشرف')+roleBtn('manager','مدير مشرفين')+roleBtn('owner','المالك')+'</div>';
+    roleBtn('student','طالب')+roleBtn('supervisor','مشرف')+roleBtn('manager','مدير مشرفين')+roleBtn('owner','المالك')+roleBtn('monitor','المراقب')+'</div>';
   var body;
-  if (isOwner){
+  if (S.loginRole==='monitor'){
+    body='<h2>دخول المراقب</h2><input id="monitorEmail" type="email" placeholder="إيميل حساب المراقب" autocomplete="username">'+
+      '<input id="monitorPassword" type="password" placeholder="كلمة السر" autocomplete="current-password">'+
+      '<div id="loginMsg" role="status"></div><button class="btn" id="doMonitorLogin" type="button">دخول</button>';
+  } else if (isOwner){
     body = '<h2 style="font-size:20px;color:var(--green)">دخول المالك</h2>'+
       '<p class="lead">اسم المستخدم وكلمة السر اللي عملتهم أول مرة.</p>'+
       '<form id="ownerForm" autocomplete="on" novalidate style="margin:0">'+
@@ -1456,10 +1476,11 @@ function mnameColor(uid){
   var h = 0; for (var i=0;i<s.length;i++){ h = (h*31 + s.charCodeAt(i)) >>> 0 }
   return MCOLORS[h % MCOLORS.length];
 }
+var LOCAL_MONITOR_MESSAGES = new WeakSet();
 function msgHtml(m, me, delAttr, tapDm){
   // v254f: علامة البوت محجوزة — بنصدّقها بس لو جاية من المراقب نفسه (uid app).
   // أي رسالة كتبها مستخدم وعلّم عليها bot مايتعرضش كرسالة مراقب.
-  var bot = (m.bot === true && m.uid === 'app'), kind = m.kind || 'text';
+  var bot = LOCAL_MONITOR_MESSAGES.has(m), trustedReply=m.monitorVerified===true, kind = m.kind || 'text';
   var body;
   if (kind==='sticker'){
     body = isBadge(m.text)
@@ -1478,12 +1499,12 @@ function msgHtml(m, me, delAttr, tapDm){
         ? '<span class="chatfile">\u{1F4CE} '+esc(m.fname||'ملف')+' — نوع مش مدعوم</span>'
         : '<button type="button" class="chatfile" data-loadmedia="'+esc(m.id)+'">\u{1F4CE} '+esc(m.fname||'ملف')+' — اضغط للتحميل</button>');
   else if (kind==='voice'){
-    var _cap = (!m.bot && m.text) ? ('<div class="vcap">'+esc(m.text)+'</div>') : '';
+    var _cap = (!bot && m.text) ? ('<div class="vcap">'+esc(m.text)+'</div>') : '';
     var _v = m.media ? voiceHtml(m)
       : '<button type="button" class="chatfile" data-loadmedia="'+esc(m.id)+'">\u{1F3A4} فويس '+esc(m.dur||'')+' — اضغط للتحميل</button>';
     body = (m.prayer ? ('<div class="prayframe"><div class="pft">\u{1F54C} تسجيل صلاة '+esc(prayerLabel(m.prayer))+'</div>'+_v+'</div>') : _v) + _cap;
   }
-  else if (kind==='bless') body = '<div class="botcard">'+
+  else if (kind==='bless' && bot) body = '<div class="botcard">'+
       '<div class="bothead"><b>'+(m.prayer?'تسجيل صلاة':'رسالة تلقائية')+'</b>'+
         (m.prayer?'<span class="botchip">'+esc(prayerLabel(m.prayer))+'</span>':'')+'</div>'+
       '<div class="botbody">'+esc(m.text)+'</div></div>';
@@ -1509,9 +1530,11 @@ function msgHtml(m, me, delAttr, tapDm){
   var av = bot
     ? '<div class="av botav"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M12 3.2l1.9 5.1 5.1 1.9-5.1 1.9L12 17.2l-1.9-5.1L5 10.2l5.1-1.9z" fill="#fff"/><circle cx="18.4" cy="18.2" r="1.7" fill="#fff"/></svg></div>'
     : (mph?('<div class="av"><img src="'+esc(mph)+'" alt=""></div>'):'');
-  var nmTxt = personName(m.uid, m.name);
-  var nm = (me && !bot) ? '' : ('<span class="mname'+(tapDm?' tapname':'')+'" style="color:'+mnameColor(m.uid)+'"'+
-      (tapDm?(' data-dm="'+esc(m.uid||'')+'" data-name="'+esc(nmTxt)+'"'):'')+'>'+esc(nmTxt)+
+  // Shared legacy automation is not an authenticated monitor identity.
+  var nmTxt = trustedReply ? 'المراقب' : (bot ? 'مراقب' : (m.uid==='app' ? 'رسالة آلية قديمة (غير موثقة)' : personName(m.uid, m.name)));
+  if (!trustedReply && !bot && nmTxt.normalize('NFKC').replace(/[\s\p{Cf}\p{M}ـ]/gu,'').replace(/^ال/,'')==='مراقب') nmTxt='عضو';
+  var nm = (me && !bot) ? '' : ('<span class="mname'+((tapDm && !trustedReply)?' tapname':'')+'" style="color:'+mnameColor(m.uid)+'"'+
+      ((tapDm && !trustedReply)?(' data-dm="'+esc(m.uid||'')+'" data-name="'+esc(nmTxt)+'"'):'')+'>'+esc(nmTxt)+
         '</span>');
   var at = '<div class="at"><span class="mtime">'+esc(m.time)+'</span>'+(ticks||'')+'</div>';
   return '<div class="msg '+(me?'me':'')+(bot?' bot':'')+(kind==='sticker'?' stkmsg':'')+'" data-mid="'+esc(m.id)+'">'+
@@ -1537,10 +1560,10 @@ function mediaOk(x){
     || /^data:application\/(pdf|zip|octet-stream|msword|rtf|json|x-zip-compressed|x-rar-compressed|x-7z-compressed|vnd\.rar|vnd\.openxmlformats-officedocument\.[\w.+-]+|vnd\.ms-excel[\w.+-]*|vnd\.ms-powerpoint[\w.+-]*|vnd\.oasis\.opendocument\.[\w.+-]+);/i.test(s)
     || /^data:text\/(plain|csv|markdown|x-markdown);/i.test(s);
 }
-function roomBubbles(list, delAttr, myName){
+function roomBubbles(list, delAttr, myUid){
   if (!list || !list.length) return '<div class="msgs"><div class="empty">مفيش رسايل لسه. ابدأ انت.</div></div>';
   return '<div class="msgs">'+list.map(function(m){
-    return msgHtml(m, m.name===myName, delAttr);
+    return msgHtml(m, !!(myUid && m.uid===myUid), delAttr);
   }).join('')+'</div>';
 }
 
@@ -1589,7 +1612,8 @@ function loadOldAdhan(days){
 }
 function curPrayerKey(){
   var t = ADH.times; if (!t) return '';
-  var d=new Date(), hm=('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2), k='isha';
+  if(!window.Cloud || ADH.day!==todayKeyC()) return '';
+  var hm=Cloud.cairoClock().hm, k='';
   ['fajr','dhuhr','asr','maghrib','isha'].forEach(function(x){ if (t[x] && t[x]<=hm) k=x });
   return k;
 }
@@ -1605,11 +1629,11 @@ function loadAdhan(cb){
   if (ADH.times && ADH.day===todayKeyC()){ if(cb) cb(); return }
   var tok = CH.token || S.token || S.adminToken;
   try{ Promise.resolve(API.call('adhanToday',{token:tok})).then(function(r){
-    if (r && r.ok && r.times){ ADH.times=r.times; ADH.day=todayKeyC() }
+    if (r && r.ok && r.times){ ADH.times=r.times; ADH.day=r.date } else { ADH.times=null; ADH.day='' }
     if (cb) cb();
   }).catch(function(){ if(cb) cb() }) }catch(e){}
 }
-function todayKeyC(){ var d=new Date(); return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2) }
+function todayKeyC(){ return window.Cloud && Cloud.cairoClock ? Cloud.cairoClock().day : '' }
 function callBtnHtml(){
   if (S.view!=='dm' || !S.dmPeer || myRole()==='child') return '';
   var pr=(S.people||[]).filter(function(p){ return p.uid===S.dmPeer })[0];
@@ -1623,12 +1647,251 @@ function chatPageHtml(title, backLabel){
       '<div class="ctitle">'+esc(title)+'</div>'+callBtnHtml()+
     '</div>'+
     prayBarHtml()+
+    annBarHtml()+
+    sheetBarHtml()+
+    (S.view==='room' && S.room && S.room.kind==='sup' ? '<div id="supReportNote" role="status" aria-live="polite"></div>' : '')+
     '<div class="msgs" id="msgs">'+loadingHtml('بيجيب الرسايل\u2026')+'</div>'+
     '<div class="chatfoot">'+composerHtml()+'</div>'+
   '</div>';
 }
 
-function viewChat(){ return chatPageHtml('غرفة '+(S.group||'المجموعة'), 'رجوع لصلواتي'); }
+/* ============ إعلان المشرف للأطفال ============ */
+function chatGid(){
+  var g=S.group||{};
+  if(typeof g==='string') return S.groupId||S.myGid||'';
+  return (g.group&&g.group.id)||g.id||S.groupId||'';
+}
+function inGroupView(){ return S.view==='chat' || (S.view==='room' && S.room && S.room.kind!=='admin' && S.room.kind!=='staff'); }
+function annBarHtml(){
+  if (!inGroupView()) return '';
+  if (myRole()==='supervisor') return '<div class="annbar" id="annBar" style="padding:8px 12px;background:#f3f8f5;border-bottom:1px solid #d8e6df">'+
+    '<div id="annNote" role="status" style="font-size:13px;color:#0b6b4f;margin-bottom:6px"></div>'+
+    '<textarea id="annText" maxlength="500" placeholder="إعلان للأطفال — تغيير موعد أو تعليمات" style="display:block;width:100%;min-height:56px;font:inherit;padding:8px;border-radius:8px;border:1px solid #cfe0d7"></textarea>'+
+    '<div style="margin-top:6px"><button class="btn sm" id="annSave" type="button">انشر الإعلان</button> <button class="btn sm ghost" id="annClear" type="button">امسح الإعلان</button></div></div>';
+  return '<div class="annbar" id="annBar" role="status" hidden style="padding:10px 12px;background:#fff8e1;border-bottom:1px solid #f0e0a8;font-weight:700"></div>';
+}
+function loadAnnouncement(){
+  var bar=document.getElementById('annBar'); if(!bar||!window.Cloud||!Cloud.announcementGet) return;
+  var gid=chatGid(); if(!gid) return;
+  API.call('announcementGet',{token:(S.adminToken||S.token),groupId:gid}).then(function(r){
+    if(!inGroupView()||chatGid()!==gid) return;
+    var b=document.getElementById('annBar'); if(!b) return;
+    var txt=(r&&r.ok&&r.text)||'';
+    if(myRole()==='supervisor'){
+      var note=document.getElementById('annNote'), ta=document.getElementById('annText');
+      if(ta&&txt&&!ta.value) ta.value=txt;
+      if(note) note.textContent = txt ? 'الإعلان الحالي ظاهر للأطفال.' : 'مفيش إعلان منشور دلوقتي.';
+      return;
+    }
+    if(txt){ b.hidden=false; b.textContent='إعلان: '+txt } else { b.hidden=true; b.textContent='' }
+  }).catch(function(){});
+}
+function saveAnnouncement(){
+  var ta=document.getElementById('annText'), gid=chatGid(); if(!ta||!gid) return;
+  var text=String(ta.value||'').trim();
+  API.call('announcementSet',{token:(S.adminToken||S.token),groupId:gid,text:text}).then(function(r){
+    if(r&&r.ok){ toast('الإعلان اتنشر'); loadAnnouncement() } else toast((r&&r.error)||'الإعلان ما اتنشرش');
+  }).catch(function(){ toast('الإعلان ما اتنشرش') });
+}
+function clearAnnouncement(){
+  var gid=chatGid(); if(!gid) return;
+  if(!window.confirm('تشيل الإعلان من قدام الأطفال؟')) return;
+  API.call('announcementClear',{token:(S.adminToken||S.token),groupId:gid}).then(function(r){
+    if(r&&r.ok){ toast('الإعلان اتشال'); var ta=document.getElementById('annText'); if(ta) ta.value=''; loadAnnouncement() } else toast((r&&r.error)||'الإعلان ما اتشالش');
+  }).catch(function(){ toast('الإعلان ما اتشالش') });
+}
+/* ============ معايير الشيت: المشرف بيكتبها بكلامه، والتحويل في Worker بمفتاح الموديل ============ */
+function sheetEndpoint(){
+  var e = window.SHEET_SETTINGS_ENDPOINT || '';
+  return (typeof e==='string' && /^https:\/\/[^\s?#]+$/.test(e) && e.charAt(e.length-1)!=='/') ? e : '';
+}
+function sheetCfgKey(){ return 'salah_sheet_cfg_' + (chatGid()||S.myGid||'-') }
+function sheetPendingKey(){ return 'salah_sheet_pending_' + (chatGid()||S.myGid||'-') }
+function sheetLoadCfg(){
+  try{ var v=JSON.parse(localStorage.getItem(sheetCfgKey())||'null'); return v && v.prayers ? v : null }catch(e){ return null }
+}
+function sheetSaveCfg(cfg){
+  try{
+    // بنخزن الشكل المتحقق منه دايمًا — الشكل الجاي من التحويل مصفوفة، واللي بيرجع من القراءة كائن
+    if (cfg && window.SHEET_SETTINGS){ var chk=SHEET_SETTINGS.validate(cfg); if (chk.ok) cfg=chk.settings }
+    if (cfg) localStorage.setItem(sheetCfgKey(), JSON.stringify(cfg)); else localStorage.removeItem(sheetCfgKey())
+  }catch(e){}
+}
+function sheetLoadPending(){
+  try{ var v=JSON.parse(localStorage.getItem(sheetPendingKey())||'null'); return v && (v.prayer||v.kind) ? v : null }catch(e){ return null }
+}
+function sheetSavePending(v){
+  try{ if (v) localStorage.setItem(sheetPendingKey(), JSON.stringify(v)); else localStorage.removeItem(sheetPendingKey()) }catch(e){}
+}
+function sheetBarHtml(){
+  if (!inGroupView() || myRole()!=='supervisor') return '';
+  return '<div class="sheetbar" id="sheetBar" style="padding:8px 12px;background:#f7f7fb;border-bottom:1px solid #dcdce8">'+
+    '<div id="sheetNote" role="status" style="font-size:13px;color:#3b3b6b;margin-bottom:6px">معايير الشيت: بلسانك — التطبيق يحوّلها لقواعد يفهم بيها كلام الأطفال.</div>'+
+    '<textarea id="sheetCriteria" maxlength="2000" placeholder="مثال: الطفل يسجل الصلوات الخمس، والتأخير يتحسب لو قال بعد الوقت، والمريض يتحسب عذر" style="display:block;width:100%;min-height:56px;font:inherit;padding:8px;border-radius:8px;border:1px solid #cfcfe0"></textarea>'+
+    '<div style="margin-top:6px"><button class="btn sm" id="sheetConvert" type="button">حوّل المعايير</button> <button class="btn sm ghost" id="sheetSaveCfg" type="button">احفظ</button> <button class="btn sm ghost" id="sheetUpload" type="button">ارفع ملف</button></div>'+
+    '<input type="file" id="sheetFileInput" accept=".csv,.txt,.xlsx,.pdf,.png,.jpg,.jpeg,.webp" style="display:none">'+
+    '<div id="sheetPreview" style="margin-top:6px"></div></div>';
+}
+function loadSheetSettings(){
+  // الطفل كمان بيحمّل المعايير ويخزّنها على جهازه — عشان يفهم كلامه من غير شبكة وقت الكتابة
+  if (!window.Cloud || !Cloud.sheetSettingsGet) return;
+  var gid=chatGid(); if (!gid) return;
+  API.call('sheetSettingsGet',{token:(S.adminToken||S.token),groupId:gid}).then(function(r){
+    if (chatGid()!==gid) return;
+    if (r && r.ok && r.settings) sheetSaveCfg(r.settings);
+    var n=document.getElementById('sheetNote'); if (!n) return;
+    var ta=document.getElementById('sheetCriteria');
+    if (r && r.ok && r.settings){
+      if (ta && r.sourceText && !ta.value) ta.value=r.sourceText;
+      n.textContent='المعايير المحفوظة: '+r.settings.prayers.map(function(p){return p.label}).join(' · ')+' — القواعد: '+(r.settings.rules.requirePrayerName?'اسم الصلاة مطلوب':'اسم الصلاة مش مطلوب')+'.';
+    } else if (r && r.ok) {
+      n.textContent='مفيش معايير محفوظة للمجموعة دي. التطبيق شغال بالإعداد الافتراضي.';
+    } else {
+      n.textContent='مش قادر أجيب المعايير دلوقتي.';
+    }
+  }).catch(function(){});
+}
+function sheetIdToken(){
+  try{
+    var a=(window.firebase && firebase.auth) ? firebase.auth().currentUser : null;
+    return a ? a.getIdToken() : Promise.resolve('');
+  }catch(e){ return Promise.resolve('') }
+}
+function convertSheetCriteria(){
+  var ta=document.getElementById('sheetCriteria'), n=document.getElementById('sheetNote');
+  var gid=chatGid(), text=String((ta&&ta.value)||'').trim();
+  var ep=sheetEndpoint();
+  if (!ep){ if(n) n.textContent='خدمة تحويل المعايير مش متظبطة في النسخة دي.'; return }
+  if (text.length<10){ if(n) n.textContent='اكتب المعايير الأول (١٠ حروف على الأقل).'; return }
+  if (text.length>2000){ if(n) n.textContent='المعايير أطول من ٢٠٠٠ حرف.'; return }
+  if (!gid){ if(n) n.textContent='مفيش مجموعة محددة.'; return }
+  if (n) n.textContent='بحوّل المعايير…';
+  sheetIdToken().then(function(tok){
+    if (!tok){ if(n) n.textContent='محتاج تسجيل دخول صحيح.'; return }
+    return fetch(ep,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+tok},body:JSON.stringify({data:{groupId:gid,criteria:text}})})
+      .then(function(r){ return r.json().then(function(j){ return {status:r.status,body:j} }) })
+      .then(function(out){
+        var res=(out.body&&out.body.result)||{};
+        var nn=document.getElementById('sheetNote');
+        if (out.status!==200 || !res.ok || !res.settings){
+          if(nn) nn.textContent='التحويل ما نجحش'+(res.error?(' ('+res.error+')'):'')+'. جرّب تكتب المعايير أوضح.';
+          return;
+        }
+        S.sheetPendingSettings=res.settings;
+        S.sheetPendingSource=res.sourceText||text;
+        if(nn) nn.textContent='جاهز للحفظ: '+res.settings.prayers.map(function(p){return p.label}).join(' · ')+'. راجع وبعدين اضغط احفظ.';
+      });
+  }).catch(function(){ var nn=document.getElementById('sheetNote'); if(nn) nn.textContent='مش قادر أوصل لخدمة التحويل دلوقتي.' });
+}
+function saveSheetSettings(){
+  var n=document.getElementById('sheetNote'), gid=chatGid();
+  var cfg=S.sheetPendingSettings, src=S.sheetPendingSource||String((document.getElementById('sheetCriteria')||{}).value||'').trim();
+  if (!cfg){ if(n) n.textContent='اضغط «حوّل المعايير» الأول.'; return }
+  if (!gid){ if(n) n.textContent='مفيش مجموعة محددة.'; return }
+  API.call('sheetSettingsSet',{token:(S.adminToken||S.token),groupId:gid,settings:cfg,sourceText:src}).then(function(r){
+    var nn=document.getElementById('sheetNote');
+    if (r && r.ok){
+      S.sheetPendingSettings=null; S.sheetPendingSource=null;
+      sheetSaveCfg(cfg);
+      if(nn) nn.textContent='المعايير اتحفظت واتطبقت على المجموعة.';
+      toast('المعايير اتحفظت');
+    } else if(nn) nn.textContent='المعايير ما اتحفظتش: '+((r&&r.error)||'حاول تاني');
+  }).catch(function(){ var nn=document.getElementById('sheetNote'); if(nn) nn.textContent='المعايير ما اتحفظتش.' });
+}
+
+/* ============ توضيح بدل التخمين: كلام الطفل الغامض بيتحوّل لسؤال، والسجل بعد التأكيد بس ============ */
+function sheetClarifyGate(txt){
+  if (myRole()!=='child' || !window.SHEET_SETTINGS || !window.MONITOR_REPLIES) return null;
+  var cfg=sheetLoadCfg(); if (!cfg) return null;
+  var pending=sheetLoadPending();
+  var ctx={now:new Date()};
+  try{
+    var day=(S.session&&S.session.today)||[], map={};
+    for (var i=0;i<day.length;i++){ if (day[i]&&day[i].key&&day[i].adhan) map[day[i].key]=day[i].adhan }
+    if (Object.keys(map).length) ctx.times=map;
+  }catch(e){}
+  var say=function(t){ try{ showBotLocal(t) }catch(e){} };
+  if (pending){
+    var res=SHEET_SETTINGS.resolvePending(pending, txt, cfg, ctx);
+    if (res.action==='confirm' || res.action==='correct'){
+      sheetSavePending(null);
+      var label=MONITOR_REPLIES.prayerLabel(res.prayer);
+      return Promise.resolve({send:true, text:'صليت '+label, confirmPrayer:res.prayer});
+    }
+    if (res.action==='cancel'){ sheetSavePending(null); say(MONITOR_REPLIES.cancelled()); return Promise.resolve({send:false}) }
+    say(MONITOR_REPLIES.clarify(res.prayer||pending.prayer));
+    return Promise.resolve({send:false});
+  }
+  var out=SHEET_SETTINGS.understand(txt, cfg, ctx);
+  if (out.ok) return null;                       // واضح محليًا: مفيش أي نداء شبكة
+  if (!out.clarify) return null;
+  // غامض: الموديل (نص الرسالة بس، من غير أي معرّف) — ولو مش متاح نرجع للسؤال المحلي
+  return sheetModelUnderstand(txt, chatGid()).then(function(dec){
+    // «none» من الموديل معناها «مش واضح» — مش اسم صلاة
+    var mp=(dec && dec.prayer && dec.prayer!=='none')?dec.prayer:null;
+    var mk=(dec && dec.kind && dec.kind!=='none')?dec.kind:null;
+    var pr=mp||out.prayer||null;
+    var kd=mk||out.kind||'done';
+    if (mp && !dec.needsConfirm){
+      // التأكيد بيتقال بعد ما الإرسال ينجح — مش قبله
+      return {send:true, text:'صليت '+MONITOR_REPLIES.prayerLabel(mp), confirmPrayer:mp};
+    }
+    sheetSavePending({prayer:pr, kind:kd, at:Date.now(), text:txt});
+    say(MONITOR_REPLIES.clarify(pr));
+    return {send:false};
+  }).catch(function(){
+    sheetSavePending({prayer:out.prayer||null, kind:out.kind||'done', at:Date.now(), text:txt});
+    say(MONITOR_REPLIES.clarify(out.prayer));
+    return {send:false};
+  });
+}
+
+/* فهم كلام الطفل الغامض في الـWorker اللي شايل المفتاح.
+   بيتبعت: نص الرسالة + معرّف المجموعة (للتحقق من العضوية وقراءة معايير المشرف).
+   مفيش اسم طفل ولا معرّف طفل ولا رقم في الطلب. أي فشل أو بطء = null ونرجع للسؤال المحلي. */
+function sheetModelUnderstand(txt, gid){
+  var ep=sheetEndpoint();
+  if (!ep || !gid) return Promise.resolve(null);
+  var to=null;
+  try{
+    var ctl=(typeof AbortController!=='undefined')?new AbortController():null;
+    var t=String(txt||'').slice(0,300);
+    var job=sheetIdToken().then(function(tok){
+      if (!tok) return null;
+      return fetch(ep+'/understandChildMessage',{method:'POST',signal:ctl?ctl.signal:undefined,
+        headers:{'Content-Type':'application/json','Authorization':'Bearer '+tok},
+        body:JSON.stringify({data:{groupId:gid,text:t}})}).then(function(r){
+          if (!r || r.status!==200) return null;
+          return r.json().then(function(j){ return (j&&j.result&&j.result.ok&&j.result.decision)?j.result.decision:null });
+        });
+    });
+    var guard=new Promise(function(res){ to=setTimeout(function(){ try{ ctl&&ctl.abort() }catch(e){}; res(null) }, 6000) });
+    return Promise.race([job, guard]).then(function(v){ if(to) clearTimeout(to); return v }).catch(function(){ if(to) clearTimeout(to); return null });
+  }catch(e){ return Promise.resolve(null) }
+}
+
+function suggestMonitorReply(){
+  var g=MON_GROUP, ta=document.getElementById('monitorReplyText'); if(!g||!ta) return;
+  if(!window.MONITOR_REPLIES){ toast('القوالب مش محمّلة'); return }
+  var src=null, rows=g.rows||[];
+  for(var i=0;i<rows.length;i++){ if(rows[i].id===g.replyTo) src=rows[i] }
+  var ctx={};
+  try{
+    var day=(S.session&&S.session.today)||[], map={};
+    for(var j=0;j<day.length;j++){ if(day[j]&&day[j].key&&day[j].adhan) map[day[j].key]=day[j].adhan }
+    if(Object.keys(map).length) ctx.times=map;
+  }catch(e){}
+  var out=MONITOR_REPLIES.reply(src?(src.text||''):'', ctx);
+  ta.value=(out&&out.text)?out.text:'';
+  ta.focus();
+}
+function groupLabel(){
+  var g=S.group;
+  if(!g) return 'المجموعة';
+  if(typeof g==='string') return g;
+  return (g.group&&g.group.name)||g.name||'المجموعة';
+}
+function viewChat(){ return chatPageHtml('غرفة '+groupLabel(), 'رجوع لصلواتي'); }
 function viewDM(){ return chatPageHtml('محادثة مع '+(S.dmName||'شخص'), 'رجوع'); }
 
 /* ============ صفحات الإدارة ============ */
@@ -2192,6 +2455,139 @@ function notYourScreen(){
       '<button class="btn sm ghost" id="goMyHome" type="button" style="width:auto;padding:10px 18px">رجوع لصفحتي</button>'+
     '</div></div></div>';
 }
+// No shared reports, files, or automatic execution in this room.
+var MON_ACCESS=null, MON_GROUP=null;
+function monitorControls(){
+  var a=MON_ACCESS;
+  if(!a) return '<button class="btn sm ghost" id="loadMonitorAccess">إعدادات صلاحيات المراقب</button>';
+  return '<div class="card"><h3>صلاحيات المراقب</h3><p>التلقين يبدأ بـ «يا مراقب». تفعيل الغرفة يسمح بالقراءة والرد النصي فقط.</p>'+
+    '<div role="status">'+esc(a.status||'')+'</div>'+(a.ready?
+    '<label><input type="checkbox" id="monitorKids"'+(a.kids?' checked':'')+'> غرف الطلبة</label><br>'+
+    '<label><input type="checkbox" id="monitorSup"'+(a.supervisors?' checked':'')+'> غرف المشرفين</label><br>'+
+    '<button id="saveMonitorAccess" class="btn sm"'+(a.busy?' disabled':'')+'>حفظ الصلاحيات</button>':'')+'</div>';
+}
+function paintMonitorAccess(){ var node=$('monitorSettings'); if(node) node.innerHTML=monitorControls() }
+function loadMonitorAccess(){
+  var tk=liveTok(), s={status:'بيحمّل…'}; MON_ACCESS=s; paintMonitorAccess();
+  API.call('monitorAccess',{token:tk}).then(function(r){
+    if(MON_ACCESS!==s || tk!==liveTok() || S.view!=='room') return;
+    s.ready=r&&r.ok; s.status=s.ready?'':((r&&r.error)||'مش قادر أجيب الصلاحيات');
+    if(s.ready){s.kids=r.permissions.kids;s.supervisors=r.permissions.supervisors} paintMonitorAccess();
+  }).catch(function(){if(MON_ACCESS===s){s.status='مش قادر أجيب الصلاحيات';paintMonitorAccess()}});
+}
+function saveMonitorAccess(){
+  var s=MON_ACCESS, tk=liveTok(); if(!s||!s.ready||s.busy||!$('monitorKids')||!$('monitorSup')) return;
+  var kids=$('monitorKids').checked, supervisors=$('monitorSup').checked;
+  s.busy=true; s.kids=kids; s.supervisors=supervisors; paintMonitorAccess();
+  API.call('setMonitorAccess',{token:tk,kids:kids,supervisors:supervisors}).then(function(r){
+    if(MON_ACCESS!==s || tk!==liveTok() || S.view!=='room') return;
+    s.busy=false; s.status=r&&r.ok?'الصلاحيات اتحفظت':((r&&r.error)||'حفظ الصلاحيات فشل'); paintMonitorAccess();
+  }).catch(function(){if(MON_ACCESS===s){s.busy=false;s.status='حفظ الصلاحيات فشل';paintMonitorAccess()}});
+}
+function monitorCatalog(){
+  var m=MON_ROOM, token=liveTok(); if(S.role!=='monitor'||!m) return;
+  API.call('monitorAccess',{token:token,reader:true}).then(function(r){
+    if(MON_ROOM!==m||token!==liveTok()||S.view!=='monitorRoom') return null;
+    m.permissions=r&&r.ok?r.permissions:{};
+    if(!m.permissions.kids&&!m.permissions.supervisors){m.roomStatus='قراءة الغرف والرد فيها لسه مقفولين';render();return null}
+    return API.call('monitorRoomCatalog',{token:token});
+  }).then(function(r){
+    if(!r || MON_ROOM!==m || token!==liveTok() || S.view!=='monitorRoom') return;
+    m.rooms=r.ok?r.rooms:[];m.roomStatus=m.rooms.length?'':((r&&r.error)||'مفيش غرف في الدليل دلوقتي');render();
+  }).catch(function(){if(MON_ROOM===m && S.view==='monitorRoom'){m.roomStatus='دليل الغرف مش متاح';render()}});
+}
+function openMonitorGroup(lane,gid){
+  if(S.role!=='monitor') return;
+  var s={lane:lane,gid:gid,status:'بيحمّل…'}, tk=liveTok();MON_GROUP=s;S.view='monitorGroup';render();
+  API.call('monitorGroupRead',{token:tk,lane:lane,groupId:gid}).then(function(r){
+    if(MON_GROUP!==s||S.view!=='monitorGroup'||tk!==liveTok()) return;
+    s.rows=r&&r.ok?r.messages:[];s.cursor=r&&r.ok?r.nextCursor:null;s.status=r&&r.ok?(s.rows.length?'':'مفيش رسائل'): 'قراءة الغرفة مش متاحة';render();
+  }).catch(function(){if(MON_GROUP===s&&S.view==='monitorGroup'){s.status='قراءة الغرفة مش متاحة';render()}});
+}
+function moreMonitorGroup(){
+  var g=MON_GROUP, tk=liveTok(); if(!g||!g.cursor||g.loadingMore)return;
+  g.loadingMore=true;
+  function finish(r){
+    if(MON_GROUP!==g||S.view!=='monitorGroup'||tk!==liveTok())return;
+    g.loadingMore=false;
+    if(!r||!r.ok){toast('مش قادر أجيب الرسائل الأقدم');return}
+    g.rows=(g.rows||[]).concat((r.messages||[]).filter(function(m){return !g.rows.some(function(old){return old.id===m.id})}));
+    g.cursor=r.nextCursor;render();
+  }
+  API.call('monitorGroupRead',{token:tk,groupId:g.gid,lane:g.lane,cursor:g.cursor}).then(finish,function(){finish(null)});
+}
+function viewMonitorGroup(){
+  var g=MON_GROUP||{};
+  return '<div class="wrap wide"><div class="admin-head"><h2>'+(g.lane==='kids'?'غرفة الطلبة':'غرفة المشرفين')+'</h2>'+
+    '<button class="link-btn" id="monitorRefresh">رجوع للتلقين</button></div><button class="btn sm ghost" id="monitorGroupRefresh">حدّث الرسائل</button><p role="status">'+esc(g.status||'')+'</p>'+
+    (g.rows||[]).map(function(r){var who=({student:'طالب',supervisor:'مشرف',manager:'مدير'})[r.role]||'رسالة';
+      var when=Number.isFinite(r.ts)?Cloud.cairoClock(new Date(r.ts)):null;
+      return '<div class="card"><b>'+who+'</b>'+(when?' <small>'+arNum(when.day)+' · '+arClock(when.hm)+'</small>':'')+'<p>'+esc(r.text)+'</p><button class="btn sm ghost" data-monitor-reply="'+esc(r.id)+'">رد</button></div>'}).join('')+
+    (g.cursor?'<button class="btn sm ghost" id="monitorMore">رسائل أقدم</button>':'')+
+    (g.replyTo?'<div class="card"><textarea id="monitorReplyText" style="display:block;width:100%;min-height:84px;font:inherit;margin:8px 0;padding:8px;border-radius:8px" maxlength="500" aria-label="الرد"></textarea><button class="btn" id="sendMonitorReply">أرسل الرد</button> <button class="btn sm ghost" id="monitorSuggest" type="button">اقترح رد</button></div>':'')+'</div>';
+}
+function sendMonitorReply(){
+  var g=MON_GROUP, t=$('monitorReplyText'), b=$('sendMonitorReply'), tk=liveTok();
+  if(!g||!t||!b||b.disabled||!t.value.trim()) return;
+  b.disabled=true;
+  API.call('monitorGroupReply',{token:tk,groupId:g.gid,lane:g.lane,replyTo:g.replyTo,text:t.value}).then(function(r){
+    if(MON_GROUP!==g||S.view!=='monitorGroup'||tk!==liveTok()) return;
+    if(r&&r.ok) openMonitorGroup(g.lane,g.gid); else {toast('الرد ما اتبعتش');b.disabled=false}
+  }).catch(function(){if(MON_GROUP===g){toast('الرد ما اتبعتش');b.disabled=false}});
+}
+var MON_ROOM=null;
+function viewMonitorRoom(){
+  var m=MON_ROOM||{}, reader=S.role==='monitor';
+  return '<div class="wrap wide"><div class="admin-head"><h2>غرفة تلقين المراقب</h2>'+
+    (reader?'<button class="link-btn" id="logout">خروج</button>':'<button class="link-btn" id="backBtn">رجوع</button>')+'</div>'+
+    '<div class="card"><p>تعليمات نصية للمراقب فقط. ما تكتبش أسماء أطفال أو تقارير هنا.</p>'+
+    (reader?'<p>استقبال وقراءة فقط.</p>':'<p>المديرين يكتبوا ويشوفوا التعليمات. المراقب يستقبل ويقرأ.</p>')+
+    '<div role="status" id="monitorStatus">'+esc(m.status||'')+'</div>'+
+    '<button class="btn sm" id="monitorRefresh">حدّث التعليمات</button>'+
+    (m.rows||[]).map(function(r){return '<p class="card">'+esc(r.text)+'</p>'}).join('')+
+    (!reader&&m.target?'<textarea id="monitorText" style="display:block;width:100%;min-height:84px;font:inherit;margin:8px 0;padding:8px;border-radius:8px" maxlength="500" aria-label="التعليمات" placeholder="يا مراقب …"></textarea><button class="btn" id="monitorSend">إرسال للمراقب</button>':'')+'</div>'+(reader?'<div class="card"><h3>الغرف</h3><div role="status">'+esc(m.roomStatus||'')+'</div>'+
+      (m.rooms||[]).map(function(g){return '<p>'+esc(g.label)+' '+['kids','supervisors'].filter(function(k){return m.permissions&&m.permissions[k]}).map(function(k){
+        return '<button class="btn sm ghost" data-monitor-lane="'+k+'" data-monitor-gid="'+esc(g.id)+'">'+(k==='kids'?'الطلبة':'المشرفين')+'</button>'
+      }).join(' ')+'</p>'}).join('')+'</div>':'')+'</div>';
+}
+function openMonitorRoom(){
+  if (S.role!=='manager' && S.role!=='monitor') return;
+  var token=liveTok(), role=S.role, state={status:'بيحمّل…'};
+  MON_ROOM=state; S.view='monitorRoom'; render();
+  var p=role==='monitor' ? API.call('readMonitorInstructions',{token:token}) :
+    API.call('monitorRoomTarget',{token:token}).then(function(t){
+      if(!t || !t.ok) return t;
+      return API.call('readMonitorInstructions',{token:token,monitorUid:t.monitorUid}).then(function(r){ if(r&&r.ok) r.monitorUid=t.monitorUid; return r });
+    });
+  p.then(function(r){
+    if (MON_ROOM!==state || S.view!=='monitorRoom' || token!==liveTok() || role!==S.role) return;
+    state.status=r&&r.ok ? (!r.instructions.length?'مفيش تعليمات لسه':'') : ((r&&r.error)||'مش قادر أفتح الغرفة');
+    state.rows=r&&r.ok?r.instructions:null; state.target=r&&r.ok?r.monitorUid:null; render();
+    if(role==='monitor'&&r&&r.ok) monitorCatalog();
+  }).catch(function(){ if(MON_ROOM===state && S.view==='monitorRoom' && token===liveTok()){ state.status='مش قادر أفتح الغرفة'; render() } });
+}
+function sendMonitorText(){
+  var m=MON_ROOM, token=liveTok(), input=$('monitorText'), btn=$('monitorSend');
+  if (!m || !m.target || !input || S.role!=='manager' || m.busy) return;
+  var text=input.value.trimEnd(); if (!text) return;
+  m.busy=true; if(btn) btn.disabled=true;
+  function finish(error){
+    m.busy=false;
+    if (MON_ROOM!==m || S.view!=='monitorRoom' || token!==liveTok()) return;
+    if (!error && input.value.trimEnd()===text) input.value='';
+    m.status=error||'التعليمات اتبعتت للمراقب'; if($('monitorStatus')) $('monitorStatus').textContent=m.status;
+    if (!error) API.call('readMonitorInstructions',{token:token,monitorUid:m.target}).then(function(r){ if (MON_ROOM===m && token===liveTok() && r&&r.ok){m.rows=r.instructions; if ($('monitorText') && !$('monitorText').value) render()} }).catch(function(){ if(MON_ROOM===m && $('monitorStatus')) $('monitorStatus').textContent='التعليمة اتبعتت، بس القائمة محتاجة تحديث' });
+    if(btn) btn.disabled=false;
+  }
+  API.call('sendMonitorInstruction',{token:token,monitorUid:m.target,text:text}).then(function(r){finish(r&&r.ok?'':((r&&r.error)||'التعليمات مبعتتش'))}).catch(function(){finish('التعليمات مبعتتش')});
+}
+function doMonitorLogin(){
+  var el=$('monitorEmail'), pass=$('monitorPassword'), hint=$('loginMsg');
+  if (!el || !pass) return;
+  API.call('monitorSignIn',{email:el.value,password:pass.value}).then(function(r){
+    if(r&&r.ok) enterAdmin(r); else if(hint) hint.textContent=(r&&r.error)||'مش قادر أدخل';
+  }).catch(function(){if(hint) hint.textContent='مش قادر أدخل'});
+}
 function viewAdminHome(){
   if (S.role==='child') return notYourScreen();
   var a = S.home || {groups:[], supervisors:[], managers:[]};
@@ -2209,6 +2605,7 @@ function viewAdminHome(){
       (roleTxt ? ('مسجل كـ <b style="color:var(--green)">'+esc(roleTxt)+'</b>'+(a.name?(' \u00B7 '+esc(a.name)):'')) : '')+'</div>'+
     '<div class="card"><div class="glist">'+
       (isManager ? row('openManagers', 'المديرين', nm ? (nm+' مدير \u00B7 المالك والمديرين') : 'مفيش مديرين لسه') : '')+
+      (S.role==='manager' ? row('openMonitorRoom','غرفة تلقين المراقب','إرسال تعليمات للمراقب، مش تقارير أطفال') : '')+
       row('openTeam', 'المشرفين', isManager ? (ns ? (ns+' مشرف \u00B7 توزيعهم على المجموعات') : 'مفيش مشرفين لسه') : 'القائمة دي للمالك والمديرين بس')+
       row('openGroups', 'جروبات', ng ? (ng+' مجموعة \u00B7 اختار مجموعة تشوف المشرفين والأطفال والسجلات والمحادثة') : (S.homeLoading ? 'بيجيب الأسماء\u2026' : 'مفيش مجموعات لسه'))+
       row('openMsgs', 'الرسايل', 'محادثة مباشرة مع أي حد في التطبيق')+
@@ -2474,6 +2871,7 @@ function rangeChips(cur, attr){
 }
 
 function openLogTab(range){
+  var cacheOwner = S.adminToken;
   S.gtab='log'; S.logRange=range||'day'; S.logData=null; S.logErr=null; S.view='group';
   var rg=S.logRange, gid=S.groupId, ck='log:'+cacheScope()+':'+gid+':'+rg, fromCache=false;
   cacheRead(ck, function(v){
@@ -2482,6 +2880,7 @@ function openLogTab(range){
   });
   render();
   API.call('groupLog',{token:S.adminToken, groupId:gid, range:rg}).then(function(r){
+    if (S.adminToken!==cacheOwner) return;
     if (!r||!r.ok){
       try{ LDB.del(ck) }catch(e){}
       S.logErr=(r&&r.error)||'مش قادر أجيب السجلات'; if (fromCache){ S.logData=null }
@@ -2492,7 +2891,7 @@ function openLogTab(range){
     S.logData=r; render(); perfMark('log:paint(server)');
     // قاعدة هاني: «فاتت» تتقلب قدامه من غير refresh — مؤقت كل دقيقة وهو فاتح السجل بس
     if (rg==='day') logTickStart();
-  }).catch(function(e){ if (!fromCache){ S.logErr=(e&&e.message)||'حصلت مشكلة'; render() } });
+  }).catch(function(e){ if (S.adminToken!==cacheOwner) return; if (!fromCache){ S.logErr=(e&&e.message)||'حصلت مشكلة'; render() } });
 }
 
 // تحديث حالة الشيت كل دقيقة وهو في شاشة سجل اليوم، وبيقف لوحده أول ما يسيبها
@@ -2502,8 +2901,9 @@ function logTickStart(){
   logTickStop();
   LOG_TICK.t = setInterval(function(){
     if (S.view!=='group' || S.gtab!=='log' || S.logRange!=='day' || !S.adminToken){ logTickStop(); return }
-    API.call('groupLog',{token:S.adminToken, groupId:S.groupId, range:'day'}).then(function(r){
-      if (!r||!r.ok) return;
+    var owner=S.adminToken, gid=S.groupId;
+    API.call('groupLog',{token:owner, groupId:gid, range:'day'}).then(function(r){
+      if (owner!==S.adminToken || gid!==S.groupId || !r||!r.ok) return;
       if (S.view!=='group' || S.gtab!=='log' || S.logRange!=='day'){ logTickStop(); return }
       S.logData=r; render();
     }).catch(function(){});
@@ -2511,6 +2911,7 @@ function logTickStart(){
 }
 
 function openRank(range){
+  var cacheOwner = S.adminToken;
   S.gtab='rank'; S.rankRange=range||'month'; S.rankData=null; S.rankErr=null; S.view='group';
   var rg=S.rankRange, ck='rank:'+cacheScope()+':'+rg, fromCache=false;
   cacheRead(ck, function(v){
@@ -2519,6 +2920,7 @@ function openRank(range){
   });
   render();
   API.call('rank',{token:S.adminToken, range:rg}).then(function(r){
+    if (S.adminToken!==cacheOwner) return;
     if (!r||!r.ok){
       try{ LDB.del(ck) }catch(e){}
       S.rankErr=(r&&r.error)||'مش قادر أجيب الترتيب'; if (fromCache){ S.rankData=null }
@@ -2527,7 +2929,7 @@ function openRank(range){
     cacheWrite(ck, r);
     if (S.gtab!=='rank' || S.rankRange!==rg) return;
     S.rankData=r; render(); perfMark('rank:paint(server)');
-  }).catch(function(e){ if (!fromCache){ S.rankErr=(e&&e.message)||'حصلت مشكلة'; render() } });
+  }).catch(function(e){ if (S.adminToken!==cacheOwner) return; if (!fromCache){ S.rankErr=(e&&e.message)||'حصلت مشكلة'; render() } });
 }
 
 // التسجيل بيتخزن base64 من غير data: — لازم نبنيه قبل التشغيل وإلا المتصفح بيعتبره لينك ويفشل
@@ -2876,7 +3278,8 @@ function viewRoom(){
   var k = (S.room&&S.room.kind)||'kids';
   var gname = (S.group&&S.group.group&&S.group.group.name)||'';
   var t = k==='staff' ? 'شات المشرفين' : (k==='admin' ? 'محادثة المديرين' : (k==='sup' ? ('غرفة المشرفين \u2014 '+gname) : ('غرفة الأطفال \u2014 '+gname)));
-  return chatPageHtml(t, 'رجوع');
+  var page=chatPageHtml(t,'رجوع');
+  return k==='admin' && S.role==='manager' ? page.replace('<div class="msgs"', '<div id="monitorSettings" class="monitor-settings" style="padding:6px 12px;flex:0 0 auto;max-height:42vh;overflow:auto">'+monitorControls()+'</div><div class="msgs"') : page;
 }
 
 /* الشاشة الرئيسية حسب الدور — الرجوع ماينفعش يودّي طفل للوحة المالك */
@@ -2896,6 +3299,8 @@ function goBackTo(v){
 }
 
 function goBack(){
+  if (S.view==='monitorGroup'){MON_GROUP=null;openMonitorRoom();return}
+  if (S.view==='monitorRoom'){ if (S.role==='manager') goBackTo('adminHome'); return }
   try{ logTickStop() }catch(e){}
   chStop(); stopRoomTimers();
   var v = S.view;
@@ -3010,6 +3415,11 @@ document.addEventListener('click', function(e){
   if (t.id==='nmCancel' || t.id==='nmCancel2'){ closeNameSheet(); return }
   if (t.id==='logout'){ doLogout(); return }
   if (t.id==='delMyAccount'){ delMyAccount(); return }
+  if (t.id==='annSave'){ saveAnnouncement(); return }
+  if (t.id==='annClear'){ clearAnnouncement(); return }
+  if (t.id==='monitorSuggest'){ suggestMonitorReply(); return }
+  if (t.id==='sheetConvert'){ convertSheetCriteria(); return }
+  if (t.id==='sheetSaveCfg'){ saveSheetSettings(); return }
   if (t.id==='backBtn'){ goBack(); return }
   if (t.id==='resetDemo'){ Local.resetDemo(); toast('اتصفّرت التجربة'); loadAdminHome(); return }
   if (t.id==='addGroup'){ addGroup(); return }
@@ -3037,6 +3447,17 @@ document.addEventListener('click', function(e){
   if (t.id==='retryHome'){ S.homeErr=null; S.homeLoading=true; render(); loadAdminHome(); return }
   if (t.id==='goMyChat'){ openChat(); return }
   if (t.id==='goMyHome'){ S.view='home'; render(); return }
+
+  if (t.id==='loadMonitorAccess'){loadMonitorAccess();return}
+  if (t.id==='saveMonitorAccess'){saveMonitorAccess();return}
+  if (t.id==='sendMonitorReply'){sendMonitorReply();return}
+  if(t.id==='monitorMore'){moreMonitorGroup();return}
+  if (t.id==='monitorGroupRefresh' && MON_GROUP){openMonitorGroup(MON_GROUP.lane,MON_GROUP.gid);return}
+  if (t.dataset && t.dataset.monitorLane){openMonitorGroup(t.dataset.monitorLane,t.dataset.monitorGid);return}
+  if (t.dataset && t.dataset.monitorReply && MON_GROUP){MON_GROUP.replyTo=t.dataset.monitorReply;render();return}
+  if (t.id==='doMonitorLogin'){ doMonitorLogin(); return }
+  if (t.id==='openMonitorRoom' || t.id==='monitorRefresh'){ MON_GROUP=null; openMonitorRoom(); return }
+  if (t.id==='monitorSend'){ sendMonitorText(); return }
   if (t.id==='openGroups'){ S.view='groups'; render(); return }
   if (t.id==='openTeam'){ S.view='team'; render(); return }
   if (t.id==='openManagers'){ openManagers(); return }
@@ -3277,6 +3698,7 @@ function forgotPass(){
 
 // دخول طالب بكود: لازم كل أثر لهوية المالك/المشرف يتشال من الذاكرة والتخزين، وإلا التطبيق يفتح لوحة التحكم بجلسة طالب
 function dropAdminIdentity(){
+  purgeAccountCaches();
   // مفتاح الكاش مربوط بتوكن الإدارة — لازم يتقري قبل ما التوكن يتشال
   var oldHomeKey = '';
   try{ oldHomeKey = homeCacheKey() }catch(e){}
@@ -3342,6 +3764,7 @@ function doAdminLogin(){
 }
 
 function enterAdmin(r){
+  if (liveTok()!==r.token) purgeAccountCaches();
   S.loginMsg = '';
   // أي أثر لجلسة طالب على نفس الجهاز لازم يتشال قبل ما نفتح لوحة الإدارة
   S.token=null; S.name=''; S.session=null; S.group=null; S.groupId=null; S.myDay=null; S.myGid='';
@@ -3350,6 +3773,7 @@ function enterAdmin(r){
   S.adminToken=r.token; S.role=r.role; S.adminName=r.name||'';
   S.groupIds=(r&&r.groupIds)||S.groupIds||[];
   localStorage.setItem('salah_admin', JSON.stringify({token:r.token, role:r.role, name:r.name||''}));
+  if (r.role==='monitor'){ openMonitorRoom(); return }
   S.view='adminHome';
   S.justCodeLogin = true;
   loadAdminHome();
@@ -3411,14 +3835,35 @@ function homeWatchInit(){
   HOME_WATCH = setInterval(homeWatchTick, 1500);
 }
 var HOME_CACHE = 'salah_home_';
-function cacheScope(){ return String(S.adminToken||'').slice(0,12) }
+function purgeAccountCaches(){
+  MON_ROOM=null; MON_ACCESS=null; MON_GROUP=null;
+  try { if (window.Cloud && Cloud.clearCache) Cloud.clearCache() }catch(e){}
+  try {
+    for(var i=localStorage.length-1;i>=0;i--){
+      var k=localStorage.key(i)||'';
+      if (k.indexOf('salah_home_')===0 || k.indexOf('salah_chat_')===0) localStorage.removeItem(k);
+    }
+  }catch(e){}
+  try{ if (window.LDB) ['g:','log:','rank:'].forEach(function(k){ LDB.clearPrefix(k) }) }catch(e){}
+  S.logData=null; S.rankData=null; S.people=null; PHOTOS={};
+}
+window.onSalahAccountChanged = function(old, uid){
+  purgeAccountCaches();
+  if (liveTok()!==old || uid===old) return;
+  chReset(); logTickStop();
+  S.home=null; S.group=null; S.groupId=null; S.myDay=null; S.session=null;
+  S.token=null; S.adminToken=null; S.adminName=''; S.name=''; S.role=null;
+  S.view='login'; render();
+};
+function cacheScope(){ return 'v2:'+encodeURIComponent(liveTok()||'') }
 function cacheRead(key, cb){
-  try{ if (!window.LDB) return; LDB.get(key).then(function(rec){ if (rec && rec.v) cb(rec.v, rec.at) }).catch(function(){}) }catch(e){}
+  var scope=cacheScope();
+  try{ if (!window.LDB || !liveTok()) return; LDB.get(key).then(function(rec){ if (cacheScope()===scope && rec && rec.v) cb(rec.v, rec.at) }).catch(function(){ return null }) }catch(e){}
 }
 function cacheWrite(key, v){
   try{ if (window.LDB) LDB.put(key, {at: Date.now(), v: v}) }catch(e){}
 }
-function homeCacheKey(){ return HOME_CACHE + String(S.adminToken||'').slice(0,12) }
+function homeCacheKey(){ return HOME_CACHE + cacheScope() }
 function readHomeCache(){
   try{
     var raw = localStorage.getItem(homeCacheKey());
@@ -3442,6 +3887,7 @@ function homeDiagFor(err, cb){
   }catch(e){ cb(base, '') }
 }
 function loadAdminHome(){ /* menu */
+  var cacheOwner = S.adminToken;
   // 1) ارسم فورًا من آخر نسخة محفوظة على الجهاز (stale-while-revalidate)
   var cache = readHomeCache();
   if (cache){
@@ -3468,6 +3914,7 @@ function loadAdminHome(){ /* menu */
   var _call = API.call('adminHome',{token:S.adminToken});
   var _cap = new Promise(function(_, rej){ setTimeout(function(){ rej(new Error('timeout')) }, 10000) });
   Promise.race([_call, _cap]).then(function(r){
+    if (S.adminToken!==cacheOwner) return;
     perfMark('home:fetch-done');
     var expired = !!(r && r.ok===false && String(r.error||'').indexOf('\u0627\u0644\u062c\u0644\u0633\u0629')===0);
     if (!r || !r.ok){
@@ -3502,7 +3949,7 @@ function loadAdminHome(){ /* menu */
     if (S.view!=='groups') S.view='adminHome';
     render();
     perfMark('home:paint(server)');
-  }).catch(function(e){
+  }).catch(function(e){ if (S.adminToken!==cacheOwner) return;
     if (_homeTry < 3){ _homeTry++; setTimeout(_adminHomeCall, 1200*_homeTry); return }
     var ec = String((e && (e.code||e.message))||e||'');
     S.homeLoading=false; S.homeErr='النت مش راضي يجيب الأسماء';
@@ -3520,6 +3967,7 @@ function loadAdminHome(){ /* menu */
 }
 
 function openGroup(gid){
+  var cacheOwner = S.adminToken;
   S.groupId=gid; S.gtab=null;
   // الشاشة تفتح فورًا بحالة فاضية، وبعدين تتملى من المخزن أو السيرفر
   var gname='';
@@ -3534,6 +3982,7 @@ function openGroup(gid){
     S.group=v; render(); painted=true; perfMark('group:paint(cache)');
   }) }catch(e){}
   API.call('groupData',{token:S.adminToken, groupId:gid}).then(function(r){
+    if (S.adminToken!==cacheOwner) return;
     if (!r||!r.ok){
       try{ LDB.del(ck) }catch(e){}
       var _raw=(r&&r.error)||'مش قادر أفتح المجموعة';
@@ -3547,7 +3996,7 @@ function openGroup(gid){
     try{ cacheWrite(ck, r) }catch(e){}
     if (S.groupId!==gid) return;
     S.group=r; render(); perfMark('group:paint(server)');
-  }).catch(function(e){
+  }).catch(function(e){ if (S.adminToken!==cacheOwner) return;
     // رفض النداء (صلاحيات، جلسة، نت) ماكانش بيوصل للشاشة خالص: السبينر كان بيفضل يلف للأبد.
     var _raw=(e&&e.message)||'النت مش راضي يجيب بيانات الجروب';
     var _m=errText(_raw);
@@ -3558,8 +4007,9 @@ function openGroup(gid){
 }
 
 function reloadGroup(){
-  API.call('groupData',{token:S.adminToken, groupId:S.groupId}).then(function(r){
-    if (r&&r.ok){ S.group=r; S.view='group'; render() }
+  var owner=S.adminToken, gid=S.groupId;
+  API.call('groupData',{token:owner, groupId:gid}).then(function(r){
+    if (owner===S.adminToken && gid===S.groupId && r&&r.ok){ S.group=r; S.view='group'; render() }
   });
 }
 
@@ -3634,6 +4084,7 @@ function delChild(id, name){
 }
 
 function doLogout(){
+  purgeAccountCaches();
   localStorage.removeItem('salah_token'); localStorage.removeItem('salah_name');
   localStorage.removeItem('salah_admin');
   try { for (var i=localStorage.length-1;i>=0;i--){ var k=localStorage.key(i); if (k && k.indexOf(HOME_CACHE)===0) localStorage.removeItem(k) } } catch(e){}
@@ -3714,6 +4165,7 @@ function copyText(txt){
 var CH = {kind:'kids', gid:null, token:null, me:'', canDel:false, timer:null, last:-1, msgs:[], peer:null};
 // أي تبديل حساب لازم يصفّر حالة الشات، وإلا الرسالة تتبعت بتوكن حساب قديم
 function chReset(){
+  REPLY=null; activeSupReport=null;
   try{ chStop() }catch(e){}
   CH.kind='kids'; CH.gid=null; CH.token=null; CH.me=''; CH.canDel=false; CH.last=-1; CH.msgs=[]; CH.peer=null;
 }
@@ -3752,6 +4204,15 @@ function chSendName(){ return CH.kind==='dm' ? 'dmSend' : (CH.kind==='sup' ? 'su
 function chDelName(){ return CH.kind==='dm' ? 'dmDelete' : (CH.kind==='sup' ? 'supChatDelete' : (CH.kind==='staff' ? 'staffDelete' : (CH.kind==='admin' ? 'adminChatDelete' : 'chatDelete'))); }
 function chSeenName(){ return CH.kind==='dm' ? 'dmSeen' : (CH.kind==='sup' ? 'supChatSeen' : (CH.kind==='staff' ? 'staffSeen' : (CH.kind==='admin' ? 'adminChatSeen' : 'chatSeen'))); }
 
+function captureChat(){
+  var epoch=chatEpoch, token=liveTok(), kind=CH.kind, gid=CH.gid, peer=CH.peer, view=S.view, room=S.room;
+  var firebaseUid = window.Cloud && Cloud.currentUid ? Cloud.currentUid() : token;
+  var session = window.Cloud && Cloud.accountEpoch ? Cloud.accountEpoch() : 0;
+  return function(){ return chatEpoch===epoch && liveTok()===token &&
+    (!window.Cloud || !Cloud.currentUid || Cloud.currentUid()===firebaseUid) &&
+    (!window.Cloud || !Cloud.accountEpoch || Cloud.accountEpoch()===session) &&
+    CH.kind===kind && CH.gid===gid && CH.peer===peer && S.view===view && S.room===room; };
+}
 function chCall(name, arg){
   arg = arg || {};
   // برّه الغرفة المفتوحة CH.token فاضي، والتوكن بيبقى توكن العضو
@@ -3769,7 +4230,7 @@ function chCall(name, arg){
 
 /* ===== ذاكرة الشات على الجهاز: بنرسم من المخزن فورًا، والنت بيجيب الجديد بس ===== */
 // ملف الشات على الجهاز مربوط بالحساب نفسه: رسايل طالب ماتظهرش لحساب تاني على نفس الموبايل
-function chStoreKey(){ return 'salah_chat_'+(CH.token||'anon')+'_'+(CH.kind||'kids')+'_'+(CH.gid||'me'); }
+function chStoreKey(){ return 'salah_chat_v2:'+JSON.stringify([CH.token||'',CH.kind||'kids',CH.gid||'',CH.peer||'']); }
 function chStripMedia(m){
   var c={}; for (var k in m){ if (k==='media') continue; c[k]=m[k] }
   if (m && m.media) c.hasMedia=1;
@@ -3780,26 +4241,29 @@ function chStoreRead(){
 }
 function chStoreWrite(list){
   try{
-    var a=(list||[]).slice(-60).map(chStripMedia);
+    var a=(list||[]).filter(function(m){ return !LOCAL_MONITOR_MESSAGES.has(m) }).slice(-60).map(chStripMedia);
     localStorage.setItem(chStoreKey(), JSON.stringify(a));
   }catch(e){}
 }
 // الميديا بتتنزّل لما الرسالة تتفتح، مش مع القايمة
 function loadMsgMedia(id){
+  var stillHere = captureChat();
   var m=(CH.msgs||[]).filter(function(x){ return x && x.id===id })[0];
   if (!m) return;
   if (m.media){ paintMsgs(CH.msgs); return }
   toast('بجيب الملف…');
   chCall('chatMedia',{id:id}).then(function(r){
+    if (!stillHere()) return;
     if (!r || !r.ok){ toast((r&&r.error)||'مش قادر أجيب الملف'); return }
     m.media = r.media || '';
     if (r.fname) m.fname = r.fname;
     if (r.dur) m.dur = r.dur;
     chStoreWrite(CH.msgs);
     paintMsgs(CH.msgs);
-  }).catch(function(){ toast('مش قادر أجيب الملف') });
+  }).catch(function(){ if (stillHere()) toast('مش قادر أجيب الملف') });
 }
-function chStop(){ if (CH.timer){ clearInterval(CH.timer); CH.timer=null } }
+var chatEpoch = 0;
+function chStop(){ chatEpoch++; if (CH.timer){ clearInterval(CH.timer); CH.timer=null } }
 function closeMenus(){ try{ document.querySelectorAll('.bmenu').forEach(function(x){ x.style.display='none' }) }catch(e){} }
 
 function chOpen(kind, gid, token, me, peer){
@@ -3832,9 +4296,10 @@ function chOpen(kind, gid, token, me, peer){
 
 function chPull(first){
   if (!first && document.hidden) return;
+  var stillHere = captureChat();
   var _done = false;
   var _fail = function(msg){
-    if (_done) return;
+    if (_done || !stillHere()) return;
     _done = true;
     var b = $('msgs');
     if (!b) return;
@@ -3856,6 +4321,7 @@ function chPull(first){
   var _arg = {lite:true};
   if (!_full && _newest) _arg.after = _newest;
   chCall(chListName(), _arg).then(function(r){
+    if (!stillHere()) return;
     _done = true;
     if (!r || !r.ok){
       var b0=$('msgs');
@@ -3865,8 +4331,8 @@ function chPull(first){
         if (msg==='session-mismatch'){ chatDenied(b0, {ok:true, exists:false}, CH.gid); return }
         if (msg.indexOf('permission') > -1 || msg.indexOf('insufficient') > -1 || msg.indexOf('unauthenticated') > -1){
           b0.innerHTML = loadingHtml('بنتأكد من صلاحية حسابك\u2026');
-          API.call('whoAmI', {token: CH.token}).then(function(w){ chatDenied(b0, w, CH.gid) })
-            .catch(function(){ chatDenied(b0, null, CH.gid) });
+          API.call('whoAmI', {token: CH.token}).then(function(w){ if (stillHere()) chatDenied(b0, w, CH.gid) })
+            .catch(function(){ if (stillHere()) chatDenied(b0, null, CH.gid) });
           return;
         }
         var _shown = errText(msg);
@@ -3973,26 +4439,24 @@ function paintMsgs(list){
   var DAYN0=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
   var PSHORT={fajr:'فجر',dhuhr:'ظهر',asr:'عصر',maghrib:'مغرب',isha:'عشاء'};
   function dayWord(d){
-    var t=new Date(); t.setHours(0,0,0,0);
-    var diff=Math.round((t.getTime()-new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime())/86400000);
-    if (diff<=0) return 'اليوم'; if (diff===1) return 'أمس'; if (diff<7) return DAYN0[d.getDay()];
-    return d.getDate()+'/'+(d.getMonth()+1);
+    var day=Cloud.cairoClock(d).day, dateUTC=new Date(day+'T12:00:00Z');
+    var diff=(Date.parse(todayKeyC()+'T12:00:00Z')-+dateUTC)/86400000;
+    if (diff<=0) return 'اليوم'; if (diff===1) return 'أمس'; if (diff<7) return DAYN0[dateUTC.getUTCDay()];
+    return dateUTC.getUTCDate()+'/'+(dateUTC.getUTCMonth()+1);
   }
   if (showDiv){
     var nowMs=Date.now(), firstTs=arr.length?(arr[0].ts||nowMs):nowMs;
-    var start=new Date(firstTs); start.setHours(0,0,0,0);
-    var cursor=new Date(Math.max(start.getTime(), nowMs-7*86400000));
+    var cursor=new Date(Cloud.cairoClock(new Date(Math.max(firstTs,nowMs-7*86400000))).day+'T12:00:00Z');
     var missing=[];
-    for (var g=0; g<9 && cursor.getTime()<=nowMs; g++){
-      var dk=cursor.getFullYear()+'-'+('0'+(cursor.getMonth()+1)).slice(-2)+'-'+('0'+cursor.getDate()).slice(-2);
+    for (var g=0; g<9 && cursor.toISOString().slice(0,10)<=todayKeyC(); g++){
+      var dk=cursor.toISOString().slice(0,10);
       var tm = (dk===todayKeyC()) ? ADH.times : ADH.byDay[dk];
       if (!tm){ if (ADH.tried[dk]===undefined) missing.push(dk) }
       else ['fajr','dhuhr','asr','maghrib','isha'].forEach(function(k){
-        var hm=tm[k]; if (!hm) return; var pp=String(hm).split(':');
-        var at=new Date(cursor.getFullYear(),cursor.getMonth(),cursor.getDate(),+pp[0],+pp[1],0).getTime();
+        var hm=tm[k]; if (!hm) return; var at=Cloud.cairoInstant(dk,hm); if(at===null) return;
         if (at<=nowMs && at>=firstTs-86400000*0) items.push({ts:at, div:'أذان '+PSHORT[k]+' '+dayWord(new Date(at))+' \u00B7 '+hm});
       });
-      cursor=new Date(cursor.getFullYear(),cursor.getMonth(),cursor.getDate()+1);
+      cursor.setUTCDate(cursor.getUTCDate()+1);
     }
     items.sort(function(a,b){ return a.ts-b.ts });
     if (missing.length && !ADH.loading){ ADH.loading=true; loadOldAdhan(missing) }
@@ -4030,7 +4494,7 @@ function paintMsgs(list){
 
 function chMarkSeen(list){
   if (!CH.token || !list) return;
-  var un = list.filter(function(m){ return !m.bot && m.uid && m.uid!==CH.token && (m.seen||[]).indexOf(CH.token)<0 });
+  var un = list.filter(function(m){ return !LOCAL_MONITOR_MESSAGES.has(m) && m.uid && m.uid!==CH.token && (m.seen||[]).indexOf(CH.token)<0 });
   if (!un.length) return;
   chCall(chSeenName(), {ids: un.map(function(m){ return m.id })}).catch(function(){});
 }
@@ -4207,18 +4671,20 @@ function sfxSend(){ sfxTone([620, 880], 0.09, 0.03) }     // رسالة طلعت
 function sfxRecv(){ sfxTone([784, 1046], 0.12, 0.04) }    // رد وصل
 
 // رد المساعد لازم يبان في الشات حتى لو الكتابة في قاعدة البيانات فشلت أو النداء اتأخر
-function showBotLocal(txt){
+function showBotLocal(txt, stillHere){
   var t = String(txt||'').trim(); if (!t) return;
   setTimeout(function(){
+    if (stillHere && !stillHere()) return;
     try{
       var ms = (CH.msgs||[]).slice();
       for (var i=Math.max(0, ms.length-15); i<ms.length; i++){
-        if (ms[i] && ms[i].bot && String(ms[i].text||'')===t) return;   // وصل من السيرفر خلاص
+        if (ms[i] && LOCAL_MONITOR_MESSAGES.has(ms[i]) && String(ms[i].text||'')===t) return;   // وصل من السيرفر خلاص
       }
       var d=new Date();
-      ms.push({id:'loc_'+d.getTime(), uid:'app', bot:true, kind:'bless', name:'مراقب', text:t,
-               time:('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2), ts:d.getTime(), qa:true});
-      CH.msgs = ms;
+      var local = {id:'loc_'+d.getTime(), uid:'app', bot:true, kind:'bless', name:'مراقب', text:t,
+               time:('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2), ts:d.getTime(), qa:true};
+      LOCAL_MONITOR_MESSAGES.add(local);
+      ms.push(local); CH.msgs = ms;
       if (typeof paintMsgs==='function') paintMsgs(ms);
     }catch(e){}
   }, 900);
@@ -4237,18 +4703,24 @@ function askAssistant(txt, kind, cls, extra){
   // رسالة واحدة = نداء واحد. ولو نداء علّق أكتر من ٨ ثواني، الحارس بيفك لوحده (مايقفلش الشات)
   if (QA_BUSY[key] && (Date.now()-QA_BUSY[key]) < 8000) return;
   QA_BUSY[key] = Date.now();
+  var stillHere = typeof captureChat==='function' ? captureChat() : function(){ return true };
+  var busyAt = QA_BUSY[key];
   var settled = false, to = null;
   // نهاية واحدة لكل الحالات: رد، أو مشكلة — بس عمرها ما تبقى سكوت
   var end = function(r, failed){
     if (settled) return; settled = true;
     if (to) clearTimeout(to);
     // الحارس ومؤشر «يكتب» بيتقفلوا مع بعض دايمًا — مايقدروش يختلفوا
-    QA_BUSY[key] = 0; setTyping(false);
+    if (QA_BUSY[key] !== busyAt) return;
+    QA_BUSY[key] = 0;
+    if (!stillHere()) return;
+    setTyping(false);
+    if(r&&r.skipped==='local-transcript-unavailable') toast(r.error);
     var ans = (r && r.answer) ? String(r.answer) : '';
-    if (ans) showBotLocal(ans);
-    if (r && r.handled) setTimeout(function(){ try{ chPull(true) }catch(e){} }, 250);
+    if (ans) showBotLocal(ans, stillHere);
+    if (r && r.handled) setTimeout(function(){ if (!stillHere()) return; try{ chPull(true) }catch(e){} }, 250);
     // سكوت مقصود (مفيش حاجة تتقال) مش مشكلة. إنما رفض/تعليق = لازم رسالة
-    else if (failed || !r || r.ok === false) showBotLocal(QA_FAIL);
+    else if (failed || !r || r.ok === false) showBotLocal(QA_FAIL, stillHere);
   };
   var arg = {token:tok, text:txt, kind:kind||'text'};
   if (gid) arg.groupId = gid;
@@ -4269,72 +4741,142 @@ function syncTally(){ try{ if (S.token && S.role==='child') API.call('syncTally'
    (Cloud.supReport) كل طلب، والملف بيتعمل على جهاز اللي طلب وبيتحفظ من عنده هو.
    مفيش ملف بيتحط في الشات، والرسالة اللي المراقب بيكتبها فيها نوع النسخة والعدد بس
    — من غير أي اسم طفل ولا رابط. */
-var SUP_REQ_RE = /(ابعت|هات|عايز|عاوز|محتاج|نسخة|طلع|اعمل)/;
+var SUP_REQ_RE = /^(?:يا مراقب\s+)?(?:ابعت|ابعث|هات|طلع|صدّر|صدر|عايز نسخة|عاوز نسخة|محتاج نسخة|نسخة)\s+(?:من\s+)?(?:السجل|سجل|الغياب|غياب|تقرير)(?:\s|$)/;
 /* ملاحظة المراقب محليًا على جهاز اللي طلب بس — مفيش كتابة باسم المراقب في قاعدة البيانات،
    عشان محدش يقدر يزوّر رسالة منسوبة للمراقب من عميل عادي. */
 function supNote(txt){
   var t = String(txt||'').slice(0,200);
-  S.supNote = {text:t, at:Date.now()};
-  try{ toast(t) }catch(e){}
   try{
-    var box = document.getElementById('msgs');
+    var box = document.getElementById('supReportNote');
     if (box){
-      box.insertAdjacentHTML('afterbegin',
+      box.innerHTML =
         '<div class="msg bot supnote" style="align-self:stretch"><div class="who">مراقب</div>'+
-        '<div class="bubble" style="background:#eef7f2;border:1px solid #cfe0d6">'+esc(t)+'</div></div>');
-      box.scrollTop = 0;
+        '<div class="bubble" style="background:#eef7f2;border:1px solid #cfe0d6">'+esc(t)+'</div></div>';
     }
   }catch(e){}
   return null;
 }
-function supMaybeReport(txt){
-  var t = String(txt||'');
-  if (!SUP_REQ_RE.test(t)) return;
-  if (!/(سجل|السجل|غياب|الغياب|غايب|تقرير)/.test(t)) return;
-  var p = null;
-  try{ p = Cloud.supParseRequest(t) }catch(e){ p = null }
+function supReportRoomIsCurrent(room, gid, token){
+  return !!(room && gid && token && S.view==='room' && S.room===room &&
+    room.kind==='sup' && CH.kind==='sup' && CH.gid===gid && liveTok()===token);
+}
+var activeSupReport = null;
+function beginSupReport(txt, room, gid, token){
+  if (!supReportRoomIsCurrent(room, gid, token) || !SUP_REQ_RE.test(txt) ||
+      !/(سجل|السجل|غياب|الغياب|غايب|تقرير)/.test(txt)) return null;
+  var job = {room:room, gid:gid, token:token, stillHere:captureChat()};
+  activeSupReport = job;
+  supNote('بجهّز النسخة…');
+  return job;
+}
+function supReportIsCurrent(job){
+  return !!(job && activeSupReport===job && job.stillHere() && supReportRoomIsCurrent(job.room, job.gid, job.token));
+}
+function supReportResult(job, msg){
+  if (supReportIsCurrent(job)) supNote(msg);
+}
+function supMaybeReport(txt, job){
+  if (!supReportIsCurrent(job)) return;
+  var gid = job.gid, p = null;
+  try{ p = Cloud.supParseRequest(txt) }catch(e){ p = null }
+  // Don't turn an unknown format, date or qualifier into a default export.
+  var tail=String(txt||'').replace(/\s+/g,' ').replace(SUP_REQ_RE,'').trim();
+  var rest=tail.replace(/(?:^|\s)(?:csv|txt|pdf|excel|إكسل|اكسل|شيت|بي دي اف|بيدي اف|تكست|نص)(?=\s|$)/gi,' ')
+    .replace(/(?:^|\s)(?:بصيغة|صيغة|آخر|اخر|ده|النهاردة|اليوم|يوم|أسبوع|اسبوع|الأسبوع|الاسبوع|شهر|الشهر)(?=\s|$)/g,' ').trim();
+  var formats=(tail.match(/\b(?:csv|txt|pdf|excel)\b/gi)||[]);
+  if (rest || formats.length>1){ supReportResult(job, 'حدد صيغة ومدة واضحين، مثال: «ابعت السجل csv آخر أسبوع».'); return; }
   if (!p || !p.kind){
-    // طلب مش واضح: بنسأل بدل ما نطلّع تقرير غلط
-    supNote('مش فاهم — عايز نسخة السجل ولا نسخة الغياب؟ اكتب مثلًا: «ابعت السجل csv آخر أسبوع».');
+    supReportResult(job, 'مش فاهم — عايز نسخة السجل ولا نسخة الغياب؟ اكتب مثلًا: «ابعت السجل csv آخر أسبوع».');
     return;
   }
   if (p.format === 'pdf'){
-    supNote('الـPDF مابيتعملش من هنا — المتاح csv أو txt. جرّب: «ابعت '+(p.kind==='log'?'السجل':'الغياب')+' csv».');
+    supReportResult(job, 'الـPDF مابيتعملش من هنا — المتاح csv أو txt. جرّب: «ابعت '+(p.kind==='log'?'السجل':'الغياب')+' csv».');
     return;
   }
-  var gid = CH.gid || S.groupId || '';
-  if (!gid) return;
-  toast('بجهّز النسخة…');
-  API.call('supReport', {token: bellToken(), groupId: gid, kind: p.kind, format: p.format, range: p.range}).then(function(r){
-    // تحقق عند التحميل: الرد لازم يكون للمجموعة المفتوحة دي بالظبط
-    if (!r || !r.ok || String(r.gid||'') !== String(gid)){ toast((r&&r.error)||'مش قادر أجهّز النسخة'); return }
+  return API.call('supReport', {token:job.token, groupId:gid, kind:p.kind, format:p.format, range:p.range}).then(function(r){
+    if (!supReportIsCurrent(job)) return;
+    if (!r || !r.ok || String(r.gid||'') !== String(gid)){
+      supReportResult(job, (r&&r.error)||'مش قادر أجهّز النسخة'); return;
+    }
     var mime = (r.format==='csv') ? 'text/csv;charset=utf-8' : 'text/plain;charset=utf-8';
     var blob = new Blob([String(r.content||'')], {type:mime});
     var rangeAr = r.range==='week' ? 'آخر أسبوع' : (r.range==='month' ? 'الشهر' : 'النهاردة');
-    shareFile(blob, r.filename||('report.'+(r.format||'csv')), mime).then(function(how){
-      if (how === 'cancelled'){ toast('اتلغى'); return }
-      supNote('النسخة جاهزة عندك — '+(r.kind==='log'?'سجل':'غياب')+'، '+rangeAr+'، '+r.format+'، '+r.count+' سطر.');
-    }).catch(function(){ toast('مش قادر أطلع الملف هنا') });
-  }).catch(function(e){ toast((e&&e.message)||'مش قادر أجهّز النسخة') });
+    return shareFile(blob, r.filename||('report.'+(r.format||'csv')), mime, function(){ return supReportIsCurrent(job) }).then(function(how){
+      if (how === 'cancelled') return supReportResult(job, 'اتلغى');
+      if (how !== 'downloaded' && how !== 'shared') return supReportResult(job, 'مش قادر أحفظ الملف هنا');
+      supReportResult(job, 'النسخة جاهزة عندك — '+(r.kind==='log'?'سجل':'غياب')+'، '+rangeAr+'، '+r.format+'، '+r.count+' سطر.');
+    });
+  }).catch(function(){ supReportResult(job, 'مش قادر أطلّع النسخة دلوقتي'); });
+}
+function routeManagerInstruction(el,raw){
+  if (S.role==='manager' && CH.kind==='admin' && window.Cloud && Cloud.isMonitorInstruction(raw.trimEnd())){
+    var tk=liveTok(); el.disabled=true;
+    API.call('monitorRoomTarget',{token:tk}).then(function(r){
+      if(!r||!r.ok) return r;
+      return API.call('sendMonitorInstruction',{token:tk,monitorUid:r.monitorUid,text:raw.trimEnd()});
+    }).then(function(r){
+      if(tk!==liveTok()||el!==$('msgInput')) return;
+      el.disabled=false;
+      if(r&&r.ok){el.value='';toast('التعليمة اتبعتت لغرفة التلقين')}
+      else toast((r&&r.error)||'التعليمة مبعتتش');
+    }).catch(function(){if(tk===liveTok()&&el===$('msgInput')){el.disabled=false;toast('التعليمة مبعتتش')}});
+    return true;
+  }
+  return false;
 }
 function sendMsg(){
   var el=$('msgInput'); if(!el) return;
-  var txt=(el.value||'').trim();
-  if (!txt) return;
+  var raw=(el.value||'');
+  var txt=raw.trim();
+  if (!txt || el.disabled) return;
+  if (routeManagerInstruction(el,raw)) return;
   el.value='';
+  // كلام الطفل الغامض: سؤال توضيح الأول، والسجل بعد التأكيد بس
+  var gate=null;
+  try{ gate=sheetClarifyGate(txt) }catch(e){ gate=null }
+  if (gate && gate.then){
+    gate.then(function(res){
+      if (res && !res.send) return;
+      var job=sendMsgNow((res && res.text) || txt);
+      if (res && res.confirmPrayer && job && job.then){
+        job.then(function(r){
+          // التأكيد يظهر إلا لو الإرسال فشل صريح
+          if (!r || r.ok !== false) { try{ showBotLocal(MONITOR_REPLIES.confirmed(res.confirmPrayer)) }catch(e){} }
+        }).catch(function(){});
+      }
+    }).catch(function(){ sendMsgNow(txt) });
+    return;
+  }
+  return sendMsgNow(txt);
+}
+function sendMsgNow(txt){
+  var el=$('msgInput');
   var payload = {text:txt};
   if (REPLY) payload.reply = {id:REPLY.id, name:REPLY.name, text:qText(REPLY).slice(0,140), kind:REPLY.kind};
   if (S.view==='proom' && S.prayer) payload.prayer = S.prayer;
-  chCall(chSendName(), payload).then(function(r){
-    if (!r||!r.ok){ toast((r&&r.error)||'الرسالة مبعتتش'); if(el) el.value=txt; return }
+  var sendName=chSendName(), stillHere=captureChat();
+  var reportJob = sendName==='supChatSend' ? beginSupReport(txt, S.room, CH.gid, liveTok()) : null;
+  return chCall(sendName, payload).then(function(r){
+    if (!stillHere()) return;
+    if (!r||!r.ok){
+      if (reportJob) supReportResult(reportJob, (r&&r.error)||'الرسالة مبعتتش');
+      else toast((r&&r.error)||'الرسالة مبعتتش');
+      if(el && !el.value && (!reportJob || supReportIsCurrent(reportJob))) el.value=txt;
+      return;
+    }
     REPLY=null; setReplyStrip();
     try{ sfxSend() }catch(e){}
     chPull(true);
     // (v254) غرفة مشرفين الجروب بس: المراقب بيجهّز نسخة السجل/الغياب لصاحب الطلب على جهازه
-    if (CH.kind==='sup' && S.view==='chat'){ try{ supMaybeReport(txt) }catch(e){} }
+    if (reportJob) supMaybeReport(txt, reportJob);
     // مراقب يرد بس على سؤال عن الصلاة/السجل/الترتيب أو لو الكلام بيناديه بالاسم
     if (chSendName()==='chatSend' && qaMaybeLocal(txt)) askAssistant(txt, 'text');
-  }).catch(function(e){ toast(e.message); if(el) el.value=txt });
+  }).catch(function(e){
+    if (!stillHere()) return;
+    if (reportJob) supReportResult(reportJob, 'مش قادر أطلّع النسخة دلوقتي');
+    else toast(e.message);
+    if (el && !el.value && (!reportJob || supReportIsCurrent(reportJob))) el.value=txt;
+  });
 }
 
 var EMOJIS=['\u{1F600}','\u{1F604}','\u{1F601}','\u{1F605}','\u{1F602}','\u{1F642}','\u{1F60A}','\u{1F60D}','\u{1F618}','\u{1F60E}','\u{1F917}','\u{1F932}','\u{1F54C}','\u{1F4D6}','\u{1F319}','\u2B50\uFE0F','\u2728','\u2764\uFE0F','\u{1F49A}','\u{1F44D}','\u{1F44F}','\u{1F64F}','\u{1F525}','\u{1F389}','\u{1F339}','\u2600\uFE0F','\u{1F326}','\u{1F327}','\u{1F970}','\u{1F634}','\u{1F607}','\u{1F90D}','\u{1F49B}','\u{1F9E1}','\u{1F499}','\u{1F49C}','\u{1F90E}','\u{1F5A4}','\u{1F622}','\u{1F62D}','\u{1F621}','\u{1F914}','\u{1F633}','\u{1F92D}','\u{1F609}','\u{1F60C}','\u{1F973}','\u{1F929}','\u{1F60B}','\u{1F36C}'];
@@ -4935,7 +5477,7 @@ function markPrayer(prayer){
 function closeSheet(){ $('sheet').classList.remove('open'); $('sheetIn').innerHTML=''; if (S.view==='adminHome' && typeof loadMyDay==='function') loadMyDay() }
 
 /* ============ تصدير ومشاركة السجلات (شيت CSV + PDF) ============ */
-var LOG_STATUS_AR = {ontime:'في الوقت', late:'متأخر', missed:'لم يصلِّ', past:'فاتت', missing:'ناقص', pending:'لسه'};
+var LOG_STATUS_AR = {ontime:'في الوقت', late:'متأخر', missed:'لم يصلِّ', past:'فاتت', missing:'ناقص', pending:'لسه',timingUnavailable:'المواقيت مش متاحة'};
 var LOG_RANGE_AR = {day:'النهاردة', week:'الأسبوع', month:'الشهر'};
 
 function logGroupName(){
@@ -4992,27 +5534,41 @@ function capPlugin(name){
   try{ if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins[name]) return window.Capacitor.Plugins[name] }catch(e){}
   return null;
 }
-function downloadFallback(blob, filename){
+function downloadFallback(blob, filename, silent){
   var inApp = false;
   try{ inApp = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) }catch(e){}
-  if (inApp){ toast('المشاركة محتاجة نسخة التطبيق الجديدة'); return 'failed' }
-  try{ downloadBlob(blob, filename); toast('الملف اتحمّل على الجهاز'); return 'downloaded' }
-  catch(e){ toast('مش قادر أحفظ الملف هنا'); return 'failed' }
+  if (inApp){ if (!silent) toast('المشاركة محتاجة نسخة التطبيق الجديدة'); return 'failed' }
+  try{ downloadBlob(blob, filename); if (!silent) toast('الملف اتحمّل على الجهاز'); return 'downloaded' }
+  catch(e){ if (!silent) toast('مش قادر أحفظ الملف هنا'); return 'failed' }
 }
-function shareNative(blob, filename){
+function shareNative(blob, filename, allowed){
+  if (allowed && !allowed()) return Promise.resolve('cancelled');
   var FS = capPlugin('Filesystem'), SH = capPlugin('Share');
-  if (!FS || !SH) return Promise.resolve(downloadFallback(blob, filename));
+  if (!FS || !SH) return Promise.resolve(downloadFallback(blob, filename, !!allowed));
+  var path = 'export-'+Date.now()+'-'+Math.random().toString(36).slice(2)+'/'+filename;
+  var wrote = false;
+  function cleanup(){
+    if (!wrote) return Promise.resolve();
+    return FS.rmdir({path:path.slice(0,path.lastIndexOf('/')), directory:'CACHE', recursive:true}).catch(function(){
+      return FS.deleteFile({path:path,directory:'CACHE'}).catch(function(){ console.warn('Could not remove temporary report'); });
+    });
+  }
   return blobToBase64(blob).then(function(b64){
-    return FS.writeFile({path: filename, data: b64, directory: 'CACHE', recursive: true});
+    if (allowed && !allowed()) throw new Error('cancelled');
+    wrote = true;
+    return FS.writeFile({path:path, data:b64, directory:'CACHE', recursive:true});
   }).then(function(w){
-    return FS.getUri({path: filename, directory: 'CACHE'}).then(function(u){
-      return SH.share({title: filename, files: [(u && u.uri) || w.uri]});
+    return FS.getUri({path:path, directory:'CACHE'}).then(function(u){
+      if (allowed && !allowed()) throw new Error('cancelled');
+      return SH.share({title:filename, files:[(u && u.uri) || w.uri]});
     });
   }).then(function(){ return 'shared' })
-  .catch(function(){ return downloadFallback(blob, filename) });
+    .catch(function(){ return allowed && !allowed() ? 'cancelled' : downloadFallback(blob, filename, !!allowed) })
+    .then(function(how){ return cleanup().then(function(){ return how }) });
 }
 /* بيشارك الملف: Web Share API الأول، وبعدها بلجن Capacitor الأصلي، وبعدها تنزيل */
-function shareFile(blob, filename, mime){
+function shareFile(blob, filename, mime, allowed){
+  if (allowed && !allowed()) return Promise.resolve('cancelled');
   var file = null;
   try{ file = new File([blob], filename, {type: mime}) }catch(e){}
   if (file && navigator.canShare && navigator.share){
@@ -5022,12 +5578,12 @@ function shareFile(blob, filename, mime){
           .then(function(){ return 'shared' })
           .catch(function(e){
             if (e && e.name === 'AbortError') return 'cancelled';
-            return shareNative(blob, filename);
+            return shareNative(blob, filename, allowed);
           });
       }
     }catch(e){}
   }
-  return shareNative(blob, filename);
+  return shareNative(blob, filename, allowed);
 }
 
 // (v254f) حماية CSV: أي قيمة جاية من المستخدم تفضل نص في إكسل/شيتس.
@@ -5371,7 +5927,7 @@ function inboxSyncMessages(){
       if (to !== 'all' && to !== S.token) return;
       if (m.uid === S.token) return;
       inboxAdd({id:'msg-'+m.id, ts: m.ts || Date.now(), kind:'msg', read:false,
-        title: 'غرفة '+(S.group||'المجموعة'), body: m.text || '', ref:{room:1}});
+        title: 'غرفة '+groupLabel(), body: m.text || '', ref:{room:1}});
     });
   }).catch(function(){});
 }
@@ -5802,6 +6358,7 @@ function stopRoomTimers(){ chStop(); }
         if (uid) adm.token = uid;
         S.adminToken=adm.token; S.role=adm.role; S.adminName=adm.name||'';
         if (uid) localStorage.setItem('salah_admin', JSON.stringify(adm));
+        if (adm.role==='monitor'){ openMonitorRoom(); return }
         perfMark('boot:admin-session'); loadAdminHome();
       };
       // قاعدة هاني: مفيش خروج تلقائي. لو جلسة فايربيز لسه مش جاهزة بنحاول تاني
@@ -5944,5 +6501,76 @@ try{
 })();
 </script>
 </body>
-</html>
 
+<script>
+/* ============ رفع ملف المشرف: CSV/Excel محليًا، وصورة/PDF في الـWorker ============ */
+function sheetSendFile(name, mime, b64){
+  var ep=sheetEndpoint(), gid=chatGid();
+  if (!ep || !gid) return Promise.resolve(null);
+  var to=null;
+  try{
+    var ctl=(typeof AbortController!=='undefined')?new AbortController():null;
+    var job=sheetIdToken().then(function(tok){
+      if (!tok) return null;
+      return fetch(ep+'/sheetSettingsFromFile',{method:'POST',signal:ctl?ctl.signal:undefined,
+        headers:{'Content-Type':'application/json','Authorization':'Bearer '+tok},
+        body:JSON.stringify({data:{groupId:gid,fileName:name,mimeType:mime,dataBase64:b64}})}).then(function(r){
+          if (!r || r.status!==200) return null;
+          return r.json().then(function(j){ return (j&&j.result)?j.result:null });
+        });
+    });
+    var guard=new Promise(function(res){ to=setTimeout(function(){ try{ ctl&&ctl.abort() }catch(e){}; res(null) }, 45000) });
+    return Promise.race([job, guard]).then(function(v){ if(to) clearTimeout(to); return v }).catch(function(){ if(to) clearTimeout(to); return null });
+  }catch(e){ return Promise.resolve(null) }
+}
+function sheetHandleFile(file){
+  var n=document.getElementById('sheetNote'), pv=document.getElementById('sheetPreview');
+  if (!file) return;
+  if (!window.SHEET_FILE){ if(n) n.textContent='قارئ الملفات مش محمّل في النسخة دي.'; return }
+  var chk=SHEET_FILE.checkFile(file.name, file.size);
+  if (!chk.ok){ if(n) n.textContent=chk.error; return }
+  if (n) n.textContent='بقرأ الملف…';
+  if (chk.kind==='csv' || chk.kind==='txt' || chk.kind==='xlsx'){
+    var rd=new FileReader();
+    rd.onload=function(){
+      var work = chk.kind==='xlsx' ? SHEET_FILE.xlsxToRows(rd.result) : Promise.resolve(SHEET_FILE.parseCsv(rd.result));
+      work.then(function(rows){
+        if (!rows || !rows.length){ if(n) n.textContent='الملف مفيهوش صفوف مقروءة.'; return }
+        var text=SHEET_FILE.rowsToText(rows);
+        var ta=document.getElementById('sheetCriteria'); if (ta) ta.value=text;
+        if (pv) pv.innerHTML=SHEET_FILE.rowsToHtml(rows);
+        if (n) n.textContent='قريت '+rows.length+' صف. راجع الجدول تحت وبعدين اضغط «حوّل المعايير».';
+      }).catch(function(){ if(n) n.textContent='مش قادر أقرا الملف ده. جرّب تحفظه CSV.' });
+    };
+    rd.onerror=function(){ if(n) n.textContent='مش قادر أفتح الملف.' };
+    if (chk.kind==='xlsx') rd.readAsArrayBuffer(file); else rd.readAsText(file,'utf-8');
+    return;
+  }
+  var r2=new FileReader();
+  r2.onload=function(){
+    var b64=String(r2.result||'').split(',')[1]||'';
+    if (!b64){ if(n) n.textContent='مش قادر أقرا الملف.'; return }
+    if (n) n.textContent='بقرأ الملف في خدمة التحويل…';
+    sheetSendFile(file.name, file.type||'', b64).then(function(res){
+      var nn=document.getElementById('sheetNote');
+      if (!res || !res.ok){ if(nn) nn.textContent='الملف ما اتحولش'+(res&&res.error?(' ('+res.error+')'):'')+'.'; return }
+      S.sheetPendingSettings=res.settings;
+      var src=String((document.getElementById('sheetCriteria')||{}).value||'').trim();
+      S.sheetPendingSource=src||('ملف: '+file.name);
+      if (nn) nn.textContent='جاهز للحفظ من الملف: '+res.settings.prayers.map(function(p){return p.label}).join(' · ')+'. راجع وبعدين اضغط احفظ.';
+      if (pv) pv.innerHTML='';
+    }).catch(function(){ var nn=document.getElementById('sheetNote'); if(nn) nn.textContent='مش قادر أوصل لخدمة التحويل دلوقتي.' });
+  };
+  r2.onerror=function(){ if(n) n.textContent='مش قادر أفتح الملف.' };
+  r2.readAsDataURL(file);
+}
+document.addEventListener('click', function(e){
+  var t=e.target;
+  if (t && t.id==='sheetUpload'){ var fi=document.getElementById('sheetFileInput'); if (fi) fi.click(); }
+}, true);
+document.addEventListener('change', function(e){
+  var t=e.target;
+  if (t && t.id==='sheetFileInput'){ try{ sheetHandleFile(t.files && t.files[0]) }catch(err){} }
+}, true);
+</script>
+</html>

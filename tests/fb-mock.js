@@ -78,7 +78,7 @@ function makeEnv(){
           forEach: function(f){ out.forEach(f) } });
       }
     };
-    q.doc = function(id){ return docRef(path+'/'+id) };
+    q.doc = function(id){ return docRef(path+'/'+(id===undefined?'x'.repeat(12)+Math.random().toString(36).slice(2,10).padEnd(8,'x'):id)) };
     q.add = function(v){ var id = 'auto_'+Math.random().toString(36).slice(2,8); store.set(path+'/'+id, v); return Promise.resolve(docRef(path+'/'+id)) };
     return q;
   }

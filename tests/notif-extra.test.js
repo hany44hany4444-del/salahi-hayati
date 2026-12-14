@@ -22,15 +22,12 @@ global.Capacitor=global.window.Capacitor;
 global.localStorage={_d:{},getItem(k){return (k in this._d)?this._d[k]:null},setItem(k,v){this._d[k]=String(v)},removeItem(k){delete this._d[k]}};
 global.document={addEventListener(){},getElementById(){return null}};
 // تقويم الشهر: يومين بمواعيد ثابتة (الصيغة اللي notify.js بيقراها)
-const pad=n=>('0'+n).slice(-2);
-const today=new Date();
-function calDay(offset){
-  const d=new Date(today.getFullYear(), today.getMonth(), today.getDate()+offset);
-  return {timings:{Fajr:'05:06',Dhuhr:'11:47',Asr:'14:37',Maghrib:'16:55',Isha:'18:18'},
-          date:{gregorian:{date:pad(d.getDate())+'-'+pad(d.getMonth()+1)+'-'+d.getFullYear()}}};
-}
-global.fetch=()=>Promise.resolve({json:()=>Promise.resolve({data:[calDay(0),calDay(1)]})});
-
+const {cairoDay}=require('./esa-fixture');
+const tf=new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Cairo',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const timings={fajr:'05:06',dhuhr:'11:47',asr:'14:37',maghrib:'16:55',isha:'18:18'};
+global.Cloud=global.window.Cloud={cairoClock(d=new Date()){return {day:cairoDay(d),hm:tf.format(d)}},cairoInstant(day,hm){return +new Date(day+'T'+hm+':00+02:00')},prayerCalendar({month}){
+ const days={}; for(let i=0;i<3;i++){const day=cairoDay(new Date(Date.now()+i*86400000));if(day.startsWith(month)) days[day]=timings} return Promise.resolve({ok:true,days});
+}};
 new Function('window', notif)(global.window);
 const N=global.window.NOTIF;
 ok('notify.js اتحمّل', !!(N && typeof N.schedulePrayers==='function'), Object.keys(N||{}));

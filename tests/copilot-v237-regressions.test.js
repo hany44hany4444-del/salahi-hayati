@@ -60,8 +60,12 @@ const Cloud=global.Cloud;
   ok('SW: مفيش setItem(...,\'1\')', !/salah_sw_reload','1'/.test(APP), 'old flag');
 
   // ٩) رسالة الشات بترجع لو الإرسال فشل
-  const sm=APP.slice(APP.indexOf('function sendMsg()'), APP.indexOf('function sendMsg()')+900);
+  // v255: الإرسال اتقسم لبوابة توضيح (sheetClarifyGate) + sendMsgNow — السلوك زي ما هو
+  const smStart=APP.indexOf('function sendMsg()');
+  const smNow=APP.indexOf('function sendMsgNow(');
+  const sm=APP.slice(smStart, (smNow>0?smNow:smStart)+1400);
   ok('sendMsg: النص بيرجع لو الإرسال فشل', /el\.value=txt/.test(sm), 'no restore');
+  ok('sendMsg: بوابة التوضيح قبل الإرسال', /sheetClarifyGate\(txt\)/.test(APP.slice(smStart, smStart+900)), 'no clarify gate');
 
   // ١٠) إشعارات الصلاة والتنبيه الأسبوعي: الدوال موجودة والنداء محمي
   const NOTIF=fs.readFileSync(path.join(__dirname,'..','notify.js'),'utf8');

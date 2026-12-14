@@ -12,7 +12,6 @@ try { API.call('signOutOwner',{}).catch(function(){}) } catch(e){}
 try{ API.call('dmRegister',{token:S.adminToken}).catch(function(){}) }
 try{ API.call('dmRegister',{token:tk}).catch(function(){}) }catch(e){}
 try{ CALL.pc.addIceCandidate(new RTCIceCandidate(JSON.parse(x.c))).cat
-try{ if (!window.LDB) return; LDB.get(key).then(function(rec){ if (rec
 try{ pl.cancel({notifications: ids.map(function(n){ return {id:n} })})
 {id:'callDec', t:'رفض', fn:function(){ API.call('callSetStatus',{token
 }).catch(function(){});

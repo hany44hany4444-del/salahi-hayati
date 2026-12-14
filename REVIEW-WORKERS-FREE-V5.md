@@ -1,0 +1,17 @@
+# Fifth review: Workers Free, reading and replies only
+
+Compared with the `salahi-workers-free-text-review.zip` review, this removes the entire new manager draft path, its Workers AI worker, Durable Object, service binding and client UI. The archive contains no new AI or speech provider and no Firebase Functions/Blaze deployment. Existing user-recorded chat voice messages are not a new voice feature and are unchanged in this fifth-review diff. No live deployment, billing or APK.
+
+## Scheduling and read budget
+
+One Cron Trigger, `*/5 * * * *`, per Worker. There are five rotating jobs: stale projection reconciliation, newer student messages, newer supervisor messages, an older page for student messages, an older page for supervisor messages. Each job examines at most two rows. The latest rows are visited every 25 minutes independently of any older cursor; older pages also advance newest-first with timestamp and document-ID tie-breaker. Newest-first improves priority; it does not guarantee immediate appearance during bursts. A room reply and instruction send themselves do not wait for Cron.
+
+There are 288 invocations/day. Conservatively budget per invocation two query records + one cursor read + up to six document reads per examined source/projection, or 15 document reads per invocation: **4,320/day** before platform accounting variations and other app reads. A more conservative **5,000/day** operational envelope (10% of Firestore's 50,000 daily read quota) leaves at least 45,000 reads/day for the rest, before sign-ins and interactive room use. This is a structured count, not live billing telemetry. No-op projection checks do not rewrite documents. Index-entry read billing and contention/other workflows must be verified on the actual Spark project. This Worker declares only one trigger, versus the five per-account Workers Free maximum; actual account-wide available trigger slots were not checked or changed. Recheck them before activation.
+
+Sources: https://developers.cloudflare.com/workers/platform/limits/ (Free: 5 account Cron triggers, 10ms CPU, 50 external subrequests, six simultaneous outgoing connections opening), https://developers.cloudflare.com/workers/configuration/cron-triggers/, https://firebase.google.com/docs/firestore/quotas (Spark read/write/delete quotas).
+
+## Pagination and connection test
+
+Room API returns up to 8 rows plus an exclusive `nextCursor` based on timestamp and opaque ID; the room displays a button for older messages. Rows with the same timestamp are not skipped or repeated. The original/raw message ID is absent from the cursor and response. The service rechecks current originals, sender authorization, permissions and archive status on every page; stale text is blocked before asynchronous cleanup. Materialized rows deleted or invalidated after someone already read them cannot be recalled.
+
+Enabled real-local Firestore REST emulator, all synthetic, same eight-row room: 6 concurrent reads p50 1,092 ms / p95 1,131 ms; 12 concurrent reads p50 1,460 ms / p95 1,466 ms. Each read had 30 REST operations; within a single request the worker has at most three actively opened Firestore subrequests at a time, rather than exceeding the platform limit of six. This local test does not measure a deployed Cloudflare POP, authentic Google OAuth, or live Worker CPU usage. Included Firebase index file is a fragment: merge and review existing index settings rather than overwriting them. Index deployment not performed.

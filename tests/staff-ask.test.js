@@ -1,3 +1,4 @@
+const {esaFixture,cairoDay}=require('./esa-fixture');
 // المالك/المدير/المشرف بيسألوا المراقب عن مواعيد الصلاة بالفويس والنص وياخدوا رد،
 // ومحاولة التسجيل منهم بترد «التسجيل للطلاب بس» من غير ما يتكتب أي سطر في السجل.
 const { makeEnv } = require('./fb-mock.js');
@@ -9,7 +10,7 @@ const T={Fajr:'05:06',Sunrise:'06:39',Dhuhr:'11:47',Asr:'14:37',Maghrib:'16:55',
 let HEARD='مواعيد الصلاة النهاردة إيه';
 global.fetch=function(url){
   url=String(url||'');
-  if (url.indexOf('api.aladhan.com')>-1) return Promise.resolve({ok:true,json:()=>Promise.resolve({data:{timings:T}})});
+  if (url.indexOf('esa-prayer-times.json')>-1) return Promise.resolve(esaFixture(url,T));
   if (url.indexOf('audio/transcriptions')>-1) return Promise.resolve({ok:true,json:()=>Promise.resolve({text:HEARD})});
   if (url.indexOf('api.groq.com')>-1){
     // موديل وهمي بيصنّف على قد اللي الاختبار بيقوله (زي الموديل الحقيقي)
@@ -55,7 +56,7 @@ const ROLES=[['owner','u_owner'],['manager','u_mgr'],['supervisor','u_sup']];
   const b64=Buffer.alloc(9000,7).toString('base64');
   for (const [role,uid] of ROLES){
     seed(); env.setUser({uid}); HEARD='مواعيد الصلاة النهاردة إيه';
-    const r=await Cloud.ask({token:uid, audio:b64, mime:'audio/webm'});
+    const r=await Cloud.ask({token:uid, audio:b64, mime:'audio/webm',text:HEARD});
     ok(role+' فويس: اترد عليه', r && r.handled===true && !!r.answer, r);
     ok(role+' فويس: مفيش سطر سجل', logRows().length===0, logRows());
   }
@@ -71,7 +72,7 @@ const ROLES=[['owner','u_owner'],['manager','u_mgr'],['supervisor','u_sup']];
   // ٤) محاولة تسجيل بالفويس
   for (const [role,uid] of ROLES){
     seed(); env.setUser({uid}); HEARD='صليت الفجر';
-    const r=await Cloud.ask({token:uid, audio:b64, mime:'audio/webm'});
+    const r=await Cloud.ask({token:uid, audio:b64, mime:'audio/webm',text:HEARD});
     ok(role+' فويس تسجيل: مفيش سطر اتكتب', logRows().length===0, logRows());
     ok(role+' فويس تسجيل: رد واضح', r && r.handled===true && String(r.answer).indexOf('التسجيل للطلاب بس')>-1, r);
   }

@@ -1,6 +1,6 @@
 """بوت رسايل أوقات الصلاة — بيشتغل من GitHub Actions كل شوية.
 
-بيقرا مواقيت الصلاة من نفس الـAPI اللي التطبيق بيستخدمه (aladhan, Cairo, method=5)،
+بيقرا مواقيت الصلاة من نفس الـAPI اللي التطبيق بيستخدمه (الهيئة المصرية العامة للمساحة، القاهرة)،
 وبيبعت في غرفة كل جروب الرسالة المستحقة النهارده اللي لسه مش موجودة.
 
 المعرّف ثابت: adhan_<prayer>_<YYYY-MM-DD> — فمستحيل تتكرر.
@@ -12,7 +12,8 @@ import base64
 import json
 import os
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
+from esa_feed import fetch_month, ZONE
 
 import requests
 from google.oauth2 import service_account
@@ -22,7 +23,7 @@ PROJECT = 'salahi-hayati-321e7'
 PRAYERS = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha']
 AR = {'fajr': 'الفجر', 'dhuhr': 'الظهر', 'asr': 'العصر', 'maghrib': 'المغرب', 'isha': 'العشاء'}
 BASE = 'https://firestore.googleapis.com/v1/projects/%s/databases/(default)/documents' % PROJECT
-CAIRO = timezone(timedelta(hours=2))
+CAIRO = ZONE
 FOLLOW_MIN = 45          # بعد الوقت بكام دقيقة نبلّغ المشرف عن اللي ما سجّلش
 SCOPE_LINE = ('أنا معاك في متابعة الصلاة بس 🙏 تسجّل صلاة إيه النهاردة؟ '
               'لو عندك سؤال تاني، اسأل المشرف.')
@@ -42,14 +43,8 @@ def token():
 
 
 def prayer_times():
-    try:
-        r = requests.get('https://api.aladhan.com/v1/timingsByCity',
-                         params={'city': 'Cairo', 'country': 'Egypt', 'method': 5}, timeout=20)
-        t = r.json()['data']['timings']
-        return {k: t[k.capitalize()][:5] for k in PRAYERS}
-    except Exception as e:  # لو الـAPI وقع، منعملش حاجة النهارده
-        print('prayer times failed:', e)
-        return None
+    now = datetime.now(CAIRO)
+    return fetch_month(now.year, now.month)['days'].get(now.date().isoformat())
 
 
 def fstr(v):

@@ -1,3 +1,4 @@
+const {esaFixture,cairoDay}=require('./esa-fixture');
 // رسالة المراقب وقت الأذان: تتبعت للطفل في شات جروبه، مرة واحدة لكل صلاة في اليوم،
 // ولو التطبيق كان مقفول بتلحق اللي فات أول ما يفتح — ومش بتروح للمشرفين.
 const { makeEnv } = require('./fb-mock.js');
@@ -8,7 +9,7 @@ const ok=(n,c,x)=>{ if(c){pass++;console.log('PASS',n)} else {fail++;console.log
 const T={Fajr:'05:06',Sunrise:'06:39',Dhuhr:'11:47',Asr:'14:37',Maghrib:'16:55',Isha:'18:18'};
 global.fetch=function(url){
   url=String(url||'');
-  if (url.indexOf('api.aladhan.com')>-1) return Promise.resolve({ok:true,json:()=>Promise.resolve({data:{timings:T}})});
+  if (url.indexOf('esa-prayer-times.json')>-1) return Promise.resolve(esaFixture(url,T));
   return Promise.reject(new Error('host'));
 };
 global.hasLink=(t)=>/(https?:\/\/)/i.test(String(t||''));
