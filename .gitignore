@@ -1,2 +1,5 @@
 node_modules/
 firestore-debug.log
+
+# مجلد اندرويد بيتولد في الworkflow بأمر cap add android
+android-app/android/
