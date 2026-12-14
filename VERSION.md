@@ -1,19 +1,15 @@
-# هوية النسخة اللي بتتراجع (v258)
+# هوية النسخة اللي بتتراجع (v259) — مراجعة محدودة
 
-النسخة اللي كلود بيراجعها = آخر كوميت على `main`، والملفات المحددة بالهاشات اللي تحت (الأساس v257 = `7efcb31`).
-`version.json` = {"v":"258"}
+الملفات المتغيرة في الدفعة دي: worker.mjs، monitor-reply.mjs، cloud.js، worker test، version.
+الأساس v258 = `c9016e6`.
 
 | ملف | SHA-256 |
 |---|---|
-| `cloud.js` | f7509a18f664b3ec5debffda57b884e2a6627475a3ed1c69a37fbdfda8c46eeb |
-| `app.html` | 107463660b688f87685a17affb6666b7c96bd1f3fce1f946d979c5ac70db93c6 |
-| `firestore.rules` | 9a006cece73a89914583fedd50323c469d5cfdaaa280943c5c550471d0f566ae |
-| `workers/sheet-settings/worker.mjs` | 65f37da5f8d1565aac159c1f3745f714c2548811422b4fef79fffec1e2d1a9bc |
-| `workers/sheet-settings/monitor-reply.mjs` | ed59288bb207a13f8589819122d8cc937962f9fdbb1cccab97ec6954925a8b83 |
-| `workers/sheet-settings/test.mjs` | c8cce7eca54a706ee2a8f0a473fbf2bad7541ac52a16b25ea856b36c8dc4ec56 |
-| `tests/fixes-v254c.test.js` | 76cc8afefda117b6531c0243717955f6d4d5c7e2d41d2b2499f6975109c0b544 |
-| `tests/fixes-v254f.test.js` | e64ca691eaf0f82185316c3b7916d9effb092a62761c55a8aac630664b254ce2 |
+| `cloud.js` | e3e4879eaed07d035fac8028b864262e6e4afa246d8d6314a24787687743e4f0 |
+| `workers/sheet-settings/worker.mjs` | 56f9032fbb982ed7eed34f28ce37540ed9ce132605b4350d4bdc93c3be74ebb2 |
+| `workers/sheet-settings/monitor-reply.mjs` | 9547d15b1f3c4fc163ca07c8d645a58f5355c50aa99c59634db26f01e680f427 |
+| `workers/sheet-settings/test.mjs` | b87b36b7f7b6317cdceb74edc70af1d4106adfdfd2e6b386c77cda3258e2b603 |
+| `version.json` | 98611b472af0051c0a6892eeb6b07bfdfa9b1ce151aa458f8f5f793df2fae1a8 |
 
 ## قاعدة الإفراج
-أي «مفيش ملاحظات» تنطبق على الهاشات دي بس. أي تعديل بعد كده محتاج مراجعة جديدة قبل أي بناء أو نشر.
-مفيش نشر قواعد، ولا نشر وركر، ولا نسخة لهاني.
+أي «مفيش ملاحظات» تنطبق على الهاشات دي بس. مفيش نشر قواعد ولا وركر ولا نسخة لهاني قبل كده.
