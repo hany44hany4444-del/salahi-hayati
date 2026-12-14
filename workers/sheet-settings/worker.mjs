@@ -12,6 +12,28 @@ const UNDERSTAND_PATH='/understandChildMessage';
 const FILE_PATH='/sheetSettingsFromFile';
 const REPLY_PATH='/monitorReply';
 
+const FEED_DEFAULT='https://salahi-prayer-feed.hany44hany4444.workers.dev/esa-prayer-times.json';
+const FEED_TTL=15*60*1000;
+const feedCache=new Map();
+// مواقيت اليوم من الوركر الرسمي (salahi-prayer-feed) — كاش ١٥ دقيقة لكل شهر
+async function feedTimes(env,day,send=fetch){
+  const base=String((env&&env.PRAYER_FEED_URL)||FEED_DEFAULT);
+  const month=String(day).slice(0,7);
+  const hit=feedCache.get(month);
+  if(hit && Date.now()-hit.at<FEED_TTL && hit.days) return hit.days[day]||null;
+  try{
+    const r=await send(base+'?month='+month+'&day='+day,{signal:AbortSignal.timeout(6000)});
+    if(!r||!r.ok) return null;
+    const j=await r.json();
+    const days=(j&&j.days)||{};
+    feedCache.set(month,{at:Date.now(),days});
+    return days[day]||null;
+  }catch{ return null }
+}
+
+// خطاف للاختبار: تفريغ كاش المواقيت
+export function clearFeedCache(){feedCache.clear()}
+
 function cairoParts(ms){
   const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(new Date(ms));
   const get=t=>parts.find(x=>x.type===t)?.value||'';
@@ -71,16 +93,23 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
         const cairo=cairoParts(Date.now());
         const pk=String(p.prayer);
         if(p.mode==='adhan'){
-          // وقت الرسالة من ساعة السيرفر (توقيت القاهرة) — مش من العميل
+          // إشعار الأذان: النص من قوالب الجروب أو الافتراضي، والمعرّف ثابت لكل صلاة/يوم
           const tpl=(gdoc.data()||{}).templates||{};
           const list=(Array.isArray(tpl[pk])?tpl[pk]:[]).map(x=>String(x||'').replace(/\s+/g,' ').trim()).filter(Boolean);
           const text=(list.length?list[cairo.dayNum%list.length]:('حان وقت صلاة '+PRAYER_AR[pk]+' - صلّي وسجّل')).slice(0,300);
-          // وقت الرسالة = وقت الصلاة نفسه. لازم HH:MM وقريب من ساعة السيرفر (±٣ ساعات)
+          // وقت الرسالة = وقت الصلاة الرسمي: بنقارن بجدول الوركر الرسمي (كاش ١٥ دقيقة)،
+          // ولو الخدمة واقعة بنرجع لحد ±٣ ساعات من ساعة السيرفر.
           const at=String(p.at||'');
           if(!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(at))return response({ok:false,error:'time'},400);
-          const toMin=x=>Number(x.slice(0,2))*60+Number(x.slice(3,5));
-          const diff=Math.abs(toMin(at)-toMin(cairo.hm));
-          if(Math.min(diff,1440-diff)>180)return response({ok:false,error:'time'},400);
+          const real=await feedTimes(env,cairo.day);
+          const want=real?String(real[pk]||''):'';
+          if(want){
+            if(at!==want)return response({ok:false,error:'time-mismatch'},409);
+          }else{
+            const toMin=x=>Number(x.slice(0,2))*60+Number(x.slice(3,5));
+            const diff=Math.abs(toMin(at)-toMin(cairo.hm));
+            if(Math.min(diff,1440-diff)>180)return response({ok:false,error:'time'},400);
+          }
           const aid='adhan_'+pk+'_'+cairo.day;
           const exist=await db.doc('groups/'+p.groupId+'/chat/'+aid).get();
           if(exist.exists)return response({ok:true,text,skipped:'already'});
@@ -103,16 +132,24 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
         if(!log.exists)return response({ok:false,error:'no-log'},409);
         const limPath='groups/'+p.groupId+'/monitorReplyLimit/'+sub+'_'+cairo.day+'_'+pk;
         // v260: الزيادة على العدّاد في معاملة واحدة
-        try{
-          await db.runTransaction(async tx=>{
-            const snap=await tx.get(db.doc(limPath));
-            const n=Number((snap.exists&&(snap.data()||{}).n)||0);
-            if(n>=3) throw new Error('rate-limited');
-            tx.set(db.doc(limPath),{n:n+1,day:cairo.day,prayer:pk});
-          });
-        }catch(e){
-          if(String(e&&e.message)==='rate-limited')return response({ok:false,error:'rate-limited'},429);
-          throw e;
+        // v261: إعادة محاولة صغيرة لو المعاملة اتلغت بسبب التزامن (ABORTED)
+        let done=false;
+        for(let attempt=0;attempt<3 && !done;attempt++){
+          try{
+            await db.runTransaction(async tx=>{
+              const snap=await tx.get(db.doc(limPath));
+              const n=Number((snap.exists&&(snap.data()||{}).n)||0);
+              if(n>=3) throw new Error('rate-limited');
+              tx.set(db.doc(limPath),{n:n+1,day:cairo.day,prayer:pk});
+            });
+            done=true;
+          }catch(e){
+            const msg=String((e&&e.message)||e||'');
+            if(msg==='rate-limited')return response({ok:false,error:'rate-limited'},429);
+            const aborted=/ABORTED|aborted|conflict/.test(msg);
+            if(!aborted||attempt===2) throw e;
+            await new Promise(r=>setTimeout(r,60*(attempt+1)));
+          }
         }
         const id='bless_'+sub+'_'+cairo.day+'_'+pk+'_'+Math.random().toString(36).slice(2,10);
         await db.doc('groups/'+p.groupId+'/chat/'+id).set({

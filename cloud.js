@@ -2778,10 +2778,14 @@
           var col = db.collection('groups').doc(gid).collection('chat');
           var dayNum = parseInt(String(day).replace(/-/g,''), 10) || 0;
           // v257: إشعار الأذان بقى بيتكتب من الوركر بحساب الخدمة — العميل بيبعت الصلاة ووقتها بس
+          // v261: بنعدّ اللي رجع ok بس — الرد المرفوض مايتحسبش كمبعوت
           return Promise.all(due.map(function(k){
             return monitorReplyPost(gid, {mode:'adhan', prayer:k, at:t[k]})
-              .then(function(r){ return r && r.ok ? 1 : 0 }).catch(function(){ return 0 });
-          })).then(function(a){ return {ok:true, posted:a.reduce(function(x,y){return x+y},0)} });
+              .then(function(r){ return (r && r.ok===true) ? 1 : 0 }).catch(function(){ return 0 });
+          })).then(function(a){
+            var sent=a.reduce(function(x,y){return x+y},0);
+            return {ok:true, posted:sent, due:due.length};
+          });
         });
       });
     });
