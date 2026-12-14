@@ -1,15 +1,14 @@
-# هوية النسخة اللي بتتراجع (v259) — مراجعة محدودة
+# هوية النسخة اللي بتتراجع (v260) — مراجعة محدودة
 
-الملفات المتغيرة في الدفعة دي: worker.mjs، monitor-reply.mjs، cloud.js، worker test، version.
-الأساس v258 = `c9016e6`.
+الأساس v259 = `088a62b`.
 
 | ملف | SHA-256 |
 |---|---|
-| `cloud.js` | e3e4879eaed07d035fac8028b864262e6e4afa246d8d6314a24787687743e4f0 |
-| `workers/sheet-settings/worker.mjs` | 56f9032fbb982ed7eed34f28ce37540ed9ce132605b4350d4bdc93c3be74ebb2 |
-| `workers/sheet-settings/monitor-reply.mjs` | 9547d15b1f3c4fc163ca07c8d645a58f5355c50aa99c59634db26f01e680f427 |
-| `workers/sheet-settings/test.mjs` | b87b36b7f7b6317cdceb74edc70af1d4106adfdfd2e6b386c77cda3258e2b603 |
-| `version.json` | 98611b472af0051c0a6892eeb6b07bfdfa9b1ce151aa458f8f5f793df2fae1a8 |
+| `cloud.js` | 8faa53eaf159b3ef02b9c8bc5b46d15a77d5063c852641a3cc1db0a07e219bf7 |
+| `workers/sheet-settings/worker.mjs` | 9754db240a27342bb20692807b0740af84dee556f7d1d39638d9e8bdb12dcaa9 |
+| `workers/sheet-settings/test.mjs` | 7c648caf6c4e1d909b3cdb199bae862b687893ac5615cbd3c4552ccfb341f6e7 |
+| `tests/copilot-v237-regressions.test.js` | 476953f5f1de189ba76d0d81b62a4674e001da6a0870017b1d05b7752e1ffea2 |
+| `version.json` | 80952dacabdaefa1846859916a0f913cfb1d6ea71b0c39a9725b07578afc3142 |
 
 ## قاعدة الإفراج
 أي «مفيش ملاحظات» تنطبق على الهاشات دي بس. مفيش نشر قواعد ولا وركر ولا نسخة لهاني قبل كده.
