@@ -440,11 +440,9 @@
         }
         if (!out) out = txt;
         out = out.replace(/\s+/g, ' ').trim();
-        return db.collection('groups').doc(gid).collection('chat')
-          .doc(bid)
-          .set({uid:'app', bot:true, kind:'bless', name:'مراقب', text:out.slice(0,180),
-                time: nowHM(), ts: (at || Date.now()), child:uid, childName:m.name||'', prayer:prayer})
-          .then(function(){ return 1 }).catch(function(){ return 0 });
+        // v256: النص النهائي والكتابة بقوا في الوركر — العميل مابقاش يكتب باسم المراقب
+        return monitorReplyPost(gid, {mode:'confirm', prayer:prayer, dayNum:dayNum})
+          .then(function(r){ return r && r.ok ? 1 : 0 }).catch(function(){ return 0 });
       });
     }).catch(function(){ return 0 });
   }
@@ -1003,18 +1001,38 @@
     return qaAll(src, tomorrow);
   }
 
+  /* ---------- كتابة رد المراقب: من الوركر بحساب الخدمة، مش من العميل ----------
+     العميل بيبعت حقائق بس (نوع الرد + الصلاة + الساعة + الدقايق)، والوركر بيكوّن النص ويكتبه. */
+  function monitorReplyPost(gid, payload){
+    var ep = (typeof window!=='undefined' && window.SHEET_SETTINGS_ENDPOINT) || '';
+    if (!/^https:\/\/[^\s?#]+$/.test(String(ep||''))) return Promise.resolve({ok:false,error:'no-endpoint'});
+    var u = (auth.currentUser) || null;
+    if (!u || typeof u.getIdToken!=='function') return Promise.resolve({ok:false,error:'no-session'});
+    return u.getIdToken().then(function(tk){
+      var body = {groupId:gid, mode:payload.mode, prayer:payload.prayer};
+      if (payload.hm) body.hm = payload.hm;
+      if (payload.minutes!=null) body.minutes = payload.minutes;
+      if (payload.dayNum!=null) body.dayNum = payload.dayNum;
+      return fetch(String(ep)+'/monitorReply', {method:'POST', headers:{'Content-Type':'application/json','Authorization':'Bearer '+tk},
+        body:JSON.stringify({data:body})}).then(function(r){ return r.json().catch(function(){ return {result:{ok:false}} }) })
+        .then(function(j){ var out=(j&&j.result)||{}; return {ok:!!out.ok, text:out.text||'', error:out.error||''} });
+    }).catch(function(){ return {ok:false,error:'post-failed'} });
+  }
   /* ---------- الرد الآلي على السؤال: بيتكتب هنا، مش من الموديل ---------- */
   function qaPost(gid, m, uid, prayer, text){
-    var day = todayKey();
     var pk = (QA_KEYS.indexOf(String(prayer))>=0) ? String(prayer) : 'fajr';
-    var mid = 'bless_'+uid+'_'+day+'_'+pk+'_'+Math.random().toString(36).slice(2,10);
-    return db.collection('groups').doc(gid).collection('chat').doc(mid).set({
-      uid:'app', bot:true, kind:'bless', name:'مراقب',
-      text:String(text||'').slice(0,200), time:nowHM(), ts:Date.now(),
-      child:uid, childName:(m&&m.name)||'', qa:true
-      // مفيش prayer هنا: الرد على سؤال مش تسجيل صلاة، وعشان مايتعرضش كـ«تسجيل صلاة»
-    }).then(function(){ try{ console.log('[مراقب] post ok', pk+'_'+day) }catch(e){} return true })
-      .catch(function(e){ try{ console.log('[مراقب] post FAIL', pk+'_'+day, String((e&&e.code)||(e&&e.message)||e)) }catch(e2){} return false });
+    var t = String(text||'').replace(/\s+/g,' ').trim();
+    // الردود المسموح حفظها هي التلاتة اللي الوركر بيكوّنها من حقائق. أي نص تاني بيفضل محلي بس.
+    var before = /^فاضل على (الفجر|الظهر|العصر|المغرب|العشاء) (\d{1,3}) دقايق \(الساعة ([0-2]\d:[0-5]\d)\)\.$/.exec(t);
+    var after  = /^(الفجر|الظهر|العصر|المغرب|العشاء) دخل الساعة ([0-2]\d:[0-5]\d)\.$/.exec(t);
+    var passed = /^وقت (الفجر|الظهر|العصر|المغرب|العشاء) عدّى، كان ([0-2]\d:[0-5]\d)\.$/.exec(t);
+    var payload = null;
+    if (before) payload = {mode:'before', prayer:pk, hm:before[3], minutes:Number(before[2])};
+    else if (after) payload = {mode:'after', prayer:pk, hm:after[2]};
+    else if (passed) payload = {mode:'passed', prayer:pk, hm:passed[2]};
+    if (!payload) return Promise.resolve(false);
+    return monitorReplyPost(gid, payload).then(function(r){ return !!r.ok })
+      .catch(function(){ return false });
   }
   function qaAnswerAndPost(gid, m, uid, it, t, hm){
     var needTom = (it.day==='tomorrow') || (it.qkind==='next');

@@ -142,3 +142,22 @@ eq('file model failure surfaces',[f1.result.ok,f1.result.error],[false,'file-has
 
 console.log('pass',pass,'fail',fail);
 if(fail)process.exit(1);
+
+/* ---- v256: تركيب رد المراقب على السيرفر ---- */
+import {compose} from './monitor-reply.mjs';
+{
+  const c1=compose({mode:'confirm',prayer:'asr',name:'يوسف',dayNum:20261214,texts:['تقبل الله منك يا {name}']});
+  if(!c1.ok||c1.text!=='تقبل الله منك يا يوسف') throw Error('confirm compose: '+JSON.stringify(c1));
+  const c2=compose({mode:'confirm',prayer:'fajr',name:'يوسف',dayNum:0,texts:[]});
+  if(!c2.ok||c2.text.indexOf('{name}')>=0) throw Error('default text: '+JSON.stringify(c2));
+  const c3=compose({mode:'before',prayer:'asr',hm:'14:37',minutes:3});
+  if(!c3.ok||c3.text!=='فاضل على العصر 3 دقايق (الساعة 14:37).') throw Error('before: '+JSON.stringify(c3));
+  const c4=compose({mode:'after',prayer:'asr',hm:'14:37'});
+  if(!c4.ok||c4.text!=='العصر دخل الساعة 14:37.') throw Error('after: '+JSON.stringify(c4));
+  const c5=compose({mode:'passed',prayer:'asr',hm:'14:37'});
+  if(!c5.ok||c5.text!=='وقت العصر عدّى، كان 14:37.') throw Error('passed: '+JSON.stringify(c5));
+  for(const bad of [{mode:'plain',prayer:'asr',text:'نص من عندي'},{mode:'before',prayer:'asr',hm:'99:99',minutes:1},{mode:'confirm',prayer:'nope'},{mode:'before',prayer:'asr',hm:'14:37',minutes:-1}]){
+    if(compose(bad).ok) throw Error('must reject: '+JSON.stringify(bad));
+  }
+  console.log('monitor reply compose: ok');
+}

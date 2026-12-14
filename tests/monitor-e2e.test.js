@@ -112,8 +112,9 @@ const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
   ok('١ المالك: النداء بيحصل فعلًا', A.calls.length===1, A.calls);
   await sleep(80);
   let bots=chatDocs('g1').filter(x=>x.v && x.v.bot);
-  ok('١ المالك: الرد اتكتب في شات الجروب', bots.length===1 && bots[0].v.uid==='app' && bots[0].v.kind==='bless', bots);
-  ok('١ المالك: الرد فيه ميعاد الظهر', bots.length===1 && String(bots[0].v.text).indexOf(DH)>-1, bots[0]&&bots[0].v.text);
+  // v256: العميل مابقاش يكتب صف bot خالص — الكتابة من الوركر بحساب الخدمة
+  ok('١ المالك: العميل مابيكتبش صف bot في الشات', bots.length===0, bots);
+  ok('١ المالك: الرد فيه ميعاد الظهر', A.shown.some(t=>String(t).indexOf(DH)>-1), A.shown);
   ok('٢ المالك: مفيش أي سطر سجل', logDocs('g1').length===0, logDocs('g1'));
 
   /* ================= ٢: المالك بيقول صلّيت ================= */
@@ -122,7 +123,7 @@ const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
   A=askSandbox(S_owner,CH_owner);
   A.ask('صليت الظهر','text');
   await sleep(80);
-  ok('٢ المالك: رد بالكلام الصح', chatDocs('g1').some(x=>x.v.bot && String(x.v.text).indexOf('التسجيل للطلاب بس')>-1), chatDocs('g1').map(x=>x.v.text));
+  ok('٢ المالك: رد بالكلام الصح', A.shown.some(t=>String(t).indexOf('التسجيل للطلاب بس')>-1), A.shown);
   ok('٢ المالك: ولا سطر سجل واحد', logDocs('g1').length===0, logDocs('g1'));
 
   /* ================= ٢: الطالب بيقول صلّيت ================= */
@@ -136,14 +137,15 @@ const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
   await sleep(80);
   const kidLog=logDocs('g1');
   ok('٢ الطالب: سطر السجل اتكتب للظهر', kidLog.length===1 && kidLog[0].v.prayer==='dhuhr' && kidLog[0].v.uid==='u_kid', kidLog);
-  ok('٢ الطالب: الرد في الشات كمان', chatDocs('g1').some(x=>x.v.bot), chatDocs('g1'));
+  // v256: الرد نفسه بيرجع من النداء (الكتابة في السيرفر بقت من الوركر)
+  ok('٢ الطالب: الرد رجع من النداء', String((A.calls[0]&&A.calls[0].fn)||'')==='ask' , A.calls.map(c=>c.fn));
 
   /* ================= ١ + ٣: الطالب بيسأل، والمشرف بيسأل ================= */
   seed(); env.setUser({uid:'u_kid'});
   A=askSandbox(S_kid,CH_kid);
   A.ask('متي صلاة الظهر','text');
   await sleep(80);
-  ok('١ الطالب: رد على السؤال', chatDocs('g1').some(x=>x.v.bot && String(x.v.text).indexOf(DH)>-1), chatDocs('g1').map(x=>x.v.text));
+  ok('١ الطالب: رد على السؤال', A.shown.some(t=>String(t).indexOf(DH)>-1), A.shown);
 
   seed(); env.setUser({uid:'u_sup'});
   const S_sup={token:null,adminToken:'u_sup',role:'supervisor',adminName:'أ. منى',name:'',groupId:null,myGid:'',group:{group:{id:'g1'}}};
@@ -151,16 +153,19 @@ const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
   A=askSandbox(S_sup,CH_sup);
   A.ask('متي صلاة الظهر','text');
   await sleep(80);
-  ok('١ المشرف: رد على السؤال', chatDocs('g1').some(x=>x.v.bot), chatDocs('g1').map(x=>x.v.text));
+  ok('١ المشرف: رد على السؤال', A.shown.length>0, A.shown);
   GROQ=[{intent:'prayed',prayer:'dhuhr'}];
   A=askSandbox(S_sup,CH_sup); A.ask('صليت الظهر','text'); await sleep(80);
-  ok('٢ المشرف: رد من غير سجل', logDocs('g1').length===0 && chatDocs('g1').some(x=>x.v.bot && String(x.v.text).indexOf('التسجيل للطلاب بس')>-1), {log:logDocs('g1').length});
+  ok('٢ المشرف: رد من غير سجل', logDocs('g1').length===0 && A.shown.some(t=>String(t).indexOf('التسجيل للطلاب بس')>-1), {log:logDocs('g1').length,shown:A.shown});
 
   /* ================= ٣: الرد بيترسم في شات اللي سأل ================= */
   seed(); env.setUser({uid:'u_kid'});
   const r=await Cloud.chatSend({token:'u_kid',text:'متي صلاة الظهر',kind:'text'});
   ok('٣ رسالة الطالب اتكتبت مرة واحدة', chatDocs('g1').length===1, chatDocs('g1'));
   A=askSandbox(S_kid,CH_kid); A.ask('متي صلاة الظهر','text'); await sleep(80);
+  // v256: الصف الآلي بيتكتب من الوركر — بنحقن صف بنفس بصمته في المخزن ونشوف الرسم
+  store.set('groups/g1/chat/bless_u_kid_2026-12-14_dhuhr_t1',{uid:'app',bot:true,kind:'bless',name:'مراقب',
+    text:'الظهر الساعة '+DH,time:'12:33',ts:Date.now(),child:'u_kid',childName:'يوسف',prayer:'dhuhr'});
   const list=await Cloud.chatList({token:'u_kid'});
   const box={innerHTML:''};
   const P=paintSandbox(S_kid,CH_kid,box);
@@ -261,7 +266,8 @@ const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
   await sleep(120);
   ok('الفويس: النص متاح بالفعل من الجهاز', A.calls[0].arg.text===ASR[0], A.calls[0].arg.text);
   const vb=chatDocs('g1').filter(x=>x.v.bot);
-  ok('الفويس: رد في الشات على السؤال', vb.length===1 && String(vb[0].v.text).indexOf(DH)>-1, vb.map(x=>x.v.text));
+  ok('الفويس: العميل مابيكتبش صف bot', vb.length===0, vb.map(x=>x.v.text));
+  ok('الفويس: رد على السؤال ظهر', A.shown.some(t=>String(t).indexOf(DH)>-1), A.shown);
   ok('الفويس: مفيش سطر سجل لسؤال', logDocs('g1').length===0, logDocs('g1'));
 
   seed(); env.setUser({uid:'u_kid'});
@@ -279,7 +285,7 @@ const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
   A=askSandbox(S_owner,CH_owner);
   A.ask(ASR[0], 'voice', null, {audio:b64, mime:'audio/webm', dur:'3ث'});
   await sleep(120);
-  ok('الفويس للمالك: رد من غير سجل', logDocs('g1').length===0 && chatDocs('g1').some(x=>x.v.bot && String(x.v.text).indexOf('التسجيل للطلاب بس')>-1), {log:logDocs('g1').length, chat:chatDocs('g1').map(x=>x.v.text)});
+  ok('الفويس للمالك: رد من غير سجل ومن غير كتابة من العميل', logDocs('g1').length===0 && chatDocs('g1').filter(x=>x.v.bot).length===0, {log:logDocs('g1').length, chat:chatDocs('g1').map(x=>x.v.text)});
 
   // التفريغ بيترجع على رسالة الصوت نفسها لو الحساب يقدر يعدّلها (المالك)
   seed(); env.setUser({uid:'u_owner'});

@@ -5,10 +5,12 @@ import {firestoreRest,googleToken,verifiedFirebaseUid} from './firestore-rest.mj
 import {convert} from './convert.mjs';
 import {understandChild} from './understand.mjs';
 import {convertFile} from './fileconvert.mjs';
+import {compose} from './monitor-reply.mjs';
 
 const PATH='/sheetSettingsFromCriteria';
 const UNDERSTAND_PATH='/understandChildMessage';
 const FILE_PATH='/sheetSettingsFromFile';
+const REPLY_PATH='/monitorReply';
 
 export function createWorker({token=googleToken,connect=firestoreRest,uid=verifiedFirebaseUid,convertFn=convert,understandFn=understandChild,fileFn=convertFile}={}){
   const fetchHandler=async(req,env)=>{
@@ -17,7 +19,7 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
     const headers={'Cache-Control':'no-store','Vary':'Origin'};
     if(origin&&allow.includes(origin))Object.assign(headers,{'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'authorization, content-type','Access-Control-Allow-Methods':'POST, OPTIONS'});
     const response=(result,status=200)=>Response.json({result},{status,headers});
-    if(![PATH,UNDERSTAND_PATH,FILE_PATH].includes(adr.pathname)||(origin&&!allow.includes(origin)))return response({ok:false},404);
+    if(![PATH,UNDERSTAND_PATH,FILE_PATH,REPLY_PATH].includes(adr.pathname)||(origin&&!allow.includes(origin)))return response({ok:false},404);
     if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
     if(req.method!=='POST')return response({ok:false},405);
     const isFile=adr.pathname===FILE_PATH;
@@ -29,9 +31,36 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
       const p=JSON.parse(raw).data;
       if(!p||typeof p!=='object')return response({ok:false},400);
       const isUnderstand=adr.pathname===UNDERSTAND_PATH;
+      const isReply=adr.pathname===REPLY_PATH;
       const keys=Object.keys(p);
+      if(isReply){
+        // الطفل في جروبه بس، أو مشرف/إدارة على نفس الجروب
+        const admin=(m.role==='supervisor'||m.role==='owner'||m.role==='manager');
+        const memberChild=(m.role==='child'&&m.groupId===p.groupId);
+        const adminOfGroup=admin&&(m.role!=='supervisor'||(Array.isArray(m.groupIds)&&m.groupIds.includes(p.groupId)));
+        if(!memberChild&&!adminOfGroup)return response({ok:false},403);
+        const gdoc=await db.doc('groups/'+p.groupId).get();
+        if(!gdoc.exists)return response({ok:false},404);
+        const bless=(gdoc.data()||{}).bless||{};
+        if(bless.on===false)return response({ok:false,error:'bless-off'},200);
+        const out=compose({mode:p.mode,prayer:p.prayer,name:m.name,hm:p.hm,minutes:p.minutes,dayNum:p.dayNum,texts:bless.texts});
+        if(!out.ok)return response({ok:false,error:out.error},400);
+        const day=new Date(Date.now()+2*3600*1000).toISOString().slice(0,10);
+        const pk=String(p.prayer);
+        const id='bless_'+sub+'_'+day+'_'+pk+'_'+Math.random().toString(36).slice(2,10);
+        await db.doc('groups/'+p.groupId+'/chat/'+id).set({
+          uid:'app',bot:true,kind:'bless',name:'مراقب',text:out.text,
+          time:new Date(Date.now()+2*3600*1000).toISOString().slice(11,16),
+          ts:Date.now(),child:sub,childName:String(m.name||''),prayer:pk,via:'worker'
+        });
+        return response({ok:true,text:out.text});
+      }
       if(isFile){
         if(keys.length!==4||typeof p.groupId!=='string'||typeof p.fileName!=='string'||typeof p.mimeType!=='string'||typeof p.dataBase64!=='string')return response({ok:false},400);
+      } else if(isReply){
+        // رد المراقب: العميل بيبعت حقائق بس، والنص بيتكوّن هنا، والكتابة بمفتاح الخدمة
+        const allowed=['groupId','mode','prayer','hm','minutes','dayNum'];
+        if(!keys.every(k=>allowed.includes(k))||typeof p.groupId!=='string'||typeof p.mode!=='string')return response({ok:false},400);
       } else if(isUnderstand){
         if(keys.length!==2||typeof p.groupId!=='string'||typeof p.text!=='string')return response({ok:false},400);
       } else if(keys.length!==2||typeof p.groupId!=='string'||typeof p.criteria!=='string')return response({ok:false},400);
@@ -42,6 +71,28 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
       if(!member.exists)return response({ok:false},403);
       const m=member.data()||{};
       const groups=Array.isArray(m.groupIds)?m.groupIds:[];
+      if(isReply){
+        // الطفل في جروبه بس، أو مشرف/إدارة على نفس الجروب
+        const admin=(m.role==='supervisor'||m.role==='owner'||m.role==='manager');
+        const memberChild=(m.role==='child'&&m.groupId===p.groupId);
+        const adminOfGroup=admin&&(m.role!=='supervisor'||(Array.isArray(m.groupIds)&&m.groupIds.includes(p.groupId)));
+        if(!memberChild&&!adminOfGroup)return response({ok:false},403);
+        const gdoc=await db.doc('groups/'+p.groupId).get();
+        if(!gdoc.exists)return response({ok:false},404);
+        const bless=(gdoc.data()||{}).bless||{};
+        if(bless.on===false)return response({ok:false,error:'bless-off'},200);
+        const out=compose({mode:p.mode,prayer:p.prayer,name:m.name,hm:p.hm,minutes:p.minutes,dayNum:p.dayNum,texts:bless.texts});
+        if(!out.ok)return response({ok:false,error:out.error},400);
+        const day=new Date(Date.now()+2*3600*1000).toISOString().slice(0,10);
+        const pk=String(p.prayer);
+        const id='bless_'+sub+'_'+day+'_'+pk+'_'+Math.random().toString(36).slice(2,10);
+        await db.doc('groups/'+p.groupId+'/chat/'+id).set({
+          uid:'app',bot:true,kind:'bless',name:'مراقب',text:out.text,
+          time:new Date(Date.now()+2*3600*1000).toISOString().slice(11,16),
+          ts:Date.now(),child:sub,childName:String(m.name||''),prayer:pk,via:'worker'
+        });
+        return response({ok:true,text:out.text});
+      }
       if(isFile){
         // ملف المشرف: مشرف على نفس المجموعة بس
         if(m.role!=='supervisor'||!groups.includes(p.groupId))return response({ok:false},403);

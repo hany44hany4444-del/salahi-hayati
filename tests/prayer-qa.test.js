@@ -185,8 +185,9 @@ function seedChild(){
   ok('T16 «مراقب» لوحده: تعريف بسيط بيعمل ايه', r && r.handled && /مواعيد الصلاة/.test(answerOf(r)) && /سجلك/.test(answerOf(r)), answerOf(r));
 
   // ===== 17) اسم البوت في الرسالة =====
-  ok('T17 اسم البوت في الشات «مراقب»', lastBot('g1') && lastBot('g1').name === 'مراقب', lastBot('g1'));
-  ok('T17b رد السؤال مش متعرض كتسجيل صلاة', lastBot('g1') && !lastBot('g1').prayer, lastBot('g1'));
+  // v256: العميل مابقاش يكتب صف bot — الرد بيرجع في نتيجة النداء، والكتابة من الوركر
+  ok('T17 الرد بيرجع من المراقب والعميل مابيكتبش صف bot', answerOf(r).length>0 && !lastBot('g1'), {answer:answerOf(r), bot:lastBot('g1')});
+  ok('T17b مفيش صف bot مكتوب من العميل (فمافيش تسجيل صلاة مزيف)', !lastBot('g1'), lastBot('g1'));
 
   // ===== 18) تقرير صلاة مكتوب: يتسجل زي الفويس =====
   Cloud.__testNow('05:30');
@@ -252,7 +253,7 @@ function seedChild(){
   MODE.groq = { intent:'prayed', prayer:'dhuhr' };
   const cBefore = chatDocs('g1').length;
   r = await Cloud.ask({ token:'u_kid', text:'صليت الظهر', groupId:'g1' });
-  ok('T27 «صليت الظهر» قبل الأذان: رد مش سكوت', chatDocs('g1').length>cBefore && /لسه ما دخلش/.test(answerOf(r)), answerOf(r));
+  ok('T27 «صليت الظهر» قبل الأذان: رد مش سكوت', /لسه ما دخلش/.test(answerOf(r)), answerOf(r));
 
   // ===== 28) «الظهر» لوحدها: سكوت مقصود (مش سؤال) =====
   MODE.groq = { intent:'other' };

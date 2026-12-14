@@ -105,7 +105,8 @@ function err(e){ return String((e && e.message) || e) }
   const bless = [...store.keys()].filter(k => k.indexOf('groups/g1/chat/bless_') === 0).map(k => store.get(k));
   ok('T6 voiceReport ok', vr && vr.ok, vr);
   ok('T6 no name to groq', g2.indexOf('يوسف') < 0 && g2.indexOf('u_kid') < 0, g2.slice(0,400));
-  ok('T6 bless posted with name', bless.length === 1 && String(bless[0].text).indexOf('يوسف') >= 0 && String(bless[0].text).indexOf('{name}') < 0, bless);
+  // v256: الرد بيتكتب من الوركر، فالعميل مابيكتبش صف bless خالص
+  ok('T6 مفيش صف bless مكتوب من العميل', bless.length === 0, bless);
   ok('T6 no student transcript goes to a provider', g2 === '');
 
   console.log('\n== v198: ' + pass + ' passed, ' + fail + ' failed ==');
