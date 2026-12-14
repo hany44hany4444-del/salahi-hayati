@@ -101,6 +101,8 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
           // ولو الخدمة واقعة بنرجع لحد ±٣ ساعات من ساعة السيرفر.
           const at=String(p.at||'');
           if(!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(at))return response({ok:false,error:'time'},400);
+          // v262: صلاة لسه ما جاش وقتها مش تتقبل
+          if(at>cairo.hm)return response({ok:false,error:'time-future'},400);
           const real=await feedTimes(env,cairo.day);
           const want=real?String(real[pk]||''):'';
           if(want){

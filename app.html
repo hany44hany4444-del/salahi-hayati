@@ -1187,7 +1187,9 @@ function adhanTick(){
     if (!fresh.length) return;
     API.call('postAdhan',{token:S.token}).then(function(r){
       if (!r || !r.ok) return;
-      due.forEach(function(p){ if (st.keys.indexOf(p.key)<0) st.keys.push(p.key) });
+      // v262: بنعلّم اللي اتحفظ فعلاً بس (saved) — اللي اترفض يفضل مستحق ويتعاد في النداء الجاي
+      var saved = (r.saved instanceof Array) ? r.saved : [];
+      saved.forEach(function(k){ if (st.keys.indexOf(k)<0) st.keys.push(k) });
       try{ localStorage.setItem(ADHAN_K, JSON.stringify(st)) }catch(e){}
     }).catch(function(){});
   }catch(e){}

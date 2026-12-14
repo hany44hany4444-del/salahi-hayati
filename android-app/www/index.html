@@ -503,23 +503,23 @@
 <div class="sheet" id="sheet"><div class="sheet-in" id="sheetIn"></div></div>
 <div class="toast" id="toast"></div>
 
-<meta name="app-source" content="sha256-107463660b688f87685a17affb6666b7c96bd1f3fce1f946d979c5ac70db93c6">
+<meta name="app-source" content="sha256-6c3d9d10282dc03500ba97b0548ad1936dd582032e800b5536851a6c14523452">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="261">
-<script>window.APP_VERSION="261";</script>
-<script src="fb-sdk-10.12.2.min.js?v=261"></script>
+<meta name="app-version" content="262">
+<script>window.APP_VERSION="262";</script>
+<script src="fb-sdk-10.12.2.min.js?v=262"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=261"></script>
-<script src="sheet-file.js?v=261"></script>
-<script src="sheet-settings.js?v=261"></script>
-<script src="monitor-replies.js?v=261"></script>
+<script src="localdb.js?v=262"></script>
+<script src="sheet-file.js?v=262"></script>
+<script src="sheet-settings.js?v=262"></script>
+<script src="monitor-replies.js?v=262"></script>
 <script>window.ESA_FEED_URL="https://salahi-prayer-feed.hany44hany4444.workers.dev/esa-prayer-times.json";</script>
 <script>window.MONITOR_ROOM_ENDPOINT="https://salahi-monitor-room.hany44hany4444.workers.dev";</script>
 <script>window.SHEET_SETTINGS_ENDPOINT="https://salahi-sheet-settings.hany44hany4444.workers.dev";</script>
-<script src="cloud.js?v=261"></script>
-<script src="notify.js?v=261"></script>
+<script src="cloud.js?v=262"></script>
+<script src="notify.js?v=262"></script>
 <script>
 /* المعالج الوحيد لـ unhandledrejection تحت — كان فيه اتنين بيرسموا حاجتين مختلفين */
 
@@ -1204,7 +1204,9 @@ function adhanTick(){
     if (!fresh.length) return;
     API.call('postAdhan',{token:S.token}).then(function(r){
       if (!r || !r.ok) return;
-      due.forEach(function(p){ if (st.keys.indexOf(p.key)<0) st.keys.push(p.key) });
+      // v262: بنعلّم اللي اتحفظ فعلاً بس (saved) — اللي اترفض يفضل مستحق ويتعاد في النداء الجاي
+      var saved = (r.saved instanceof Array) ? r.saved : [];
+      saved.forEach(function(k){ if (st.keys.indexOf(k)<0) st.keys.push(k) });
       try{ localStorage.setItem(ADHAN_K, JSON.stringify(st)) }catch(e){}
     }).catch(function(){});
   }catch(e){}

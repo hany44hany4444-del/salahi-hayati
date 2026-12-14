@@ -224,6 +224,11 @@ import {compose} from './monitor-reply.mjs';
   if(fallbackOk.status!==200) throw Error('fallback must accept the current time: '+JSON.stringify(fallbackOk));
   const farTime=await call({groupId:'g1',mode:'adhan',prayer:'isha',at:'03:00'});
   if(farTime.status!==400) throw Error('fallback must refuse a far time: '+JSON.stringify(farTime));
+  // صلاة لسه ما جاش وقتها: at بعد ساعة القاهرة الحالية → 400
+  const fh=cairoHM.split(':').map(Number); const ft=(fh[0]*60+fh[1]+60)%1440;
+  const futureHM=String(Math.floor(ft/60)).padStart(2,'0')+':'+String(ft%60).padStart(2,'0');
+  const future=await call({groupId:'g1',mode:'adhan',prayer:'maghrib',at:futureHM});
+  if(future.status!==400) throw Error('must refuse a future prayer time: '+JSON.stringify(future));
   feedUp=true;
   const clientShape=await call({groupId:'g1',mode:'confirm',prayer:'dhuhr',dayNum:20261214,hm:'12:00',minutes:3,text:'x'});
   if(clientShape.status!==200||!clientShape.result.ok) throw Error('client-shaped body must pass: '+JSON.stringify(clientShape));

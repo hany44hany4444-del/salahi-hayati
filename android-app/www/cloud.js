@@ -2781,10 +2781,11 @@
           // v261: بنعدّ اللي رجع ok بس — الرد المرفوض مايتحسبش كمبعوت
           return Promise.all(due.map(function(k){
             return monitorReplyPost(gid, {mode:'adhan', prayer:k, at:t[k]})
-              .then(function(r){ return (r && r.ok===true) ? 1 : 0 }).catch(function(){ return 0 });
+              .then(function(r){ return (r && r.ok===true) ? k : null }).catch(function(){ return null });
           })).then(function(a){
-            var sent=a.reduce(function(x,y){return x+y},0);
-            return {ok:true, posted:sent, due:due.length};
+            // v262: بنرجّع مفاتيح اللي اتحفظ فعلاً — العميل يعلّم دي بس
+            var saved=a.filter(function(k){ return !!k });
+            return {ok:true, posted:saved.length, due:due.length, saved:saved};
           });
         });
       });
