@@ -38,7 +38,8 @@ ok('R9/R10/R11 سقف ts للرسايل', () => {
   // v257: صفوف البوت (bless) اتشالت من القواعد — بقت من الوركر. الفحص لباقي الرسايل.
   const caps = (rules.match(/request\.resource\.data\.get\('ts', 0\) >= request\.time\.toMillis\(\) - 172800000/g) || []).length;
   assert.ok(caps >= 2, 'عدد الحد الأدنى = ' + caps);
-  assert.ok(rules.indexOf("request.resource.data.get('text', '').size() <= 300") > 0, 'حد نص الأذان مش موجود');
+  // v258: فرع الأذان اتشال من القواعد (الكتابة من الوركر)
+  assert.ok(!/kind', ''\) == 'adhan'/.test(rules), 'فرع الأذان لسه في القواعد');
 });
 
 // inbox

@@ -10,11 +10,11 @@ const cloud = fs.readFileSync(path.join(ROOT, 'cloud.js'), 'utf8');
 const results = [];
 function ok(name, fn){ try { fn(); results.push(['ok', name]) } catch(e){ results.push(['FAIL', name + ' — ' + (e && e.message)]) } }
 
-ok('R16 قاعدة الأذان بتشترط نص من adhanOk أو الافتراضي', () => {
-  assert.ok(rules.indexOf("in get(/databases/$(db)/documents/groups/$(gid)).data.get('adhanOk', [])") > 0, 'مافيش شرط adhanOk');
-  ['الفجر','الظهر','العصر','المغرب','العشاء'].forEach(ar => {
-    assert.ok(rules.indexOf('حان وقت صلاة ' + ar + ' - صلّي وسجّل') > 0, 'ناقص افتراضي ' + ar);
-  });
+ok('R16 نص الأذان بقى من الوركر: قوالب الجروب أو الافتراضي، ومفيش فرع أذان في القواعد', () => {
+  assert.ok(!/kind', ''\) == 'adhan'/.test(rules), 'فرع الأذان لسه في القواعد');
+  const w = fs.readFileSync(path.join(ROOT, 'workers/sheet-settings/worker.mjs'), 'utf8');
+  assert.ok(w.indexOf('(gdoc.data()||{}).templates') > 0, 'الوركر مش بيقرا قوالب الجروب');
+  assert.ok(w.indexOf('حان وقت صلاة ') > 0, 'الوركر مش بيبني النص الافتراضي');
 });
 ok('C7 saveTemplates بيكتب adhanOk', () => {
   assert.ok(cloud.indexOf('adhanOk:adhanOk') > 0, 'saveTemplates مش بيكتب adhanOk');

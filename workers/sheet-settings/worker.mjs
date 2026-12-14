@@ -5,7 +5,7 @@ import {firestoreRest,googleToken,verifiedFirebaseUid} from './firestore-rest.mj
 import {convert} from './convert.mjs';
 import {understandChild} from './understand.mjs';
 import {convertFile} from './fileconvert.mjs';
-import {compose,PRAYER_AR} from './monitor-reply.mjs';
+import {compose,PRAYER_AR,PRAYER_KEYS} from './monitor-reply.mjs';
 
 const PATH='/sheetSettingsFromCriteria';
 const UNDERSTAND_PATH='/understandChildMessage';
@@ -58,6 +58,8 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
       const groups=Array.isArray(m.groupIds)?m.groupIds:[];
       if(isReply){
         // الطفل في جروبه بس، أو مشرف/إدارة على نفس الجروب
+        // الصلاة لازم تكون من الخمس — أي قيمة تانية بترجع 400 قبل أي كتابة
+        if(!PRAYER_KEYS.includes(String(p.prayer||'')))return response({ok:false,error:'prayer'},400);
         const admin=(m.role==='supervisor'||m.role==='owner'||m.role==='manager');
         const memberChild=(m.role==='child'&&m.groupId===p.groupId);
         const adminOfGroup=admin&&(m.role!=='supervisor'||(Array.isArray(m.groupIds)&&m.groupIds.includes(p.groupId)));
@@ -83,7 +85,12 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
           });
           return response({ok:true,text});
         }
-        const out=compose({mode:p.mode,prayer:p.prayer,name:m.name,hm:p.hm,minutes:p.minutes,dayNum:cairo.dayNum,texts:bless.texts});
+        // الاسم من سجل الطفل عند المشرف (groups/{gid}/children)، مش من حقل بيعدّله الطفل
+        let childName='';
+        const kids=await db.collection('groups/'+p.groupId+'/children').limit(200).get();
+        const kid=(kids.docs||[]).find(d=>String((d.data()||{}).uid||'')===sub);
+        if(kid) childName=String((kid.data()||{}).name||'').slice(0,40);
+        const out=compose({mode:p.mode,prayer:p.prayer,name:childName,hm:p.hm,minutes:p.minutes,dayNum:cairo.dayNum,texts:bless.texts});
         if(!out.ok)return response({ok:false,error:out.error},400);
         // «تقبل الله منك» ما تتكتبش غير لو فيه سجل صلاة فعلي للطفل النهاردة
         if(p.mode==='confirm'){
@@ -94,7 +101,7 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
         await db.doc('groups/'+p.groupId+'/chat/'+id).set({
           uid:'app',bot:true,kind:'bless',name:'مراقب',text:out.text,
           time:cairo.hm,
-          ts:Date.now(),child:sub,childName:String(m.name||''),prayer:pk,via:'worker'
+          ts:Date.now(),child:sub,childName,prayer:pk,via:'worker'
         });
         return response({ok:true,text:out.text});
       }

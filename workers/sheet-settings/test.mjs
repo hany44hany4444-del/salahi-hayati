@@ -169,10 +169,14 @@ import {compose} from './monitor-reply.mjs';
     'groups/g1':{name:'جروب',bless:{texts:['تقبل الله منك يا {name}']}},
     'groups/g1/log/u_kid_2026-12-14_dhuhr':{prayer:'dhuhr'}
   };
-  const fakeConnect=()=>({doc:(path)=>({
-    get:async()=>({exists:Object.prototype.hasOwnProperty.call(store,path),data:()=>store[path]}),
-    set:async(data)=>{writes.push({path,data})}
-  })});
+  const kids={docs:[{data:()=>({uid:'u_kid',name:'يوسف'})}]};
+  const fakeConnect=()=>({
+    doc:(path)=>({
+      get:async()=>({exists:Object.prototype.hasOwnProperty.call(store,path),data:()=>store[path]}),
+      set:async(data)=>{writes.push({path,data})}
+    }),
+    collection:()=>({limit:()=>({get:async()=>kids})})
+  });
   const env={FIRESTORE_PROJECT:'demo-proj',FIREBASE_WEB_KEY:'k',ENABLE_SHEET_SETTINGS:'true',CLIENT_ORIGINS:'https://app.example'};
   const w=createWorker({uid:async()=>'u_kid',token:async()=>'tok',connect:fakeConnect});
   const call=async(body)=>{
@@ -190,6 +194,16 @@ import {compose} from './monitor-reply.mjs';
   if(noLog.status!==409||writes.length!==1) throw Error('must refuse without a prayer log: '+JSON.stringify(noLog));
   const badMode=await call({groupId:'g1',mode:'plain',prayer:'dhuhr',text:'نص من عندي'});
   if(badMode.status!==400||writes.length!==1) throw Error('must refuse plain text: '+JSON.stringify(badMode));
+  // صلاة مش من الخمس، أو مسار متداخل — لازم تترفض قبل أي كتابة
+  const badPrayer=await call({groupId:'g1',mode:'adhan',prayer:'nope',hm:'12:00'});
+  if(badPrayer.status!==400||writes.length!==1) throw Error('must refuse bad prayer: '+JSON.stringify(badPrayer));
+  const slash=await call({groupId:'g1',mode:'adhan',prayer:'a/b',hm:'12:00'});
+  if(slash.status!==400||writes.length!==1) throw Error('must refuse path prayer: '+JSON.stringify(slash));
+  const adhanOk=await call({groupId:'g1',mode:'adhan',prayer:'dhuhr',hm:'11:47'});
+  if(adhanOk.status!==200||!adhanOk.result.ok) throw Error('adhan failed: '+JSON.stringify(adhanOk));
+  const adhanRow=writes[writes.length-1];
+  if(adhanRow.path.indexOf('groups/g1/chat/adhan_dhuhr_')!==0) throw Error('adhan path: '+adhanRow.path);
+  if(adhanRow.data.kind!=='adhan'||adhanRow.data.name!=='صلاتي حياتي') throw Error('adhan fields: '+JSON.stringify(adhanRow.data));
   const badKeys=await call({groupId:'g1',mode:'confirm',prayer:'dhuhr',text:'x'});
   if(badKeys.status!==400) throw Error('must refuse extra keys: '+JSON.stringify(badKeys));
   console.log('monitor reply route: ok');

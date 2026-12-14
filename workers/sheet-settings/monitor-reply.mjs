@@ -30,7 +30,7 @@ export function compose(input) {
     const arr = list.length ? list : DEFAULT_TEXTS;
     const dayNum = Number(input.dayNum) || 0;
     const idx = ((dayNum + (PRAYER_KEYS.indexOf(prayer) + 1)) % arr.length + arr.length) % arr.length;
-    const text = clean(arr[idx].replace(/\{name\}/g, name)).slice(0, 180);
+    const text = clean(arr[idx].replace(/\{name\}/g, name)).replace(/\s*يا\s*$/,'').replace(/\s*،\s*$/,'').slice(0, 180);
     return text ? {ok: true, text} : {ok: false, error: 'text'};
   }
 
