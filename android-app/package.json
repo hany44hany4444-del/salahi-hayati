@@ -1,6 +1,6 @@
 {
   "name": "salahi-hayati",
-  "version": "1.0.0",
+  "version": "255.0.0",
   "private": true,
   "dependencies": {
     "@capacitor/android": "^6.2.0",
