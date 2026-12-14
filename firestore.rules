@@ -48,8 +48,8 @@ service cloud.firestore {
     }
     function hasInstructionPrefix(text) { return text.matches('(?s)^يا مراقب[ :،!؟]+[^ :،!؟].*$'); }
     match /monitorSettings/active {
-      allow get: if signedIn() && (role() == 'manager' || (role() == 'monitor' && resource.data.uid == request.auth.uid));
-      allow update: if signedIn() && role() == 'manager' && monitorAccount(resource.data.uid)
+      allow get: if signedIn() && (role() == 'manager' || role() == 'owner' || (role() == 'monitor' && resource.data.uid == request.auth.uid));
+      allow update: if signedIn() && (role() == 'manager' || role() == 'owner') && monitorAccount(resource.data.uid)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['permissions'])
         && request.resource.data.permissions is map
         && request.resource.data.permissions.keys().hasOnly(['kids','supervisors'])
@@ -61,8 +61,8 @@ service cloud.firestore {
     match /monitorProjectionOps/{id} { allow read, write: if false; }
     match /monitorInbox/{monitorUid}/instructions/{instructionId} {
       allow read: if signedIn() && configuredMonitor(monitorUid) && monitorAccount(monitorUid)
-        && (role() == 'manager' || request.auth.uid == monitorUid);
-      allow create: if signedIn() && role() == 'manager'
+        && (role() == 'manager' || role() == 'owner' || request.auth.uid == monitorUid);
+      allow create: if signedIn() && (role() == 'manager' || role() == 'owner')
         && request.auth.uid != monitorUid && monitorAccount(monitorUid) && configuredMonitor(monitorUid)
         && request.resource.data.keys().hasOnly(['senderUid','text','createdAt'])
         && request.resource.data.senderUid == request.auth.uid

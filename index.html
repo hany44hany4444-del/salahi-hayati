@@ -503,7 +503,7 @@
 <div class="sheet" id="sheet"><div class="sheet-in" id="sheetIn"></div></div>
 <div class="toast" id="toast"></div>
 
-<meta name="app-source" content="sha256-fce88b9f755a427841d85c17bf2cce58d3f2e033e3918fdf48d32ae78761e660">
+<meta name="app-source" content="sha256-39c12fdc39a774c8fb28505b56a3a9e556e2a1a94ddb7112e4da31334eeaebce">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -2555,7 +2555,7 @@ function viewMonitorRoom(){
       }).join(' ')+'</p>'}).join('')+'</div>':'')+'</div>';
 }
 function openMonitorRoom(){
-  if (S.role!=='manager' && S.role!=='monitor') return;
+  if (S.role!=='manager' && S.role!=='owner' && S.role!=='monitor') return;
   var token=liveTok(), role=S.role, state={status:'بيحمّل…'};
   MON_ROOM=state; S.view='monitorRoom'; render();
   var p=role==='monitor' ? API.call('readMonitorInstructions',{token:token}) :
@@ -2609,7 +2609,7 @@ function viewAdminHome(){
       (roleTxt ? ('مسجل كـ <b style="color:var(--green)">'+esc(roleTxt)+'</b>'+(a.name?(' \u00B7 '+esc(a.name)):'')) : '')+'</div>'+
     '<div class="card"><div class="glist">'+
       (isManager ? row('openManagers', 'المديرين', nm ? (nm+' مدير \u00B7 المالك والمديرين') : 'مفيش مديرين لسه') : '')+
-      (S.role==='manager' ? row('openMonitorRoom','غرفة تلقين المراقب','إرسال تعليمات للمراقب، مش تقارير أطفال') : '')+
+      ((S.role==='manager'||S.role==='owner') ? row('openMonitorRoom','غرفة تلقين المراقب','إرسال تعليمات للمراقب، مش تقارير أطفال') : '')+
       row('openTeam', 'المشرفين', isManager ? (ns ? (ns+' مشرف \u00B7 توزيعهم على المجموعات') : 'مفيش مشرفين لسه') : 'القائمة دي للمالك والمديرين بس')+
       row('openGroups', 'جروبات', ng ? (ng+' مجموعة \u00B7 اختار مجموعة تشوف المشرفين والأطفال والسجلات والمحادثة') : (S.homeLoading ? 'بيجيب الأسماء\u2026' : 'مفيش مجموعات لسه'))+
       row('openMsgs', 'الرسايل', 'محادثة مباشرة مع أي حد في التطبيق')+
@@ -3304,7 +3304,7 @@ function goBackTo(v){
 
 function goBack(){
   if (S.view==='monitorGroup'){MON_GROUP=null;openMonitorRoom();return}
-  if (S.view==='monitorRoom'){ if (S.role==='manager') goBackTo('adminHome'); return }
+  if (S.view==='monitorRoom'){ if (S.role==='manager'||S.role==='owner') goBackTo('adminHome'); return }
   try{ logTickStop() }catch(e){}
   chStop(); stopRoomTimers();
   var v = S.view;

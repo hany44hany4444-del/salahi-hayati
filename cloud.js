@@ -3602,7 +3602,10 @@
       return db.collection('members').doc(uid).get({source:'server'});
     }).then(function(d){
       current();
-      if (!d.exists || (d.data()||{}).role!==expectedRole) throw new Error('مش مسموح');
+      var got=(d.exists && (d.data()||{}).role)||'';
+      // المالك بيعمل نفس شغل مدير المشرفين في التلقين والصلاحيات
+      var okRole = (got===expectedRole) || (expectedRole==='manager' && got==='owner');
+      if (!okRole) throw new Error('مش مسموح');
       return run(uid,current);
     }).catch(function(e){ return {ok:false,error:(e&&e.message)||'مش مسموح'} });
   }

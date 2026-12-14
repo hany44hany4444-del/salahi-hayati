@@ -33,7 +33,8 @@ function seed(){
 }
 function adhanDocs(){ var a=[]; store.forEach(function(v,k){ if (/\/chat\/adhan_/.test(k)) a.push({path:k, doc:v}) }); return a }
 function dueNow(){
-  var now=new Date(), hm=('0'+now.getHours()).slice(-2)+':'+('0'+now.getMinutes()).slice(-2);
+  // الساعة بتتحسب بتوقيت القاهرة زي التطبيق، مش بتوقيت جهاز البناء (CI بيشتغل UTC)
+  var hm=new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Cairo',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date());
   var map={fajr:T.Fajr,dhuhr:T.Dhuhr,asr:T.Asr,maghrib:T.Maghrib,isha:T.Isha};
   return Object.keys(map).filter(function(k){ return map[k]<=hm });
 }
