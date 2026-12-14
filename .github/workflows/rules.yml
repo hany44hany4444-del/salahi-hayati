@@ -1,0 +1,39 @@
+name: firestore-rules
+
+# تحقق آلي من قواعد Firestore على محاكي — مجاني على الخطة الحالية
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'firestore.rules'
+      - 'rules-tests/**'
+      - '.github/workflows/rules.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: install firebase cli + rules testing lib
+        run: npm install --no-audit --no-fund --no-save firebase firebase-tools @firebase/rules-unit-testing
+      - name: run rules tests on the emulator (port 8192)
+        run: |
+          set -e
+          cat > firebase.ci.json <<'JSON'
+          {"firestore":{"rules":"firestore.rules"},"emulators":{"firestore":{"port":8192},"ui":{"enabled":false}}}
+          JSON
+          # log.test.mjs مستثنى: بيشتغل على نسخة قواعد غير منشورة (rules-tests/log.rules) وعلى بورت 8080
+          for t in monitor-inbox announcements sender-integrity sheet-settings-rules; do
+            echo "== $t"
+            npx --no-install firebase emulators:exec --only firestore --project demo-ci --config firebase.ci.json "node rules-tests/$t.test.mjs"
+          done
