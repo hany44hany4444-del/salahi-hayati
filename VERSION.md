@@ -1,18 +1,21 @@
-# هوية النسخة اللي بتتراجع
+# هوية النسخة اللي بتتراجع (v255)
 
-النسخة اللي كلود بيراجعها = 89feaa9 + شغل v254 كله (v254 → v254m).
+النسخة اللي كلود بيراجعها = آخر كوميت على `main`، والملفات المحددة بالهاشات اللي تحت (الأساس `a4b755c` = v254).
+`version.json` = {"v":"255"}
 
 | ملف | SHA-256 |
 |---|---|
-| cloud.js | 16abdcae7735f4bd28b4f4efd9b3e54f3f9e9c8c7a2040074e928e0f8189e01c |
-| app.html | faec293c768436ab2e63cdc35ab90d5f66ed4daeb8678511cf7c409b7a8a27bf |
-| firestore.rules | d2b4ca963fac4658d390d15bec82ab9518e5768c69b1f92dc6ebe1758e9eb42d |
-
-للمقارنة، نسخة 89feaa9 الأصلية:
-- cloud.js f51ffa6b7d8eb80b51a9d9b489b90520a043bcdca812bfa44ec29e914318b4d1
-- app.html 6ce1b478fbc831ac34889973b9e9a21acdbf66a71d7f33f945256dbe1fdd5ca3
-- firestore.rules badcd121536cede96d2cfeff623522e242ec47e55f8b63c429686dbf1e6939a3
+| `cloud.js` | 6be33da7d1b1386a0ad8df182a18c24c1b39bf1571b0ee97f29d67d1d3039478 |
+| `app.html` | 39c12fdc39a774c8fb28505b56a3a9e556e2a1a94ddb7112e4da31334eeaebce |
+| `firestore.rules` | bc6b4eefe352df1d90748b424f98c789a5949ad35a9e8a751d919ec216b32b5e |
+| `monitor-replies.js` | 5f603a5a59d601fe17bd9352b8dc2e7eac1f6a7385309596934d1256d9548796 |
+| `sheet-settings.js` | cf9fab97f7820466c9da8555b91057626312817da337417c677c8603edec144c |
+| `sheet-file.js` | 75ba35986390a9aec15bb32d25d1841310a665c5d8744df6b2e9819c89b8dce4 |
+| `tests/adhan-bot.test.js` | 7435ee9600b758183401dea970b367678ca40efe0d785e9ed53b1cb6d8edd52d |
+| `tests/monitor-e2e.test.js` | 22be4099a438ed10172d290ab8a92b7f2c2b26a17f7920ca3dfa10e6e2e4a6ff |
+| `tests/fixes-v254e.test.js` | 5b07368e9c085ee41fcdb118007d540a22a062bb6819fe36819363ed0d939c45 |
 
 ## قاعدة الإفراج
 أي «مفيش ملاحظات» من كلود تنطبق على النسخة دي بالهاشات اللي فوق بس.
-أي تعديل بعد كده — ومنه ميزة تصدير السجل والغياب لشات المشرفين — بيعمل نسخة جديدة بهاشات جديدة، ومحتاجة جولة مراجعة خاصة بيها قبل أي بناء أو نشر. مفيش نشر على مراجعة قديمة.
+أي تعديل بعد كده بيعمل نسخة جديدة بهاشات جديدة، ومحتاجة جولة مراجعة خاصة بيها قبل أي بناء أو نشر.
+مفيش نشر ولا إرسال نسخة لهاني على مراجعة قديمة.
