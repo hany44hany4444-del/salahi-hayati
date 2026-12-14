@@ -101,7 +101,7 @@ function makeEnv(){
       };
     }
   };
-  var CURRENT = {uid:'', email:'', isAnonymous:true, providerData:[]};
+  var CURRENT = {uid:'', email:'', isAnonymous:true, providerData:[], getIdToken:function(){ return Promise.resolve('id-token-'+CURRENT.uid) }};
   var auth = {
     currentUser: CURRENT,
     onAuthStateChanged: function(cb){ setTimeout(function(){ cb(CURRENT) },0); return function(){} },

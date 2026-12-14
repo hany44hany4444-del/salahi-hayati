@@ -7,9 +7,27 @@ const env=makeEnv(), store=env.store;
 let pass=0,fail=0;
 const ok=(n,c,x)=>{ if(c){pass++;console.log('PASS',n)} else {fail++;console.log('FAIL',n,String(JSON.stringify(x)).slice(0,300))} };
 const T={Fajr:'05:06',Sunrise:'06:39',Dhuhr:'11:47',Asr:'14:37',Maghrib:'16:55',Isha:'18:18'};
-global.fetch=function(url){
+global.SHEET_SETTINGS_ENDPOINT='https://worker.example';
+// v257: صفوف الأذان بقت بتتكتب من الوركر — الستَب هنا بيحاكي الوركر ويكتب في نفس المخزن
+global.fetch=function(url,opt){
   url=String(url||'');
   if (url.indexOf('esa-prayer-times.json')>-1) return Promise.resolve(esaFixture(url,T));
+  if (url.indexOf('/monitorReply')>-1){
+    var body=JSON.parse((opt&&opt.body)||'{}').data||{};
+    var gid=String(body.groupId||'');
+    var g=(store.get('groups/'+gid)||{});
+    if(body.mode==='adhan'){
+      var d=new Date(), day=d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);
+      var list=(((g.templates||{})[body.prayer])||[]).map(function(x){return String(x||'').replace(/\s+/g,' ').trim()}).filter(Boolean);
+      var txt=list.length?list[0]:'حان وقت صلاة '+body.prayer+' - صلّي وسجّل';
+      var id='adhan_'+body.prayer+'_'+day;
+      if(!store.get('groups/'+gid+'/chat/'+id)){
+        store.set('groups/'+gid+'/chat/'+id,{uid:'app',bot:true,kind:'adhan',prayer:body.prayer,day:day,name:'صلاتي حياتي',text:txt,time:String(body.hm||''),ts:Date.now()});
+      }
+      return Promise.resolve({ok:true,json:function(){return Promise.resolve({result:{ok:true,text:txt}})}});
+    }
+    return Promise.resolve({ok:true,json:function(){return Promise.resolve({result:{ok:false,error:'mode'}})}});
+  }
   return Promise.reject(new Error('host'));
 };
 global.hasLink=(t)=>/(https?:\/\/)/i.test(String(t||''));

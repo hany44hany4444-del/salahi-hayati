@@ -397,29 +397,8 @@ service cloud.firestore {
           && request.resource.data.get('ts', 0) <= request.time.toMillis() + 3600000
           // v254c: وحد أدنى — رسالة بـts=1 تتخبى فوق في أول التاريخ بعيد عن المشرف
           && request.resource.data.get('ts', 0) >= request.time.toMillis() - 172800000;
-        // رسالة الأذان التلقائية: معرّف ثابت لكل صلاة في اليوم (مستحيل تتكرر)
-        allow create: if (isChildOf(gid) || isSupOf(gid) || isAdmin())
-          && request.resource.data.get('bot', false) == true
-          && request.resource.data.uid == 'app'
-          && request.resource.data.get('kind', '') == 'adhan'
-          && request.resource.data.keys().hasOnly(['uid','bot','kind','prayer','day','name','text','time','ts'])
-          && request.resource.data.name == 'صلاتي حياتي'
-          && msgId == 'adhan_' + request.resource.data.prayer + '_' + request.resource.data.day
-          && request.resource.data.time.matches('([01][0-9]|2[0-3]):[0-5][0-9]')
-          && request.resource.data.get('text', '').size() <= 300
-          // v254f: نص الأذان لازم يكون من نصوص الجروب اللي الإدارة حفظتها،
-          // أو واحد من النصوص الافتراضية (عشان أي جروب ماحفظش قوالب يفضل شغال)
-          && (request.resource.data.get('text', '') in get(/databases/$(db)/documents/groups/$(gid)).data.get('adhanOk', [])
-              || request.resource.data.get('text', '') == 'حان وقت صلاة الفجر - صلّي وسجّل'
-              || request.resource.data.get('text', '') == 'حان وقت صلاة الظهر - صلّي وسجّل'
-              || request.resource.data.get('text', '') == 'حان وقت صلاة العصر - صلّي وسجّل'
-              || request.resource.data.get('text', '') == 'حان وقت صلاة المغرب - صلّي وسجّل'
-              || request.resource.data.get('text', '') == 'حان وقت صلاة العشاء - صلّي وسجّل')
-          && request.resource.data.get('ts', 0) <= request.time.toMillis() + 3600000
-          && request.resource.data.get('ts', 0) >= request.time.toMillis() - 172800000
-          && msgId.matches('adhan_(fajr|dhuhr|asr|maghrib|isha)_[0-9]{4}-[0-9]{2}-[0-9]{2}');
-        // v256: مفيش كتابة باسم المراقب من العميل خالص — لا رد آلي ولا أي صف bot.
-        // الردود بتتكتب من الوركر بحساب الخدمة (يتخطى القواعد)، فالثقة مش في إيد العميل.
+        // v257: مفيش أي كتابة صف bot من العميل — لا رد آلي ولا أذان.
+        // الاتنين بيتكتبوا من الوركر بحساب الخدمة (يتخطى القواعد)، فالثقة مش في إيد العميل.
         // علامات القراءة: أي عضو في الغرفة يعلّم إنه شاف الرسالة
         allow update: if (isChildOf(gid) || isSupOf(gid) || isAdmin())
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen']);

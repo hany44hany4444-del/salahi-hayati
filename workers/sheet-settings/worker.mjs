@@ -5,12 +5,19 @@ import {firestoreRest,googleToken,verifiedFirebaseUid} from './firestore-rest.mj
 import {convert} from './convert.mjs';
 import {understandChild} from './understand.mjs';
 import {convertFile} from './fileconvert.mjs';
-import {compose} from './monitor-reply.mjs';
+import {compose,PRAYER_AR} from './monitor-reply.mjs';
 
 const PATH='/sheetSettingsFromCriteria';
 const UNDERSTAND_PATH='/understandChildMessage';
 const FILE_PATH='/sheetSettingsFromFile';
 const REPLY_PATH='/monitorReply';
+
+function cairoParts(ms){
+  const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(new Date(ms));
+  const get=t=>parts.find(x=>x.type===t)?.value||'';
+  const day=get('year')+'-'+get('month')+'-'+get('day');
+  return {day,hm:get('hour')+':'+get('minute'),dayNum:Number(day.replace(/-/g,''))||0};
+}
 
 export function createWorker({token=googleToken,connect=firestoreRest,uid=verifiedFirebaseUid,convertFn=convert,understandFn=understandChild,fileFn=convertFile}={}){
   const fetchHandler=async(req,env)=>{
@@ -33,28 +40,6 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
       const isUnderstand=adr.pathname===UNDERSTAND_PATH;
       const isReply=adr.pathname===REPLY_PATH;
       const keys=Object.keys(p);
-      if(isReply){
-        // الطفل في جروبه بس، أو مشرف/إدارة على نفس الجروب
-        const admin=(m.role==='supervisor'||m.role==='owner'||m.role==='manager');
-        const memberChild=(m.role==='child'&&m.groupId===p.groupId);
-        const adminOfGroup=admin&&(m.role!=='supervisor'||(Array.isArray(m.groupIds)&&m.groupIds.includes(p.groupId)));
-        if(!memberChild&&!adminOfGroup)return response({ok:false},403);
-        const gdoc=await db.doc('groups/'+p.groupId).get();
-        if(!gdoc.exists)return response({ok:false},404);
-        const bless=(gdoc.data()||{}).bless||{};
-        if(bless.on===false)return response({ok:false,error:'bless-off'},200);
-        const out=compose({mode:p.mode,prayer:p.prayer,name:m.name,hm:p.hm,minutes:p.minutes,dayNum:p.dayNum,texts:bless.texts});
-        if(!out.ok)return response({ok:false,error:out.error},400);
-        const day=new Date(Date.now()+2*3600*1000).toISOString().slice(0,10);
-        const pk=String(p.prayer);
-        const id='bless_'+sub+'_'+day+'_'+pk+'_'+Math.random().toString(36).slice(2,10);
-        await db.doc('groups/'+p.groupId+'/chat/'+id).set({
-          uid:'app',bot:true,kind:'bless',name:'مراقب',text:out.text,
-          time:new Date(Date.now()+2*3600*1000).toISOString().slice(11,16),
-          ts:Date.now(),child:sub,childName:String(m.name||''),prayer:pk,via:'worker'
-        });
-        return response({ok:true,text:out.text});
-      }
       if(isFile){
         if(keys.length!==4||typeof p.groupId!=='string'||typeof p.fileName!=='string'||typeof p.mimeType!=='string'||typeof p.dataBase64!=='string')return response({ok:false},400);
       } else if(isReply){
@@ -81,14 +66,34 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
         if(!gdoc.exists)return response({ok:false},404);
         const bless=(gdoc.data()||{}).bless||{};
         if(bless.on===false)return response({ok:false,error:'bless-off'},200);
-        const out=compose({mode:p.mode,prayer:p.prayer,name:m.name,hm:p.hm,minutes:p.minutes,dayNum:p.dayNum,texts:bless.texts});
-        if(!out.ok)return response({ok:false,error:out.error},400);
-        const day=new Date(Date.now()+2*3600*1000).toISOString().slice(0,10);
+        const cairo=cairoParts(Date.now());
         const pk=String(p.prayer);
-        const id='bless_'+sub+'_'+day+'_'+pk+'_'+Math.random().toString(36).slice(2,10);
+        if(p.mode==='adhan'){
+          // إشعار الأذان: النص من قوالب الجروب، والمعرّف ثابت لكل صلاة/يوم (مايتكررش)
+          if(!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(String(p.hm||'')))return response({ok:false,error:'time'},400);
+          const tpl=(gdoc.data()||{}).templates||{};
+          const list=(Array.isArray(tpl[pk])?tpl[pk]:[]).map(x=>String(x||'').replace(/\s+/g,' ').trim()).filter(Boolean);
+          const text=(list.length?list[cairo.dayNum%list.length]:('حان وقت صلاة '+PRAYER_AR[pk]+' - صلّي وسجّل')).slice(0,300);
+          const aid='adhan_'+pk+'_'+cairo.day;
+          const exist=await db.doc('groups/'+p.groupId+'/chat/'+aid).get();
+          if(exist.exists)return response({ok:true,text,skipped:'already'});
+          await db.doc('groups/'+p.groupId+'/chat/'+aid).set({
+            uid:'app',bot:true,kind:'adhan',prayer:pk,day:cairo.day,name:'صلاتي حياتي',
+            text,time:String(p.hm),ts:Date.now(),via:'worker'
+          });
+          return response({ok:true,text});
+        }
+        const out=compose({mode:p.mode,prayer:p.prayer,name:m.name,hm:p.hm,minutes:p.minutes,dayNum:cairo.dayNum,texts:bless.texts});
+        if(!out.ok)return response({ok:false,error:out.error},400);
+        // «تقبل الله منك» ما تتكتبش غير لو فيه سجل صلاة فعلي للطفل النهاردة
+        if(p.mode==='confirm'){
+          const log=await db.doc('groups/'+p.groupId+'/log/'+sub+'_'+cairo.day+'_'+pk).get();
+          if(!log.exists)return response({ok:false,error:'no-log'},409);
+        }
+        const id='bless_'+sub+'_'+cairo.day+'_'+pk+'_'+Math.random().toString(36).slice(2,10);
         await db.doc('groups/'+p.groupId+'/chat/'+id).set({
           uid:'app',bot:true,kind:'bless',name:'مراقب',text:out.text,
-          time:new Date(Date.now()+2*3600*1000).toISOString().slice(11,16),
+          time:cairo.hm,
           ts:Date.now(),child:sub,childName:String(m.name||''),prayer:pk,via:'worker'
         });
         return response({ok:true,text:out.text});

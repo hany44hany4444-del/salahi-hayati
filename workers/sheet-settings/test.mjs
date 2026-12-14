@@ -161,3 +161,36 @@ import {compose} from './monitor-reply.mjs';
   }
   console.log('monitor reply compose: ok');
 }
+
+/* ---- v257: مسار /monitorReply نفسه (مش compose بس) ---- */
+{
+  const writes=[]; const store={
+    'members/u_kid':{role:'child',name:'يوسف',groupId:'g1'},
+    'groups/g1':{name:'جروب',bless:{texts:['تقبل الله منك يا {name}']}},
+    'groups/g1/log/u_kid_2026-12-14_dhuhr':{prayer:'dhuhr'}
+  };
+  const fakeConnect=()=>({doc:(path)=>({
+    get:async()=>({exists:Object.prototype.hasOwnProperty.call(store,path),data:()=>store[path]}),
+    set:async(data)=>{writes.push({path,data})}
+  })});
+  const env={FIRESTORE_PROJECT:'demo-proj',FIREBASE_WEB_KEY:'k',ENABLE_SHEET_SETTINGS:'true',CLIENT_ORIGINS:'https://app.example'};
+  const w=createWorker({uid:async()=>'u_kid',token:async()=>'tok',connect:fakeConnect});
+  const call=async(body)=>{
+    const req=new Request('https://w.example/monitorReply',{method:'POST',headers:{'Origin':'https://app.example','Content-Type':'application/json'},body:JSON.stringify({data:body})});
+    const res=await w.fetch(req,env); const j=await res.json().catch(()=>({})); return {status:res.status,result:j.result};
+  };
+  const ok=await call({groupId:'g1',mode:'confirm',prayer:'dhuhr'});
+  if(ok.status!==200||!ok.result||!ok.result.ok) throw Error('monitorReply confirm failed: '+JSON.stringify(ok));
+  if(ok.result.text!=='تقبل الله منك يا يوسف') throw Error('text: '+ok.result.text);
+  if(writes.length!==1) throw Error('expected one write, got '+writes.length);
+  const row=writes[0];
+  if(row.path.indexOf('groups/g1/chat/bless_u_kid_')!==0) throw Error('path: '+row.path);
+  if(row.data.uid!=='app'||row.data.bot!==true||row.data.via!=='worker'||row.data.child!=='u_kid') throw Error('row fields: '+JSON.stringify(row.data));
+  const noLog=await call({groupId:'g1',mode:'confirm',prayer:'asr'});
+  if(noLog.status!==409||writes.length!==1) throw Error('must refuse without a prayer log: '+JSON.stringify(noLog));
+  const badMode=await call({groupId:'g1',mode:'plain',prayer:'dhuhr',text:'نص من عندي'});
+  if(badMode.status!==400||writes.length!==1) throw Error('must refuse plain text: '+JSON.stringify(badMode));
+  const badKeys=await call({groupId:'g1',mode:'confirm',prayer:'dhuhr',text:'x'});
+  if(badKeys.status!==400) throw Error('must refuse extra keys: '+JSON.stringify(badKeys));
+  console.log('monitor reply route: ok');
+}

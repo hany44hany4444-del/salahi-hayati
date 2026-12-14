@@ -2789,16 +2789,10 @@
           if (todayKey() !== day) return {ok:false,posted:0,skipped:'day-changed'};
           var col = db.collection('groups').doc(gid).collection('chat');
           var dayNum = parseInt(String(day).replace(/-/g,''), 10) || 0;
+          // v257: إشعار الأذان بقى بيتكتب من الوركر بحساب الخدمة — العميل بيبعت الصلاة ووقتها بس
           return Promise.all(due.map(function(k){
-            var list = tplList(tpl,k);
-            // v254g: نفس تطبيع adhanOk بالحرف — وإلا القاعدة ترفض النص
-            var txt = String((list.length ? list[dayNum % list.length] : '') || ('حان وقت صلاة '+PRAYER_AR[k]+' - صلّي وسجّل'))
-              .replace(/\s+/g,' ').trim().slice(0,200);
-            return col.doc('adhan_'+k+'_'+day).set({
-              uid:'app', bot:true, kind:'adhan', prayer:k, day:day,
-              name:'صلاتي حياتي', text:txt, time:t[k], ts:postedAt
-            }).then(function(){ try{ console.log('[مراقب] post ok', k+'_'+day) }catch(e){} return true })
-      .catch(function(e){ try{ console.log('[مراقب] post FAIL', k+'_'+day, String((e&&e.code)||(e&&e.message)||e)) }catch(e2){} return false });
+            return monitorReplyPost(gid, {mode:'adhan', prayer:k, hm:t[k]})
+              .then(function(r){ return r && r.ok ? 1 : 0 }).catch(function(){ return 0 });
           })).then(function(a){ return {ok:true, posted:a.reduce(function(x,y){return x+y},0)} });
         });
       });

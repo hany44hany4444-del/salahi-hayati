@@ -34,9 +34,10 @@ has(rules, "allow update: if (role() == 'owner' && request.resource.data.get('ro
 has(rules, "&& request.resource.data.get('uid', request.auth.uid) == request.auth.uid", 'R8 children uid self');
 
 // ٦) ts: حد أدنى وأعلى، وللبوت كمان
-ok('R9/R10/R11 سقف ts للبوت والرسايل', () => {
+ok('R9/R10/R11 سقف ts للرسايل', () => {
+  // v257: صفوف البوت (bless) اتشالت من القواعد — بقت من الوركر. الفحص لباقي الرسايل.
   const caps = (rules.match(/request\.resource\.data\.get\('ts', 0\) >= request\.time\.toMillis\(\) - 172800000/g) || []).length;
-  assert.ok(caps >= 4, 'عدد الحد الأدنى = ' + caps);
+  assert.ok(caps >= 2, 'عدد الحد الأدنى = ' + caps);
   assert.ok(rules.indexOf("request.resource.data.get('text', '').size() <= 300") > 0, 'حد نص الأذان مش موجود');
 });
 
@@ -67,7 +68,7 @@ ok('audioSrc بيرفض html', () => assert.strictEqual(audioSrc('data:text/html
 
 // ---- v254d/e: الجولة الرابعة ----
 has(rules, "exists(/databases/$(db)/documents/dms/$(request.resource.data.get('pair', '')))", 'R13 inbox dms exists');
-has(rules, "msgId.matches('bless_' + request.auth.uid + '_[0-9]{4}", 'R14 bless id للمستخدم نفسه');
+ok('R14 مفيش فرع bless في القواعد (الكتابة من الوركر)', () => { assert.ok(!/kind', ''\) == 'bless'/.test(rules), 'bless branch still present'); });
 has(rules, "request.resource.data.get('role', '') == me().get('role', '')", 'R15 people role مطابق');
 ok('mediaOk بيقبل zip ويندوز وrar وrtf وjson وmarkdown', () => {
   assert.strictEqual(mediaOk('data:application/x-zip-compressed;base64,AAA'), true);
