@@ -10,9 +10,12 @@ try {
   const msg=uid=>({senderUid:uid,text:'يا مراقب، تعليمات اختبار',createdAt:serverTimestamp()});
   await assertSucceeds(setDoc(doc(db('manager'),path+'/sent'),msg('manager')));
   if((await assertSucceeds(getDocs(collection(db('monitorA'),path)))).size!==1) throw Error('expected one instruction');
-  for(const who of ['owner','sup','child','monitorA','monitorB',null]) await assertFails(setDoc(doc(db(who),path+'/blocked'),msg(who||'')));
+  // v256: المالك بقى مسموح له يبعت تعليمة زي المدير (قرار هاني)
+  await assertSucceeds(setDoc(doc(db('owner'),path+'/fromOwner'),msg('owner')));
+  for(const who of ['sup','child','monitorA','monitorB',null]) await assertFails(setDoc(doc(db(who),path+'/blocked'),msg(who||'')));
   await assertSucceeds(getDocs(collection(db('manager2'),path)));
-  for(const who of ['owner','sup','child','monitorB',null]) await assertFails(getDocs(collection(db(who),path)));
+  await assertSucceeds(getDocs(collection(db('owner'),path)));
+  for(const who of ['sup','child','monitorB',null]) await assertFails(getDocs(collection(db(who),path)));
   await assertFails(setDoc(doc(db('manager'),'monitorInbox/sup/instructions/blocked'),msg('manager')));
   for (const text of ['تعليمات يا مراقب', ' يا مراقب تعليمات', 'يا مراقبة تعليمات', 'يا مراقب']){
     await assertFails(setDoc(doc(db('manager'),path+'/prefix'),{...msg('manager'),text}));
@@ -34,7 +37,8 @@ try {
   const id=n=>'monitor_'+String(n).padStart(20,'0');
   const reply=()=>({uid:'monitorA',role:'monitor',name:'المراقب',kind:'text',text:'رد اختباري',replyTo:'original',ts:Date.now(),createdAt:serverTimestamp(),monitorVerified:true});
   for(const lane of ['kids','supervisors']) await assertFails(getDoc(view('monitorA',lane)));
-  for(const who of ['owner','sup','child','monitorA','monitorB',null]) await assertFails(setAccess(who,true,true));
+  await assertSucceeds(setAccess('owner',true,true));
+  for(const who of ['sup','child','monitorA','monitorB',null]) await assertFails(setAccess(who,true,true));
   await assertFails(updateDoc(config('manager'),{uid:'monitorB'}));
   await assertFails(updateDoc(config('manager'),{permissions:{kids:true,supervisors:true,logs:true}}));
   await assertSucceeds(setAccess('manager',true,false));

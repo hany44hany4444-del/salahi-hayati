@@ -503,7 +503,7 @@
 <div class="sheet" id="sheet"><div class="sheet-in" id="sheetIn"></div></div>
 <div class="toast" id="toast"></div>
 
-<meta name="app-source" content="sha256-39c12fdc39a774c8fb28505b56a3a9e556e2a1a94ddb7112e4da31334eeaebce">
+<meta name="app-source" content="sha256-107463660b688f87685a17affb6666b7c96bd1f3fce1f946d979c5ac70db93c6">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -1483,7 +1483,9 @@ function msgHtml(m, me, delAttr, tapDm){
   // v254e: رسالة الأتمتة الجاية من السيرفر (uid=app و bot=true و kind=bless) كانت بتترسم كرسالة عادية
   // فكانت تظهر مرتين: نسخة محلية خضراء + نسخة «قديمة غير موثقة». بقت تترسم بنفس شكل النسخة المحلية.
   // رسالة الأتمتة الحقيقية: uid=app + bot=true + kind=bless + معرّف بيبدأ بـbless_
-  var bot = LOCAL_MONITOR_MESSAGES.has(m) || (m.uid==='app' && m.bot===true && (m.kind||'')==='bless' && /^bless_/.test(String(m.id||''))),
+  // رسالة أتمتة حقيقية: رد المساعد (bless_) أو إشعار الأذان (adhan_) ببصمتهم ومعرّفهم الثابت.
+  var autoReal = m.uid==='app' && m.bot===true && (((m.kind||'')==='bless' && /^bless_/.test(String(m.id||''))) || ((m.kind||'')==='adhan' && /^adhan_/.test(String(m.id||''))));
+  var bot = LOCAL_MONITOR_MESSAGES.has(m) || autoReal,
       trustedReply=m.monitorVerified===true, kind = m.kind || 'text';
   var body;
   if (kind==='sticker'){
@@ -2572,7 +2574,7 @@ function openMonitorRoom(){
 }
 function sendMonitorText(){
   var m=MON_ROOM, token=liveTok(), input=$('monitorText'), btn=$('monitorSend');
-  if (!m || !m.target || !input || S.role!=='manager' || m.busy) return;
+  if (!m || !m.target || !input || (S.role!=='manager' && S.role!=='owner') || m.busy) return;
   var text=input.value.trimEnd(); if (!text) return;
   m.busy=true; if(btn) btn.disabled=true;
   function finish(error){

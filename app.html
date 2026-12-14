@@ -1466,7 +1466,9 @@ function msgHtml(m, me, delAttr, tapDm){
   // v254e: رسالة الأتمتة الجاية من السيرفر (uid=app و bot=true و kind=bless) كانت بتترسم كرسالة عادية
   // فكانت تظهر مرتين: نسخة محلية خضراء + نسخة «قديمة غير موثقة». بقت تترسم بنفس شكل النسخة المحلية.
   // رسالة الأتمتة الحقيقية: uid=app + bot=true + kind=bless + معرّف بيبدأ بـbless_
-  var bot = LOCAL_MONITOR_MESSAGES.has(m) || (m.uid==='app' && m.bot===true && (m.kind||'')==='bless' && /^bless_/.test(String(m.id||''))),
+  // رسالة أتمتة حقيقية: رد المساعد (bless_) أو إشعار الأذان (adhan_) ببصمتهم ومعرّفهم الثابت.
+  var autoReal = m.uid==='app' && m.bot===true && (((m.kind||'')==='bless' && /^bless_/.test(String(m.id||''))) || ((m.kind||'')==='adhan' && /^adhan_/.test(String(m.id||''))));
+  var bot = LOCAL_MONITOR_MESSAGES.has(m) || autoReal,
       trustedReply=m.monitorVerified===true, kind = m.kind || 'text';
   var body;
   if (kind==='sticker'){
@@ -2555,7 +2557,7 @@ function openMonitorRoom(){
 }
 function sendMonitorText(){
   var m=MON_ROOM, token=liveTok(), input=$('monitorText'), btn=$('monitorSend');
-  if (!m || !m.target || !input || S.role!=='manager' || m.busy) return;
+  if (!m || !m.target || !input || (S.role!=='manager' && S.role!=='owner') || m.busy) return;
   var text=input.value.trimEnd(); if (!text) return;
   m.busy=true; if(btn) btn.disabled=true;
   function finish(error){
