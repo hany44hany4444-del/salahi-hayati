@@ -441,7 +441,7 @@
         if (!out) out = txt;
         out = out.replace(/\s+/g, ' ').trim();
         // v256: النص النهائي والكتابة بقوا في الوركر — العميل مابقاش يكتب باسم المراقب
-        return monitorReplyPost(gid, {mode:'confirm', prayer:prayer, dayNum:dayNum})
+        return monitorReplyPost(gid, {mode:'confirm', prayer:prayer})
           .then(function(r){ return r && r.ok ? 1 : 0 }).catch(function(){ return 0 });
       });
     }).catch(function(){ return 0 });
@@ -1009,10 +1009,9 @@
     var u = (auth.currentUser) || null;
     if (!u || typeof u.getIdToken!=='function') return Promise.resolve({ok:false,error:'no-session'});
     return u.getIdToken().then(function(tk){
+      // v260: الوركر بيحسب اليوم بنفسه. الوقت الوحيد اللي بيتبعت هو وقت الصلاة الرسمي لرسالة الأذان.
       var body = {groupId:gid, mode:payload.mode, prayer:payload.prayer};
-      if (payload.hm) body.hm = payload.hm;
-      if (payload.minutes!=null) body.minutes = payload.minutes;
-      if (payload.dayNum!=null) body.dayNum = payload.dayNum;
+      if (payload.at) body.at = payload.at;
       return fetch(String(ep)+'/monitorReply', {method:'POST', headers:{'Content-Type':'application/json','Authorization':'Bearer '+tk},
         body:JSON.stringify({data:body})}).then(function(r){ return r.json().catch(function(){ return {result:{ok:false}} }) })
         .then(function(j){ var out=(j&&j.result)||{}; return {ok:!!out.ok, text:out.text||'', error:out.error||''} });
@@ -2780,7 +2779,7 @@
           var dayNum = parseInt(String(day).replace(/-/g,''), 10) || 0;
           // v257: إشعار الأذان بقى بيتكتب من الوركر بحساب الخدمة — العميل بيبعت الصلاة ووقتها بس
           return Promise.all(due.map(function(k){
-            return monitorReplyPost(gid, {mode:'adhan', prayer:k})
+            return monitorReplyPost(gid, {mode:'adhan', prayer:k, at:t[k]})
               .then(function(r){ return r && r.ok ? 1 : 0 }).catch(function(){ return 0 });
           })).then(function(a){ return {ok:true, posted:a.reduce(function(x,y){return x+y},0)} });
         });

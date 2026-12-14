@@ -44,8 +44,8 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
         if(keys.length!==4||typeof p.groupId!=='string'||typeof p.fileName!=='string'||typeof p.mimeType!=='string'||typeof p.dataBase64!=='string')return response({ok:false},400);
       } else if(isReply){
         // رد المراقب: العميل بيبعت حقائق بس، والنص بيتكوّن هنا، والكتابة بمفتاح الخدمة
-        const allowed=['groupId','mode','prayer'];
-        if(!keys.every(k=>allowed.includes(k))||typeof p.groupId!=='string'||typeof p.mode!=='string')return response({ok:false},400);
+        // v260: المفاتيح الزيادة بتتطنّش بدل ما ترفض الطلب
+        if(typeof p.groupId!=='string'||typeof p.mode!=='string')return response({ok:false},400);
       } else if(isUnderstand){
         if(keys.length!==2||typeof p.groupId!=='string'||typeof p.text!=='string')return response({ok:false},400);
       } else if(keys.length!==2||typeof p.groupId!=='string'||typeof p.criteria!=='string')return response({ok:false},400);
@@ -75,20 +75,22 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
           const tpl=(gdoc.data()||{}).templates||{};
           const list=(Array.isArray(tpl[pk])?tpl[pk]:[]).map(x=>String(x||'').replace(/\s+/g,' ').trim()).filter(Boolean);
           const text=(list.length?list[cairo.dayNum%list.length]:('حان وقت صلاة '+PRAYER_AR[pk]+' - صلّي وسجّل')).slice(0,300);
+          // وقت الرسالة = وقت الصلاة نفسه. لازم HH:MM وقريب من ساعة السيرفر (±٣ ساعات)
+          const at=String(p.at||'');
+          if(!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(at))return response({ok:false,error:'time'},400);
+          const toMin=x=>Number(x.slice(0,2))*60+Number(x.slice(3,5));
+          const diff=Math.abs(toMin(at)-toMin(cairo.hm));
+          if(Math.min(diff,1440-diff)>180)return response({ok:false,error:'time'},400);
           const aid='adhan_'+pk+'_'+cairo.day;
           const exist=await db.doc('groups/'+p.groupId+'/chat/'+aid).get();
           if(exist.exists)return response({ok:true,text,skipped:'already'});
           await db.doc('groups/'+p.groupId+'/chat/'+aid).set({
             uid:'app',bot:true,kind:'adhan',prayer:pk,day:cairo.day,name:'صلاتي حياتي',
-            text,time:cairo.hm,ts:Date.now(),via:'worker'
+            text,time:at,ts:Date.now(),via:'worker'
           });
           return response({ok:true,text});
         }
         if(p.mode!=='confirm')return response({ok:false,error:'mode'},400);
-        const limPath='groups/'+p.groupId+'/monitorReplyLimit/'+sub+'_'+cairo.day+'_'+pk;
-        const lim=await db.doc(limPath).get();
-        const used=Number((lim.exists&&(lim.data()||{}).n)||0);
-        if(used>=3)return response({ok:false,error:'rate-limited'},429);
         let childName='';
         const cid=String(m.childId||'');
         if(cid){
@@ -99,12 +101,24 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
         if(!out.ok)return response({ok:false,error:out.error},400);
         const log=await db.doc('groups/'+p.groupId+'/log/'+sub+'_'+cairo.day+'_'+pk).get();
         if(!log.exists)return response({ok:false,error:'no-log'},409);
+        const limPath='groups/'+p.groupId+'/monitorReplyLimit/'+sub+'_'+cairo.day+'_'+pk;
+        // v260: الزيادة على العدّاد في معاملة واحدة
+        try{
+          await db.runTransaction(async tx=>{
+            const snap=await tx.get(db.doc(limPath));
+            const n=Number((snap.exists&&(snap.data()||{}).n)||0);
+            if(n>=3) throw new Error('rate-limited');
+            tx.set(db.doc(limPath),{n:n+1,day:cairo.day,prayer:pk});
+          });
+        }catch(e){
+          if(String(e&&e.message)==='rate-limited')return response({ok:false,error:'rate-limited'},429);
+          throw e;
+        }
         const id='bless_'+sub+'_'+cairo.day+'_'+pk+'_'+Math.random().toString(36).slice(2,10);
         await db.doc('groups/'+p.groupId+'/chat/'+id).set({
           uid:'app',bot:true,kind:'bless',name:'مراقب',text:out.text,
           time:cairo.hm,ts:Date.now(),child:sub,childName,prayer:pk,via:'worker'
         });
-        await db.doc(limPath).set({n:used+1,day:cairo.day,prayer:pk});
         return response({ok:true,text:out.text});
       }
       if(isFile){

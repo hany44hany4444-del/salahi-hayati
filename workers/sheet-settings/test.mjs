@@ -170,9 +170,15 @@ import {compose} from './monitor-reply.mjs';
   const kids={docs:[{data:()=>({uid:'u_kid',name:'يوسف'})}]};
   const fakeConnect=()=>({
     doc:(path)=>({
+      path,
       get:async()=>({exists:Object.prototype.hasOwnProperty.call(store,path),data:()=>store[path]}),
       set:async(data)=>{writes.push({path,data});store[path]=data}
-    })
+    }),
+    runTransaction:async(fn)=>{
+      const tx={get:async(ref)=>({exists:Object.prototype.hasOwnProperty.call(store,ref.path),data:()=>store[ref.path]}),
+                set:(ref,data)=>{writes.push({path:ref.path,data});store[ref.path]=data}};
+      return fn(tx);
+    }
   });
   const env={FIRESTORE_PROJECT:'demo-proj',FIREBASE_WEB_KEY:'k',ENABLE_SHEET_SETTINGS:'true',CLIENT_ORIGINS:'https://app.example'};
   const w=createWorker({uid:async()=>'u_kid',token:async()=>'tok',connect:fakeConnect});
@@ -180,6 +186,7 @@ import {compose} from './monitor-reply.mjs';
     const req=new Request('https://w.example/monitorReply',{method:'POST',headers:{'Origin':'https://app.example','Content-Type':'application/json'},body:JSON.stringify({data:body})});
     const res=await w.fetch(req,env); const j=await res.json().catch(()=>({})); return {status:res.status,result:j.result};
   };
+  const cairoHM=new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Cairo',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date());
   const ok=await call({groupId:'g1',mode:'confirm',prayer:'dhuhr'});
   if(ok.status!==200||!ok.result||!ok.result.ok) throw Error('monitorReply confirm failed: '+JSON.stringify(ok));
   if(ok.result.text!=='تقبل الله منك يا يوسف') throw Error('text: '+ok.result.text);
@@ -195,16 +202,23 @@ import {compose} from './monitor-reply.mjs';
   const badMode=await call({groupId:'g1',mode:'plain',prayer:'dhuhr',text:'نص من عندي'});
   if(badMode.status!==400||chatWrites.length!==1) throw Error('must refuse plain text: '+JSON.stringify(badMode));
   // صلاة مش من الخمس، أو مسار متداخل — لازم تترفض قبل أي كتابة
-  const badPrayer=await call({groupId:'g1',mode:'adhan',prayer:'nope'});
+  const badPrayer=await call({groupId:'g1',mode:'adhan',prayer:'nope',at:cairoHM});
   if(badPrayer.status!==400||chatWrites.length!==1) throw Error('must refuse bad prayer: '+JSON.stringify(badPrayer));
-  const slash=await call({groupId:'g1',mode:'adhan',prayer:'a/b'});
+  const slash=await call({groupId:'g1',mode:'adhan',prayer:'a/b',at:cairoHM});
   if(slash.status!==400||chatWrites.length!==1) throw Error('must refuse path prayer: '+JSON.stringify(slash));
-  const adhanOk=await call({groupId:'g1',mode:'adhan',prayer:'dhuhr'});
+  const adhanOk=await call({groupId:'g1',mode:'adhan',prayer:'dhuhr',at:cairoHM});
   if(adhanOk.status!==200||!adhanOk.result.ok) throw Error('adhan failed: '+JSON.stringify(adhanOk));
   const adhanRow=writes.filter(w=>w.path.indexOf('/chat/adhan_')>0).pop();
   if(adhanRow.path.indexOf('groups/g1/chat/adhan_dhuhr_')!==0) throw Error('adhan path: '+adhanRow.path);
   if(adhanRow.data.kind!=='adhan'||adhanRow.data.name!=='صلاتي حياتي') throw Error('adhan fields: '+JSON.stringify(adhanRow.data));
-  const badKeys=await call({groupId:'g1',mode:'confirm',prayer:'dhuhr',text:'x'});
-  if(badKeys.status!==400) throw Error('must refuse extra keys: '+JSON.stringify(badKeys));
+  if(adhanRow.data.time!==cairoHM) throw Error('adhan time must be the prayer time: '+adhanRow.data.time);
+  const farTime=await call({groupId:'g1',mode:'adhan',prayer:'asr',at:'03:00'});
+  if(farTime.status!==400) throw Error('must refuse a far prayer time: '+JSON.stringify(farTime));
+  const clientShape=await call({groupId:'g1',mode:'confirm',prayer:'dhuhr',dayNum:20261214,hm:'12:00',minutes:3,text:'x'});
+  if(clientShape.status!==200||!clientShape.result.ok) throw Error('client-shaped body must pass: '+JSON.stringify(clientShape));
+  await call({groupId:'g1',mode:'confirm',prayer:'dhuhr'});
+  await call({groupId:'g1',mode:'confirm',prayer:'dhuhr'});
+  const fourth=await call({groupId:'g1',mode:'confirm',prayer:'dhuhr'});
+  if(fourth.status!==429) throw Error('rate limit must kick in after 3: '+JSON.stringify(fourth));
   console.log('monitor reply route: ok');
 }

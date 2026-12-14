@@ -33,7 +33,7 @@ const Cloud=global.Cloud;
   // ٢) qaPost: الـlog بيستخدم pk مش k (k مش موجودة هناك)
   const qp=CLOUD.slice(CLOUD.indexOf('function qaPost('), CLOUD.indexOf('function qaAnswerAndPost('));
   // v256: qaPost مابقاش بيكتب في Firestore — بيسلّم للوركر
-  ok('qaPost بيسلّم الكتابة للوركر ومابيكتبش بنفسه', /monitorReplyPost\(gid, payload\)/.test(qp) && !/collection\('chat'\)/.test(qp), qp.slice(0,200));
+  ok('qaPost محلي: مابيكتبش ومابيبعتش', !/collection\('chat'\)/.test(qp) && !/monitorReplyPost/.test(qp) && /Promise\.resolve\(false\)/.test(qp), qp.slice(0,200));
 
   // ٣) زر «اسمع تسجيلي» في viewHome بيتشرط بوجود صوت
   const vh=APP.slice(APP.indexOf('function viewHome()'), APP.indexOf('function viewHome()')+3000);
