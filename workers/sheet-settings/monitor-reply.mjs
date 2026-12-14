@@ -34,15 +34,5 @@ export function compose(input) {
     return text ? {ok: true, text} : {ok: false, error: 'text'};
   }
 
-  const hm = String((input && input.hm) || '');
-  if (!HM.test(hm)) return {ok: false, error: 'time'};
-
-  if (mode === 'before') {
-    const minutes = Number(input.minutes);
-    if (!Number.isInteger(minutes) || minutes < 0 || minutes > 600) return {ok: false, error: 'minutes'};
-    return {ok: true, text: 'فاضل على ' + ar + ' ' + minutes + ' دقايق (الساعة ' + hm + ').'};
-  }
-  if (mode === 'after') return {ok: true, text: ar + ' دخل الساعة ' + hm + '.'};
-  if (mode === 'passed') return {ok: true, text: 'وقت ' + ar + ' عدّى، كان ' + hm + '.'};
   return {ok: false, error: 'mode'};
 }

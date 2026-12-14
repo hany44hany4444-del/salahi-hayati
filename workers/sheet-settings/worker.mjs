@@ -44,7 +44,7 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
         if(keys.length!==4||typeof p.groupId!=='string'||typeof p.fileName!=='string'||typeof p.mimeType!=='string'||typeof p.dataBase64!=='string')return response({ok:false},400);
       } else if(isReply){
         // رد المراقب: العميل بيبعت حقائق بس، والنص بيتكوّن هنا، والكتابة بمفتاح الخدمة
-        const allowed=['groupId','mode','prayer','hm','minutes','dayNum'];
+        const allowed=['groupId','mode','prayer'];
         if(!keys.every(k=>allowed.includes(k))||typeof p.groupId!=='string'||typeof p.mode!=='string')return response({ok:false},400);
       } else if(isUnderstand){
         if(keys.length!==2||typeof p.groupId!=='string'||typeof p.text!=='string')return response({ok:false},400);
@@ -71,8 +71,7 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
         const cairo=cairoParts(Date.now());
         const pk=String(p.prayer);
         if(p.mode==='adhan'){
-          // إشعار الأذان: النص من قوالب الجروب، والمعرّف ثابت لكل صلاة/يوم (مايتكررش)
-          if(!/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(String(p.hm||'')))return response({ok:false,error:'time'},400);
+          // وقت الرسالة من ساعة السيرفر (توقيت القاهرة) — مش من العميل
           const tpl=(gdoc.data()||{}).templates||{};
           const list=(Array.isArray(tpl[pk])?tpl[pk]:[]).map(x=>String(x||'').replace(/\s+/g,' ').trim()).filter(Boolean);
           const text=(list.length?list[cairo.dayNum%list.length]:('حان وقت صلاة '+PRAYER_AR[pk]+' - صلّي وسجّل')).slice(0,300);
@@ -81,28 +80,31 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
           if(exist.exists)return response({ok:true,text,skipped:'already'});
           await db.doc('groups/'+p.groupId+'/chat/'+aid).set({
             uid:'app',bot:true,kind:'adhan',prayer:pk,day:cairo.day,name:'صلاتي حياتي',
-            text,time:String(p.hm),ts:Date.now(),via:'worker'
+            text,time:cairo.hm,ts:Date.now(),via:'worker'
           });
           return response({ok:true,text});
         }
-        // الاسم من سجل الطفل عند المشرف (groups/{gid}/children)، مش من حقل بيعدّله الطفل
+        if(p.mode!=='confirm')return response({ok:false,error:'mode'},400);
+        const limPath='groups/'+p.groupId+'/monitorReplyLimit/'+sub+'_'+cairo.day+'_'+pk;
+        const lim=await db.doc(limPath).get();
+        const used=Number((lim.exists&&(lim.data()||{}).n)||0);
+        if(used>=3)return response({ok:false,error:'rate-limited'},429);
         let childName='';
-        const kids=await db.collection('groups/'+p.groupId+'/children').limit(200).get();
-        const kid=(kids.docs||[]).find(d=>String((d.data()||{}).uid||'')===sub);
-        if(kid) childName=String((kid.data()||{}).name||'').slice(0,40);
-        const out=compose({mode:p.mode,prayer:p.prayer,name:childName,hm:p.hm,minutes:p.minutes,dayNum:cairo.dayNum,texts:bless.texts});
-        if(!out.ok)return response({ok:false,error:out.error},400);
-        // «تقبل الله منك» ما تتكتبش غير لو فيه سجل صلاة فعلي للطفل النهاردة
-        if(p.mode==='confirm'){
-          const log=await db.doc('groups/'+p.groupId+'/log/'+sub+'_'+cairo.day+'_'+pk).get();
-          if(!log.exists)return response({ok:false,error:'no-log'},409);
+        const cid=String(m.childId||'');
+        if(cid){
+          const kid=await db.doc('groups/'+p.groupId+'/children/'+cid).get();
+          if(kid.exists) childName=String((kid.data()||{}).name||'').slice(0,40);
         }
+        const out=compose({mode:'confirm',prayer:pk,name:childName,dayNum:cairo.dayNum,texts:bless.texts});
+        if(!out.ok)return response({ok:false,error:out.error},400);
+        const log=await db.doc('groups/'+p.groupId+'/log/'+sub+'_'+cairo.day+'_'+pk).get();
+        if(!log.exists)return response({ok:false,error:'no-log'},409);
         const id='bless_'+sub+'_'+cairo.day+'_'+pk+'_'+Math.random().toString(36).slice(2,10);
         await db.doc('groups/'+p.groupId+'/chat/'+id).set({
           uid:'app',bot:true,kind:'bless',name:'مراقب',text:out.text,
-          time:cairo.hm,
-          ts:Date.now(),child:sub,childName,prayer:pk,via:'worker'
+          time:cairo.hm,ts:Date.now(),child:sub,childName,prayer:pk,via:'worker'
         });
+        await db.doc(limPath).set({n:used+1,day:cairo.day,prayer:pk});
         return response({ok:true,text:out.text});
       }
       if(isFile){

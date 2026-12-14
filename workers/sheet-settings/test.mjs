@@ -150,13 +150,10 @@ import {compose} from './monitor-reply.mjs';
   if(!c1.ok||c1.text!=='تقبل الله منك يا يوسف') throw Error('confirm compose: '+JSON.stringify(c1));
   const c2=compose({mode:'confirm',prayer:'fajr',name:'يوسف',dayNum:0,texts:[]});
   if(!c2.ok||c2.text.indexOf('{name}')>=0) throw Error('default text: '+JSON.stringify(c2));
-  const c3=compose({mode:'before',prayer:'asr',hm:'14:37',minutes:3});
-  if(!c3.ok||c3.text!=='فاضل على العصر 3 دقايق (الساعة 14:37).') throw Error('before: '+JSON.stringify(c3));
-  const c4=compose({mode:'after',prayer:'asr',hm:'14:37'});
-  if(!c4.ok||c4.text!=='العصر دخل الساعة 14:37.') throw Error('after: '+JSON.stringify(c4));
-  const c5=compose({mode:'passed',prayer:'asr',hm:'14:37'});
-  if(!c5.ok||c5.text!=='وقت العصر عدّى، كان 14:37.') throw Error('passed: '+JSON.stringify(c5));
-  for(const bad of [{mode:'plain',prayer:'asr',text:'نص من عندي'},{mode:'before',prayer:'asr',hm:'99:99',minutes:1},{mode:'confirm',prayer:'nope'},{mode:'before',prayer:'asr',hm:'14:37',minutes:-1}]){
+  // v259: المواعيد بقت محلية — الوركر بيقبل confirm بس، ومفيش وقت من العميل
+  for(const bad of [{mode:'before',prayer:'asr',hm:'14:37',minutes:3},{mode:'after',prayer:'asr',hm:'14:37'},
+                    {mode:'passed',prayer:'asr',hm:'14:37'},{mode:'plain',prayer:'asr',text:'نص'},
+                    {mode:'confirm',prayer:'nope'},{mode:'confirm',prayer:'a/b'}]){
     if(compose(bad).ok) throw Error('must reject: '+JSON.stringify(bad));
   }
   console.log('monitor reply compose: ok');
@@ -165,7 +162,8 @@ import {compose} from './monitor-reply.mjs';
 /* ---- v257: مسار /monitorReply نفسه (مش compose بس) ---- */
 {
   const writes=[]; const store={
-    'members/u_kid':{role:'child',name:'يوسف',groupId:'g1'},
+    'members/u_kid':{role:'child',name:'يوسف',groupId:'g1',childId:'c1'},
+    'groups/g1/children/c1':{name:'يوسف',uid:'u_kid'},
     'groups/g1':{name:'جروب',bless:{texts:['تقبل الله منك يا {name}']}},
     'groups/g1/log/u_kid_2026-12-14_dhuhr':{prayer:'dhuhr'}
   };
@@ -173,9 +171,8 @@ import {compose} from './monitor-reply.mjs';
   const fakeConnect=()=>({
     doc:(path)=>({
       get:async()=>({exists:Object.prototype.hasOwnProperty.call(store,path),data:()=>store[path]}),
-      set:async(data)=>{writes.push({path,data})}
-    }),
-    collection:()=>({limit:()=>({get:async()=>kids})})
+      set:async(data)=>{writes.push({path,data});store[path]=data}
+    })
   });
   const env={FIRESTORE_PROJECT:'demo-proj',FIREBASE_WEB_KEY:'k',ENABLE_SHEET_SETTINGS:'true',CLIENT_ORIGINS:'https://app.example'};
   const w=createWorker({uid:async()=>'u_kid',token:async()=>'tok',connect:fakeConnect});
@@ -186,22 +183,25 @@ import {compose} from './monitor-reply.mjs';
   const ok=await call({groupId:'g1',mode:'confirm',prayer:'dhuhr'});
   if(ok.status!==200||!ok.result||!ok.result.ok) throw Error('monitorReply confirm failed: '+JSON.stringify(ok));
   if(ok.result.text!=='تقبل الله منك يا يوسف') throw Error('text: '+ok.result.text);
-  if(writes.length!==1) throw Error('expected one write, got '+writes.length);
-  const row=writes[0];
+  const chatWrites=writes.filter(w=>w.path.indexOf('/chat/')>0);
+  const limWrites=writes.filter(w=>w.path.indexOf('/monitorReplyLimit/')>0);
+  if(chatWrites.length!==1||limWrites.length!==1) throw Error('expected chat + limit write, got '+JSON.stringify(writes.map(w=>w.path)));
+  const row=chatWrites[0];
+  if(limWrites[0].data.n!==1) throw Error('limit counter: '+JSON.stringify(limWrites[0].data));
   if(row.path.indexOf('groups/g1/chat/bless_u_kid_')!==0) throw Error('path: '+row.path);
   if(row.data.uid!=='app'||row.data.bot!==true||row.data.via!=='worker'||row.data.child!=='u_kid') throw Error('row fields: '+JSON.stringify(row.data));
   const noLog=await call({groupId:'g1',mode:'confirm',prayer:'asr'});
-  if(noLog.status!==409||writes.length!==1) throw Error('must refuse without a prayer log: '+JSON.stringify(noLog));
+  if(noLog.status!==409||chatWrites.length!==1) throw Error('must refuse without a prayer log: '+JSON.stringify(noLog));
   const badMode=await call({groupId:'g1',mode:'plain',prayer:'dhuhr',text:'نص من عندي'});
-  if(badMode.status!==400||writes.length!==1) throw Error('must refuse plain text: '+JSON.stringify(badMode));
+  if(badMode.status!==400||chatWrites.length!==1) throw Error('must refuse plain text: '+JSON.stringify(badMode));
   // صلاة مش من الخمس، أو مسار متداخل — لازم تترفض قبل أي كتابة
-  const badPrayer=await call({groupId:'g1',mode:'adhan',prayer:'nope',hm:'12:00'});
-  if(badPrayer.status!==400||writes.length!==1) throw Error('must refuse bad prayer: '+JSON.stringify(badPrayer));
-  const slash=await call({groupId:'g1',mode:'adhan',prayer:'a/b',hm:'12:00'});
-  if(slash.status!==400||writes.length!==1) throw Error('must refuse path prayer: '+JSON.stringify(slash));
-  const adhanOk=await call({groupId:'g1',mode:'adhan',prayer:'dhuhr',hm:'11:47'});
+  const badPrayer=await call({groupId:'g1',mode:'adhan',prayer:'nope'});
+  if(badPrayer.status!==400||chatWrites.length!==1) throw Error('must refuse bad prayer: '+JSON.stringify(badPrayer));
+  const slash=await call({groupId:'g1',mode:'adhan',prayer:'a/b'});
+  if(slash.status!==400||chatWrites.length!==1) throw Error('must refuse path prayer: '+JSON.stringify(slash));
+  const adhanOk=await call({groupId:'g1',mode:'adhan',prayer:'dhuhr'});
   if(adhanOk.status!==200||!adhanOk.result.ok) throw Error('adhan failed: '+JSON.stringify(adhanOk));
-  const adhanRow=writes[writes.length-1];
+  const adhanRow=writes.filter(w=>w.path.indexOf('/chat/adhan_')>0).pop();
   if(adhanRow.path.indexOf('groups/g1/chat/adhan_dhuhr_')!==0) throw Error('adhan path: '+adhanRow.path);
   if(adhanRow.data.kind!=='adhan'||adhanRow.data.name!=='صلاتي حياتي') throw Error('adhan fields: '+JSON.stringify(adhanRow.data));
   const badKeys=await call({groupId:'g1',mode:'confirm',prayer:'dhuhr',text:'x'});

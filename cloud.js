@@ -1020,19 +1020,8 @@
   }
   /* ---------- الرد الآلي على السؤال: بيتكتب هنا، مش من الموديل ---------- */
   function qaPost(gid, m, uid, prayer, text){
-    var pk = (QA_KEYS.indexOf(String(prayer))>=0) ? String(prayer) : 'fajr';
-    var t = String(text||'').replace(/\s+/g,' ').trim();
-    // الردود المسموح حفظها هي التلاتة اللي الوركر بيكوّنها من حقائق. أي نص تاني بيفضل محلي بس.
-    var before = /^فاضل على (الفجر|الظهر|العصر|المغرب|العشاء) (\d{1,3}) دقايق \(الساعة ([0-2]\d:[0-5]\d)\)\.$/.exec(t);
-    var after  = /^(الفجر|الظهر|العصر|المغرب|العشاء) دخل الساعة ([0-2]\d:[0-5]\d)\.$/.exec(t);
-    var passed = /^وقت (الفجر|الظهر|العصر|المغرب|العشاء) عدّى، كان ([0-2]\d:[0-5]\d)\.$/.exec(t);
-    var payload = null;
-    if (before) payload = {mode:'before', prayer:pk, hm:before[3], minutes:Number(before[2])};
-    else if (after) payload = {mode:'after', prayer:pk, hm:after[2]};
-    else if (passed) payload = {mode:'passed', prayer:pk, hm:passed[2]};
-    if (!payload) return Promise.resolve(false);
-    return monitorReplyPost(gid, payload).then(function(r){ return !!r.ok })
-      .catch(function(){ return false });
+    // v259: ردود المواعيد محلية على الجهاز — الوركر ما بياخدش وقت ولا أرقام من العميل
+    return Promise.resolve(false);
   }
   function qaAnswerAndPost(gid, m, uid, it, t, hm){
     var needTom = (it.day==='tomorrow') || (it.qkind==='next');
@@ -2791,7 +2780,7 @@
           var dayNum = parseInt(String(day).replace(/-/g,''), 10) || 0;
           // v257: إشعار الأذان بقى بيتكتب من الوركر بحساب الخدمة — العميل بيبعت الصلاة ووقتها بس
           return Promise.all(due.map(function(k){
-            return monitorReplyPost(gid, {mode:'adhan', prayer:k, hm:t[k]})
+            return monitorReplyPost(gid, {mode:'adhan', prayer:k})
               .then(function(r){ return r && r.ok ? 1 : 0 }).catch(function(){ return 0 });
           })).then(function(a){ return {ok:true, posted:a.reduce(function(x,y){return x+y},0)} });
         });
