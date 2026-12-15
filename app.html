@@ -2656,7 +2656,9 @@ function monSend(kind, payload){
       text:local.text, media:local.media, fname:local.fname, ts:local.ts, seen:[local.uid]}]);
     m.pending=(m.pending||[]).filter(function(p){ return p!==local });
     if (local.ts>(m.last||0)) m.last=local.ts;
-    if (kind==='text'){ m.draft=''; monAskMonitor(local.id); }
+    if (kind==='text') m.draft='';
+    // أي رسالة (نص أو ملف/صورة) بتفتح رد المراقب — الملف بيتحط في سياق الموديل وقتها
+    monAskMonitor(local.id);
     monCacheSave(m); render(); monLoad(false);
   }).catch(function(e){
     m.busy=false; local.err=(e&&e.message)||'مبعتتش'; m.err=local.err; render();

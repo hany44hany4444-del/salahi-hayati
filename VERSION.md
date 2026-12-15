@@ -4,7 +4,7 @@
 
 | ملف | SHA-256 |
 |---|---|
-| `app.html` | 639c5d0e4ab9bd52b85e83bde9f1e07353d55b4440dd502baf43e55455533fe4 |
+| `app.html` | fdc2832fbaf150b4aa9c178043d60dbedf286a0ac7c7ec8cccdd88278b942648 |
 | `cloud.js` | dd4b8e89576c3a29de421013f6e52007e054b309a0ea93c2069d693a865bd1be |
 | `firestore.rules` | 53b7c40aab325060f4425cf0b24088dad3bc86871d9816b1ecc0b60a838bb397 |
 | `workers/sheet-settings/worker.mjs` | 90aab681eae92e35b19e2a04ad95d3342a0b131a7c404dc4cf5e3d415d3dba64 |

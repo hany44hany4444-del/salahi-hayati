@@ -503,7 +503,7 @@
 <div class="sheet" id="sheet"><div class="sheet-in" id="sheetIn"></div></div>
 <div class="toast" id="toast"></div>
 
-<meta name="app-source" content="sha256-639c5d0e4ab9bd52b85e83bde9f1e07353d55b4440dd502baf43e55455533fe4">
+<meta name="app-source" content="sha256-fdc2832fbaf150b4aa9c178043d60dbedf286a0ac7c7ec8cccdd88278b942648">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -2673,7 +2673,9 @@ function monSend(kind, payload){
       text:local.text, media:local.media, fname:local.fname, ts:local.ts, seen:[local.uid]}]);
     m.pending=(m.pending||[]).filter(function(p){ return p!==local });
     if (local.ts>(m.last||0)) m.last=local.ts;
-    if (kind==='text'){ m.draft=''; monAskMonitor(local.id); }
+    if (kind==='text') m.draft='';
+    // أي رسالة (نص أو ملف/صورة) بتفتح رد المراقب — الملف بيتحط في سياق الموديل وقتها
+    monAskMonitor(local.id);
     monCacheSave(m); render(); monLoad(false);
   }).catch(function(e){
     m.busy=false; local.err=(e&&e.message)||'مبعتتش'; m.err=local.err; render();
