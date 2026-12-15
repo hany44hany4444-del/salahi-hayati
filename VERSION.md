@@ -11,7 +11,7 @@
 | `workers/sheet-settings/worker.mjs` | 90aab681eae92e35b19e2a04ad95d3342a0b131a7c404dc4cf5e3d415d3dba64 |
 | `workers/sheet-settings/monitor-chat.mjs` | 4f5c40132918a8d7dd9f9faf03337d7cf921789a5e2759f3a5b81dc2c57118f2 |
 | `workers/sheet-settings/monitor-chat.test.mjs` | fdc1ef794d197d5e94c3188dcdfab59761dc88afee006dd61cab5c314c7f3a55 |
-| `workers/sheet-settings/test.mjs` | b9ade9809f087dd1845eec09d8a474cb9e2648d3f7a3966419d5df7782b9ce19 |
+| `workers/sheet-settings/test.mjs` | 972ee1c182e1f364ff6fc7b070b525d7eaccf2c6cd0b65e77c079edf7c1a9006 |
 | `version.json` | 90e15934b979b8e5730d733103c15f626681a58ce5107032608a52ed3860fc37 |
 
 ## قاعدة الإفراج
