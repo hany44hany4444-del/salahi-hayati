@@ -3656,10 +3656,19 @@
   /* ===== غرفة التلقين القديمة: قراءة بصفحات، للمالك/المدير بس (للترحيل) ===== */
   var MON_PAGE = 25;
   function monTs(v){ return (v && typeof v.toMillis==='function') ? v.toMillis() : (Number(v)||0) }
+  // الغرفة القديمة كانت monitorInbox/<uid حساب المراقب القديم>. الuid ده لسه محفوظ في
+  // monitorSettings/active، فبنقراه بدل ما نخمّن مسار.
+  function legacyInboxUid(){
+    return monitorConfigRef().get({source:'server'}).then(function(d){
+      var u=String((d && d.exists && (d.data()||{}).uid) || 'app');
+      return u.indexOf('/')===-1 ? u : 'app';
+    }).catch(function(){ return 'app' });
+  }
   Cloud.readMonitorInstructions = function(arg){
-    var target=String((arg&&arg.monitorUid)||'app'), before=Number((arg&&arg.before)||0);
-    if (target.indexOf('/')!==-1) return Promise.resolve({ok:false,error:'مش مسموح'});
+    var before=Number((arg&&arg.before)||0);
     return monitorSession(arg,'manager',function(uid,current){
+      return legacyInboxUid().then(function(target){
+        current();
       // صفحة أقدم: شرط على نفس الحقل اللي بنرتب بيه (مجال واحد، مفيش فهرس مركّب مطلوب)
       var q=monitorInbox(target);
       if (before>0) q=q.where('createdAt','<',new Date(before));
@@ -3670,6 +3679,7 @@
         s.forEach(function(d){ var v=d.data()||{}; rows.push({id:d.id,senderUid:v.senderUid,text:v.text,createdAt:v.createdAt,ts:monTs(v.createdAt)}); });
         var last=rows.length?rows[rows.length-1].ts:0;
         return {ok:true,instructions:rows,nextCursor:last,hasMore:rows.length===MON_PAGE};
+      });
       });
     });
   };
@@ -3761,7 +3771,9 @@
     return monitorSession(arg,'manager',function(uid,current){
       return memberOf(uid).then(function(m){
         var nm=String((m&&m.name)||''); if (nm==='مراقب' || nm==='المراقب') nm='عضو';
-        return monitorInbox(String((arg&&arg.monitorUid)||'app')).get({source:'server'}).then(function(s){
+        return legacyInboxUid().then(function(legacyUid){
+          return monitorInbox(legacyUid).get({source:'server'});
+        }).then(function(s){
           current();
           var docs=[]; s.forEach(function(d){ docs.push(d) });
           return monChatCol().get({source:'server'}).then(function(all){

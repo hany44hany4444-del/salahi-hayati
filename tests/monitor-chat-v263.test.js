@@ -63,6 +63,17 @@ const step=(name,fn)=>fn().then(()=>console.log('ok  -',name)).catch(e=>{console
     const ids=new Set(p1.instructions.map(x=>x.id));
     assert.equal(p2.instructions.some(x=>ids.has(x.id)),false,'الصفحتين بيتكرروا');
   });
+  await step('ترحيل: بيقرا مسار الغرفة القديمة من إعدادات المراقب مش من تخمين', async()=>{
+    // monitorSettings/active.uid = 'bot' (حساب المراقب القديم) → التعليمات في monitorInbox/bot
+    db.set('monitorSettings/active',{monitorId:'monitor',uid:'bot',permissions:{kids:false,supervisors:false}});
+    db.set('monitorInbox/bot/instructions/legacy1',{senderUid:'m1',text:'يا مراقب، تعليمة في المسار الصح',createdAt:900});
+    const r=await Cloud.monitorChatMigrate({...as('m1')});
+    assert.equal(r.ok,true);
+    assert.equal(!!db.get('monitorChat/mig_legacy1'),true,'مارحّلش من مسار المراقب القديم');
+    const read=await Cloud.readMonitorInstructions({...as('m1')});
+    assert.equal(read.ok,true);
+    assert.equal(read.instructions.some(x=>x.id==='legacy1'),true);
+  });
   await step('كود: مفيش قراءة واحدة بـlimit(50) تقطع التعليمات', async()=>{
     const c=fs.readFileSync(path.join(__dirname,'..','cloud.js'),'utf8');
     assert.equal(/orderBy\('createdAt','desc'\)\.limit\(50\)/.test(c),false);
