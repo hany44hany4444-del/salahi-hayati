@@ -1048,11 +1048,41 @@ function viewRoleMismatch(){
     '<button class="btn" id="chatRelogin" style="width:auto;padding:10px 26px">دخل تاني</button>'+
     '</div></div>';
 }
+// v263: استرجاع الجلسة الحية (Firebase Auth) قبل طلب دخول جديد.
+// مابيلمسش جلسة الطالب: الطالب ليه مسار الكود بتاعه، وبنرجع لشاشة الدخول زي ما هي.
+function restoreLiveSession(){
+  var uid='';
+  try{ uid=(window.Cloud && Cloud.currentUid && Cloud.currentUid()) || '' }catch(e){}
+  function backToLogin(){ S.sessionProbe='done'; S.view='login'; render() }
+  if (!uid){ backToLogin(); return }
+  API.call('whoAmI',{token:uid}).then(function(w){
+    var role=(w && w.ok) ? String(w.role||'') : '';
+    if (role==='owner' || role==='manager'){
+      S.sessionProbe='done';
+      S.adminToken=uid; S.role=role; S.adminName=(w&&w.name)||S.adminName||'';
+      S.roleChecked=false; S.loginMsg='';
+      try{ localStorage.setItem('salah_admin', JSON.stringify({token:uid, role:role, name:S.adminName})) }catch(e){}
+      S.view='adminHome'; render(); return;
+    }
+    backToLogin();
+  }).catch(backToLogin);
+}
 function render(){
   var app=$('app');
+  // الشات بيعيد الرسم كل ما يوصل جديد — بنحفظ المسودة قبل الرسم عشان الكتابة ماتضيعش
+  if (MON_ROOM && S.view==='monitorRoom'){ var _ta=$('monChatText'); if (_ta) MON_ROOM.draft=_ta.value }
+  if (S.view!=='monitorRoom') stopMonPoll();
   if (isAdminView(S.view) && !S.adminToken){
     var r0 = myRole();
     if (!(r0==='owner'||r0==='manager'||r0==='supervisor')) S.view = (r0==='child') ? 'home' : 'login';
+  }
+  // v263: قبل شاشة الدخول، بنجرّب جلسة Firebase الحية مرة واحدة على الجهاز.
+  // لو الجلسة موجودة ومنها دور إداري/مراقب، بندخل على طول — بدل ما نطلب منه يدخل تاني بلا داعي.
+  if (S.view==='login' && !S.adminToken && !S.token && S.sessionProbe!=='done' && S.sessionProbe!=='pending'){
+    S.sessionProbe='pending';
+    app.innerHTML = loadingHtml('بنتأكد من جلستك\u2026');
+    restoreLiveSession();
+    return;
   }
   // شاشة دورها مش مطابق للجلسة ماتترسمش خالص
   if (S.roleMismatch){ app.innerHTML = viewRoleMismatch(); return }
@@ -1081,7 +1111,6 @@ function render(){
   else if (S.view==='msgs')  app.innerHTML = viewMsgs();
   else if (S.view==='pmsgs') app.innerHTML = viewPMsgs();
   else if (S.view==='proom') app.innerHTML = viewPRoom();
-  else if (S.view==='monitorGroup') app.innerHTML = viewMonitorGroup();
   else if (S.view==='monitorRoom') app.innerHTML = viewMonitorRoom();
   else if (S.view==='adminHome') app.innerHTML = viewAdminHome();
   else if (S.view==='groups') app.innerHTML = viewGroups();
@@ -1120,8 +1149,8 @@ var P_ORDER=[['fajr','الفجر'],['dhuhr','الظهر'],['asr','العصر'],[
 function pbarNow(){
   var clock=window.Cloud&&Cloud.cairoClock ? Cloud.cairoClock() : null;
   var t=clock && PBAR.day===clock.day ? PBAR.t:null;
-  var title='الهيئة المصرية العامة للمساحة';
-  if (!t) return '<div class="pbar" id="pbar"><span>'+(PBAR.unavailable ? 'مواقيت '+title+' مش متاحة دلوقتي' : 'بنجيب مواقيت الهيئة…')+'</span></div>';
+  var title='مواقيت الصلاة';
+  if (!t) return '<div class="pbar" id="pbar"><span>'+(PBAR.unavailable ? title+' مش متاحة دلوقتي' : 'بنجيب '+title+'…')+'</span></div>';
   var mins=hmMin(clock.hm), next=null;
   for (var i=0;i<P_ORDER.length;i++){ if (hmMin(t[P_ORDER[i][0]])>mins){ next=P_ORDER[i]; break } }
   var detail=next ? 'التالية: '+next[1]+' '+arClock(t[next[0]]) :
@@ -1317,13 +1346,9 @@ function forceRelogin(msg){
 function viewLogin(){
   var isOwner = (S.loginRole==='owner');
   var roles = '<div style="display:flex;gap:6px;margin:0 0 14px">'+
-    roleBtn('student','طالب')+roleBtn('supervisor','مشرف')+roleBtn('manager','مدير مشرفين')+roleBtn('owner','المالك')+roleBtn('monitor','المراقب')+'</div>';
+    roleBtn('student','طالب')+roleBtn('supervisor','مشرف')+roleBtn('manager','مدير مشرفين')+roleBtn('owner','المالك')+'</div>';
   var body;
-  if (S.loginRole==='monitor'){
-    body='<h2>دخول المراقب</h2><input id="monitorEmail" type="email" placeholder="إيميل حساب المراقب" autocomplete="username">'+
-      '<input id="monitorPassword" type="password" placeholder="كلمة السر" autocomplete="current-password">'+
-      '<div id="loginMsg" role="status"></div><button class="btn" id="doMonitorLogin" type="button">دخول</button>';
-  } else if (isOwner){
+  if (isOwner){
     body = '<h2 style="font-size:20px;color:var(--green)">دخول المالك</h2>'+
       '<p class="lead">اسم المستخدم وكلمة السر اللي عملتهم أول مرة.</p>'+
       '<form id="ownerForm" autocomplete="on" novalidate style="margin:0">'+
@@ -1861,21 +1886,6 @@ function sheetModelUnderstand(txt, gid){
   }catch(e){ return Promise.resolve(null) }
 }
 
-function suggestMonitorReply(){
-  var g=MON_GROUP, ta=document.getElementById('monitorReplyText'); if(!g||!ta) return;
-  if(!window.MONITOR_REPLIES){ toast('القوالب مش محمّلة'); return }
-  var src=null, rows=g.rows||[];
-  for(var i=0;i<rows.length;i++){ if(rows[i].id===g.replyTo) src=rows[i] }
-  var ctx={};
-  try{
-    var day=(S.session&&S.session.today)||[], map={};
-    for(var j=0;j<day.length;j++){ if(day[j]&&day[j].key&&day[j].adhan) map[day[j].key]=day[j].adhan }
-    if(Object.keys(map).length) ctx.times=map;
-  }catch(e){}
-  var out=MONITOR_REPLIES.reply(src?(src.text||''):'', ctx);
-  ta.value=(out&&out.text)?out.text:'';
-  ta.focus();
-}
 function groupLabel(){
   var g=S.group;
   if(!g) return 'المجموعة';
@@ -2043,18 +2053,17 @@ var ROLE_AR3 = {owner:'المالك', manager:'مدير مشرفين', superviso
 function openCredSheet(){
   var old=$('credOv'); if (old) old.remove();
   var d=document.createElement('div'); d.id='credOv'; d.className='fwdov';
-  d.innerHTML='<div class="fwdsheet"><div class="fwdhead"><b>اعمل اسم مستخدم وكلمة سر</b><button type="button" class="fwd-x" id="crX">\u2715</button></div>'+
+  d.innerHTML='<div class="fwdsheet"><div class="fwdhead"><b>اعمل اسم مستخدم وكلمة سر</b></div>'+
     '<p class="hint" style="margin:0 2px 6px">ده بيخليك تدخل من أي جهاز من غير كود. الكود بيفضل لمرة واحدة.</p>'+
     '<input id="crUser" type="text" placeholder="اسم مستخدم (إنجليزي/أرقام)" autocapitalize="none" autocomplete="username" style="width:100%;box-sizing:border-box;border:1px solid #cfe0d6;border-radius:12px;padding:12px;font:inherit;font-size:16px;text-align:right">'+
-    '<div class="pw" style="margin-top:8px"><input id="crPass" type="password" placeholder="كلمة سر (٦ على الأقل)" autocomplete="new-password" style="width:100%;box-sizing:border-box;border:1px solid #cfe0d6;border-radius:12px;padding:12px;font:inherit;font-size:16px;text-align:right"><button class="eye" type="button" data-eye="crPass">\u{1F441}</button></div>'+
+    '<div class="pw" style="margin-top:8px"><input id="crPass" type="password" placeholder="كلمة سر ('+credMin()+'+ على الأقل)" autocomplete="new-password" style="width:100%;box-sizing:border-box;border:1px solid #cfe0d6;border-radius:12px;padding:12px;font:inherit;font-size:16px;text-align:right"><button class="eye" type="button" data-eye="crPass">\u{1F441}</button></div>'+
     '<div id="crMsg" class="hint" style="margin:6px 2px 0;min-height:16px"></div>'+
-    '<div style="display:flex;gap:8px;margin-top:6px"><button class="btn" id="crSave" type="button" style="flex:1">حفظ</button>'+
-    '<button class="btn sm ghost" id="crLater" type="button" style="flex:0 0 auto;padding:10px 16px">لاحقًا</button></div></div>';
+    '<div style="display:flex;gap:8px;margin-top:6px"><button class="btn" id="crSave" type="button" style="flex:1">حفظ</button></div>'+
+    '<p class="hint" style="margin:8px 2px 0;font-size:11.5px">لازم تعمله دلوقتي — الكود بيفضل لمرة واحدة، ومن بعده الدخول بالاسم وكلمة السر.</p></div>';
   d.addEventListener('click', function(ev){
-    if (ev.target===d){ d.remove(); return }
+    if (ev.target===d){ return }
     var b = ev.target && ev.target.closest ? ev.target.closest('button') : null;
     if (!b) return;
-    if (b.id==='crX' || b.id==='crLater'){ try{ localStorage.setItem(credLaterKey(),'1') }catch(e){} S.justCodeLogin=false; d.remove(); return }
     if (b.id==='crSave'){ saveCredSheet(); return }
   });
   document.body.appendChild(d);
@@ -2064,7 +2073,8 @@ function saveCredSheet(){
   var u=$('crUser'), p=$('crPass'), box=$('crMsg');
   var un=((u&&u.value)||'').trim(), pw=((p&&p.value)||'');
   if (!/^[A-Za-z0-9_.]{3,20}$/.test(un)){ if(box) box.innerHTML='<span style="color:#a4362b">اسم المستخدم ٣-٢٠ حرف إنجليزي أو أرقام</span>'; return }
-  if (pw.length<6){ if(box) box.innerHTML='<span style="color:#a4362b">كلمة السر ٦ حروف على الأقل</span>'; return }
+  var _min = credMin();
+  if (pw.length<_min){ if(box) box.innerHTML='<span style="color:#a4362b">كلمة السر '+_min+' حروف على الأقل</span>'; return }
   if (box) box.innerHTML='<span style="color:#6b7a72">بيحفظ…</span>';
   API.call('setCredentials',{username:un, password:pw}).then(function(r){
     if (!r || !r.ok){ if(box) box.innerHTML='<span style="color:#a4362b">'+esc((r&&r.error)||'مش اتحفظ')+'</span>'; return }
@@ -2076,6 +2086,8 @@ function saveCredSheet(){
     render();
   }).catch(function(e){ if(box) box.innerHTML='<span style="color:#a4362b">'+esc((e&&e.message)||'مش اتحفظ')+'</span>' });
 }
+// v263: ٨ حروف للمديرين والمشرفين، ٦ للطلبة
+function credMin(){ var r=myRole(); return (r==='manager'||r==='supervisor'||r==='owner') ? 8 : 6 }
 function credLaterKey(){ return 'salah_cred_later_' + String(myUid()||'').slice(0,12) }
 function credDismissed(){ try{ return localStorage.getItem(credLaterKey())==='1' }catch(e){ return false } }
 function afterLoginCred(){
@@ -2084,13 +2096,11 @@ function afterLoginCred(){
   if (S.loginVia !== 'code') return;          // اللي دخل باسم مستخدم وكلمة سر مش بيشوفه خالص
   if (myRole() === 'owner') return;           // المالك عنده اعتماد أصلًا
   if (['chat','dm','room','proom','pmsgs','msgs','inbox'].indexOf(S.view)>=0) return;
-  if (credDismissed()){ S.justCodeLogin=false; return }
   Promise.resolve(API.call('credState',{})).then(function(r){
     S.hasCred = !!(r && r.hasCred);
     S.justCodeLogin = false;
     if (S.hasCred) return;
     if (myRole() === 'owner') return;
-    if (credDismissed()) return;
     if (['chat','dm','room','proom','pmsgs','msgs','inbox'].indexOf(S.view)>=0) return;
     openCredSheet();
   }).catch(function(){ S.justCodeLogin = false });
@@ -2447,11 +2457,11 @@ function notYourScreen(){
     '</div></div></div>';
 }
 // No shared reports, files, or automatic execution in this room.
-var MON_ACCESS=null, MON_GROUP=null;
+var MON_ACCESS=null;
 function monitorControls(){
   var a=MON_ACCESS;
   if(!a) return '<button class="btn sm ghost" id="loadMonitorAccess">إعدادات صلاحيات المراقب</button>';
-  return '<div class="card"><h3>صلاحيات المراقب</h3><p>التلقين يبدأ بـ «يا مراقب». تفعيل الغرفة يسمح بالقراءة والرد النصي فقط.</p>'+
+  return '<div class="card"><h3>صلاحيات المراقب</h3><p>تفعيل الغرفة يسمح للمراقب بالقراءة والرد من السيرفر. الردود بتتكتب من الوركر بس.</p>'+
     '<div role="status">'+esc(a.status||'')+'</div>'+(a.ready?
     '<label><input type="checkbox" id="monitorKids"'+(a.kids?' checked':'')+'> غرف الطلبة</label><br>'+
     '<label><input type="checkbox" id="monitorSup"'+(a.supervisors?' checked':'')+'> غرف المشرفين</label><br>'+
@@ -2475,109 +2485,250 @@ function saveMonitorAccess(){
     s.busy=false; s.status=r&&r.ok?'الصلاحيات اتحفظت':((r&&r.error)||'حفظ الصلاحيات فشل'); paintMonitorAccess();
   }).catch(function(){if(MON_ACCESS===s){s.busy=false;s.status='حفظ الصلاحيات فشل';paintMonitorAccess()}});
 }
-function monitorCatalog(){
-  var m=MON_ROOM, token=liveTok(); if(S.role!=='monitor'||!m) return;
-  API.call('monitorAccess',{token:token,reader:true}).then(function(r){
-    if(MON_ROOM!==m||token!==liveTok()||S.view!=='monitorRoom') return null;
-    m.permissions=r&&r.ok?r.permissions:{};
-    if(!m.permissions.kids&&!m.permissions.supervisors){m.roomStatus='قراءة الغرف والرد فيها لسه مقفولين';render();return null}
-    return API.call('monitorRoomCatalog',{token:token});
-  }).then(function(r){
-    if(!r || MON_ROOM!==m || token!==liveTok() || S.view!=='monitorRoom') return;
-    m.rooms=r.ok?r.rooms:[];m.roomStatus=m.rooms.length?'':((r&&r.error)||'مفيش غرف في الدليل دلوقتي');render();
-  }).catch(function(){if(MON_ROOM===m && S.view==='monitorRoom'){m.roomStatus='دليل الغرف مش متاح';render()}});
-}
-function openMonitorGroup(lane,gid){
-  if(S.role!=='monitor') return;
-  var s={lane:lane,gid:gid,status:'بيحمّل…'}, tk=liveTok();MON_GROUP=s;S.view='monitorGroup';render();
-  API.call('monitorGroupRead',{token:tk,lane:lane,groupId:gid}).then(function(r){
-    if(MON_GROUP!==s||S.view!=='monitorGroup'||tk!==liveTok()) return;
-    s.rows=r&&r.ok?r.messages:[];s.cursor=r&&r.ok?r.nextCursor:null;s.status=r&&r.ok?(s.rows.length?'':'مفيش رسائل'): 'قراءة الغرفة مش متاحة';render();
-  }).catch(function(){if(MON_GROUP===s&&S.view==='monitorGroup'){s.status='قراءة الغرفة مش متاحة';render()}});
-}
-function moreMonitorGroup(){
-  var g=MON_GROUP, tk=liveTok(); if(!g||!g.cursor||g.loadingMore)return;
-  g.loadingMore=true;
-  function finish(r){
-    if(MON_GROUP!==g||S.view!=='monitorGroup'||tk!==liveTok())return;
-    g.loadingMore=false;
-    if(!r||!r.ok){toast('مش قادر أجيب الرسائل الأقدم');return}
-    g.rows=(g.rows||[]).concat((r.messages||[]).filter(function(m){return !g.rows.some(function(old){return old.id===m.id})}));
-    g.cursor=r.nextCursor;render();
-  }
-  API.call('monitorGroupRead',{token:tk,groupId:g.gid,lane:g.lane,cursor:g.cursor}).then(finish,function(){finish(null)});
-}
-function viewMonitorGroup(){
-  var g=MON_GROUP||{};
-  return '<div class="wrap wide"><div class="admin-head"><h2>'+(g.lane==='kids'?'غرفة الطلبة':'غرفة المشرفين')+'</h2>'+
-    '<button class="link-btn" id="monitorRefresh">رجوع للتلقين</button></div><button class="btn sm ghost" id="monitorGroupRefresh">حدّث الرسائل</button><p role="status">'+esc(g.status||'')+'</p>'+
-    (g.rows||[]).map(function(r){var who=({student:'طالب',supervisor:'مشرف',manager:'مدير'})[r.role]||'رسالة';
-      var when=Number.isFinite(r.ts)?Cloud.cairoClock(new Date(r.ts)):null;
-      return '<div class="card"><b>'+who+'</b>'+(when?' <small>'+arNum(when.day)+' · '+arClock(when.hm)+'</small>':'')+'<p>'+esc(r.text)+'</p><button class="btn sm ghost" data-monitor-reply="'+esc(r.id)+'">رد</button></div>'}).join('')+
-    (g.cursor?'<button class="btn sm ghost" id="monitorMore">رسائل أقدم</button>':'')+
-    (g.replyTo?'<div class="card"><textarea id="monitorReplyText" style="display:block;width:100%;min-height:84px;font:inherit;margin:8px 0;padding:8px;border-radius:8px" maxlength="500" aria-label="الرد"></textarea><button class="btn" id="sendMonitorReply">أرسل الرد</button> <button class="btn sm ghost" id="monitorSuggest" type="button">اقترح رد</button></div>':'')+'</div>';
-}
-function sendMonitorReply(){
-  var g=MON_GROUP, t=$('monitorReplyText'), b=$('sendMonitorReply'), tk=liveTok();
-  if(!g||!t||!b||b.disabled||!t.value.trim()) return;
-  b.disabled=true;
-  API.call('monitorGroupReply',{token:tk,groupId:g.gid,lane:g.lane,replyTo:g.replyTo,text:t.value}).then(function(r){
-    if(MON_GROUP!==g||S.view!=='monitorGroup'||tk!==liveTok()) return;
-    if(r&&r.ok) openMonitorGroup(g.lane,g.gid); else {toast('الرد ما اتبعتش');b.disabled=false}
-  }).catch(function(){if(MON_GROUP===g){toast('الرد ما اتبعتش');b.disabled=false}});
-}
 var MON_ROOM=null;
+var MON_POLL=null, MON_CACHE_KEY='salahi-mon-chat-';
+function monCacheKey(){ try{ return MON_CACHE_KEY+((window.Cloud&&Cloud.currentUid&&Cloud.currentUid())||'anon') }catch(e){ return MON_CACHE_KEY+'anon' } }
+function monCacheLoad(){
+  try{ var raw=localStorage.getItem(monCacheKey()); if(!raw) return null;
+    var o=JSON.parse(raw); return (o&&Array.isArray(o.rows)&&o.rows.length)?o:null }catch(e){ return null }
+}
+function monCacheSave(m){
+  try{ localStorage.setItem(monCacheKey(), JSON.stringify({rows:(m.rows||[]).slice(-80), last:m.last||0, target:m.target||''})) }catch(e){}
+}
+function stopMonPoll(){ if(MON_POLL){ clearInterval(MON_POLL); MON_POLL=null } }
+function startMonPoll(){
+  stopMonPoll();
+  // متابعة حية: كل ٥ ثواني بنجيب الجديد بس (after=آخر وقت عندنا). مفيش قراءة كاملة كل مرة.
+  MON_POLL=setInterval(function(){
+    if (S.view!=='monitorRoom' || !MON_ROOM){ stopMonPoll(); return }
+    if (document.hidden) return;
+    monLoad(false);
+  }, 5000);
+}
+function monUid(){ try{ return (window.Cloud&&Cloud.currentUid&&Cloud.currentUid())||'' }catch(e){ return '' } }
+function monTimeLabel(ts){
+  try{ var d=new Date(Number(ts)||0); if(!isFinite(d.getTime())||!d.getTime()) return '';
+    return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2) }catch(e){ return '' }
+}
+function monBodyHtml(r){
+  var kind=r.kind||'text';
+  if (kind==='photo') return /^data:image\/(?!svg)/i.test(String(r.media||''))
+    ? '<img src="'+esc(r.media)+'" alt="صورة" style="max-width:100%;border-radius:10px;display:block">'
+    : '<span>صورة مش مدعومة</span>';
+  if (kind==='voice') return r.media ? '<audio controls src="'+esc(r.media)+'" style="width:100%;min-width:180px"></audio>' : '<span>فويس</span>';
+  if (kind==='file') return (r.media && mediaOk && mediaOk(r.media))
+    ? '<a href="'+esc(String(r.media).replace(/[\u0000-\u0020]/g,''))+'" download="'+esc(r.fname||'ملف')+'" style="color:inherit;font-weight:700">\u{1F4CE} '+esc(r.fname||'ملف')+'</a>'
+    : '<span>\u{1F4CE} '+esc(r.fname||'ملف')+(r.media?' — نوع مش مدعوم':'')+'</span>';
+  return '<div style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(r.text||'')+'</div>';
+}
+function monBubbleHtml(r, idx){
+  var mine = !!r.uid && r.uid===monUid();
+  // «المراقب» بتترسم بس لصف السيرفر: دور monitor + bot + معرّف يبدأ بـmon_ (زي bless_/adhan_)
+  var isMonitorRow = (r.role==='monitor' && r.bot===true && /^mon_/.test(String(r.id||'')));
+  var who = mine ? 'أنا' : (isMonitorRow ? 'المراقب' : (r.migrated ? (r.name||'تعليمة سابقة') : (r.role==='owner' ? 'المالك' : (r.name || 'مدير'))));
+  var mark='';
+  if (r.pending) mark='<span style="opacity:.7;font-size:11px"> · بيبعت…</span>';
+  else if (r.err) mark='<span style="color:#a4362b;font-size:11px;font-weight:800"> · مبعتتش: '+esc(r.err)+'</span>';
+  var retry = r.err ? ' <button class="link-btn" data-mon-retry="'+idx+'" style="font-size:11px;font-weight:800;color:#a4362b">إرسال تاني</button>' : '';
+  var bg = mine ? '#e8f5ea' : '#fff';
+  var br = mine ? '#cfe6d4' : '#e8e2cf';
+  return '<div style="display:flex;justify-content:flex-start;margin:6px 0">'+
+    '<div style="max-width:86%;background:'+bg+';border:1px solid '+br+';border-radius:14px;padding:8px 11px;font-size:14px;line-height:1.5">'+
+      '<div style="font-size:11px;font-weight:800;color:#6b7f6f;margin-bottom:3px">'+esc(who)+
+        ' <span style="font-weight:400;opacity:.75">'+esc(monTimeLabel(r.ts))+'</span>'+mark+'</div>'+
+      monBodyHtml(r)+ retry +
+    '</div></div>';
+}
 function viewMonitorRoom(){
-  var m=MON_ROOM||{}, reader=S.role==='monitor';
-  return '<div class="wrap wide"><div class="admin-head"><h2>غرفة تلقين المراقب</h2>'+
-    (reader?'<button class="link-btn" id="logout">خروج</button>':'<button class="link-btn" id="backBtn">رجوع</button>')+'</div>'+
-    '<div class="card"><p>تعليمات نصية للمراقب فقط. ما تكتبش أسماء أطفال أو تقارير هنا.</p>'+
-    (reader?'<p>استقبال وقراءة فقط.</p>':'<p>المديرين يكتبوا ويشوفوا التعليمات. المراقب يستقبل ويقرأ.</p>')+
-    '<div role="status" id="monitorStatus">'+esc(m.status||'')+'</div>'+
-    '<button class="btn sm" id="monitorRefresh">حدّث التعليمات</button>'+
-    (m.rows||[]).map(function(r){return '<p class="card">'+esc(r.text)+'</p>'}).join('')+
-    (!reader&&m.target?'<textarea id="monitorText" style="display:block;width:100%;min-height:84px;font:inherit;margin:8px 0;padding:8px;border-radius:8px" maxlength="500" aria-label="التعليمات" placeholder="يا مراقب …"></textarea><button class="btn" id="monitorSend">إرسال للمراقب</button>':'')+'</div>'+(reader?'<div class="card"><h3>الغرف</h3><div role="status">'+esc(m.roomStatus||'')+'</div>'+
-      (m.rooms||[]).map(function(g){return '<p>'+esc(g.label)+' '+['kids','supervisors'].filter(function(k){return m.permissions&&m.permissions[k]}).map(function(k){
-        return '<button class="btn sm ghost" data-monitor-lane="'+k+'" data-monitor-gid="'+esc(g.id)+'">'+(k==='kids'?'الطلبة':'المشرفين')+'</button>'
-      }).join(' ')+'</p>'}).join('')+'</div>':'')+'</div>';
+  var m=MON_ROOM||{};
+  var rows=(m.rows||[]).slice().sort(function(a,b){ return (Number(a.ts)||0)-(Number(b.ts)||0) });
+  var pend=(m.pending||[]);
+  var all=rows.concat(pend.map(function(p){ p.pending=true; return p }));
+  var stale = m.stale ? '<div style="background:#fff6e6;border:1px solid #e6d5b2;border-radius:10px;padding:7px 10px;font-size:12px;font-weight:700;color:#8a6d1f;margin-bottom:8px">مش متزامن دلوقتي — اللي تحت آخر نسخة محفوظة عندك. '+esc(m.err||'')+'</div>' : '';
+  var empty = (!all.length && !m.loading) ? '<div style="text-align:center;color:#8a8a8a;font-size:13px;padding:18px 0">'+(m.status||'مفيش رسايل لسه')+'</div>' : '';
+  var older = m.hasOlder===false ? '' : '<div style="text-align:center;margin:8px 0"><button class="btn sm ghost" id="monOlder" style="width:auto;padding:7px 16px"'+(m.loading?' disabled':'')+'>رسايل أقدم</button></div>';
+  var composer = '<div style="display:flex;gap:6px;align-items:flex-end;margin-top:8px">'+
+      '<label class="btn sm ghost" style="width:auto;padding:10px 12px;cursor:pointer;margin:0">\u{1F4F7}<input id="monPhoto" type="file" accept="image/*" style="display:none"></label>'+
+      '<label class="btn sm ghost" style="width:auto;padding:10px 12px;cursor:pointer;margin:0">\u{1F4CE}<input id="monFile" type="file" style="display:none"></label>'+
+      '<textarea id="monChatText" style="flex:1;min-height:46px;max-height:120px;font:inherit;padding:9px;border-radius:12px;border:1px solid #cfd8d3;resize:none" maxlength="2000" aria-label="رسالة" placeholder="اكتب رسالتك…">'+esc(m.draft||'')+'</textarea>'+
+      '<button class="btn" id="monChatSend" style="width:auto;padding:10px 16px"'+(m.busy?' disabled':'')+'>إرسال</button>'+
+    '</div>';
+  var migrate = (!m.migratedDone) ? '<button class="link-btn" id="monMigrate" style="font-size:11.5px;margin-top:6px">ترحيل تعليمات الغرفة القديمة هنا</button>' : '';
+  return '<div class="wrap wide"><div class="admin-head"><h2>غرفة المراقب</h2>'+
+    '<button class="link-btn" id="backBtn">رجوع</button></div>'+
+    '<div class="card" style="padding-bottom:10px">'+
+      '<p style="font-size:12.5px;color:#6b7f6f;margin:0 0 8px">شات الغرفة — رسايل وملفات بين المديرين والمراقب. مفيش أسماء أطفال أو تقارير هنا.</p>'+
+      stale+
+      '<div id="monChatList" role="log" aria-live="polite" style="max-height:58vh;overflow-y:auto;padding:2px 0">'+
+        (m.loading&&!all.length?'<div style="text-align:center;color:#8a8a8a;font-size:13px;padding:18px 0">بيحمّل…</div>':'')+
+        older + empty + all.map(monBubbleHtml).join('')+
+      '</div>'+
+      composer + migrate +
+      (m.thinking?'<div style="font-size:12px;color:#6b7f6f;margin-top:6px">المراقب بيكتب…</div>':'')+
+      '<div role="status" id="monitorStatus" style="font-size:12px;color:#a4362b;margin-top:6px">'+esc(m.askErr||m.err||'')+'</div>'+
+    '</div></div>';
 }
 function openMonitorRoom(){
-  if (S.role!=='manager' && S.role!=='owner' && S.role!=='monitor') return;
-  var token=liveTok(), role=S.role, state={status:'بيحمّل…'};
+  if (S.role!=='manager' && S.role!=='owner') return;
+  var cached=monCacheLoad();
+  // بنرسم فورًا من آخر نسخة محفوظة على الجهاز — الشاشة مش بتفضل فاضية ولا بتمسح اللي كان
+  var state={status:'', rows:(cached&&cached.rows)?cached.rows:null, last:(cached&&cached.last)||0,
+    loading:false, pending:[], draft:'', busy:false, hasOlder:true, err:'', stale:false};
   MON_ROOM=state; S.view='monitorRoom'; render();
-  var p=role==='monitor' ? API.call('readMonitorInstructions',{token:token}) :
-    API.call('monitorRoomTarget',{token:token}).then(function(t){
-      if(!t || !t.ok) return t;
-      return API.call('readMonitorInstructions',{token:token,monitorUid:t.monitorUid}).then(function(r){ if(r&&r.ok) r.monitorUid=t.monitorUid; return r });
-    });
-  p.then(function(r){
-    if (MON_ROOM!==state || S.view!=='monitorRoom' || token!==liveTok() || role!==S.role) return;
-    state.status=r&&r.ok ? (!r.instructions.length?'مفيش تعليمات لسه':'') : ((r&&r.error)||'مش قادر أفتح الغرفة');
-    state.rows=r&&r.ok?r.instructions:null; state.target=r&&r.ok?r.monitorUid:null; render();
-    if(role==='monitor'&&r&&r.ok) monitorCatalog();
-  }).catch(function(){ if(MON_ROOM===state && S.view==='monitorRoom' && token===liveTok()){ state.status='مش قادر أفتح الغرفة'; render() } });
+  monLoad(true);
+  startMonPoll();
+}
+function monLoad(initial){
+  var m=MON_ROOM, token=liveTok();
+  if (!m || m.loading) return;            // قراءة واحدة في الوقت الواحد
+  var ta=$('monChatText'); if (ta) m.draft=ta.value;
+  m.loading=true; if (initial) render();
+  var after = initial ? 0 : (m.last||0);
+  Promise.resolve(API.call('monitorChatList',{token:token, after:after})).then(function(r){
+    m.loading=false;
+    if (MON_ROOM!==m || S.view!=='monitorRoom' || token!==liveTok()) return;
+    if (!r || !r.ok) throw new Error((r&&r.error)||'مش قادر أجيب الرسايل');
+    var rows=r.rows||[];
+    if (initial || !m.rows){ m.rows=rows }
+    else {
+      var have={}; m.rows.forEach(function(x){ if(x.id) have[x.id]=1 });
+      rows.forEach(function(x){ if(!x.id || !have[x.id]){ m.rows.push(x); have[x.id]=1 } });
+      m.rows.sort(function(a,b){ return (Number(a.ts)||0)-(Number(b.ts)||0) });
+    }
+    if (r.last) m.last=Math.max(m.last||0, Number(r.last)||0);
+    // امسح الصدى المحلي اللي بقى له صف من السيرفر (نفس النوع ونفس النص/الميديا)
+    if (rows.length){
+      var keys={}; rows.forEach(function(x){ keys[(x.kind||'text')+'|'+(x.text||'')+'|'+String(x.media||'').slice(0,80)]=1 });
+      m.pending=(m.pending||[]).filter(function(p){ return !keys[(p.kind||'text')+'|'+(p.text||'')+'|'+String(p.media||'').slice(0,80)] });
+    }
+    m.stale=false; m.err=''; m.status='';
+    monCacheSave(m); render(); monMarkSeen();
+  }).catch(function(e){
+    m.loading=false;
+    if (MON_ROOM!==m || S.view!=='monitorRoom' || token!==liveTok()) return;
+    // قاعدة ثابتة: فشل قراءة مش معناه مسح الشاشة. بنسيب آخر نسخة ونقول إنها مش متزامنة.
+    m.err=(e&&e.message)||'مش قادر أجيب الرسايل';
+    m.stale=!!(m.rows && m.rows.length);
+    render();
+  });
+}
+function monMarkSeen(){
+  var m=MON_ROOM; if(!m) return;
+  var uid=monUid(), ids=[];
+  (m.rows||[]).forEach(function(r){ if (r.uid && r.uid!==uid && (r.seen||[]).indexOf(uid)===-1) ids.push(r.id) });
+  if (!ids.length) return;
+  // فشل تعليم «مقروء» مش بيوقف الشات — بيسجّل السبب ويسيبه للمحاولة الجاية
+  API.call('monitorChatSeen',{token:liveTok(), ids:ids.slice(0,50)}).catch(function(e){ if(window.console&&console.warn) console.warn('monitorChatSeen', (e&&e.message)||e) });
+}
+function monOlder(){
+  var m=MON_ROOM, token=liveTok(); if(!m || m.loading) return;
+  var oldest=0; (m.rows||[]).forEach(function(r){ var t=Number(r.ts)||0; if(!oldest||t<oldest) oldest=t });
+  if (!oldest){ m.hasOlder=false; render(); return }
+  m.loading=true; render();
+  API.call('monitorChatList',{token:token, before:oldest}).then(function(r){
+    m.loading=false;
+    if (MON_ROOM!==m || S.view!=='monitorRoom' || token!==liveTok()) return;
+    if (!r || !r.ok){ m.err=(r&&r.error)||'مش قادر أجيب الأقدم'; render(); return }
+    var rows=r.rows||[];
+    if (!rows.length){ m.hasOlder=false; render(); return }
+    var have={}; (m.rows||[]).forEach(function(x){ have[x.id]=1 });
+    rows.forEach(function(x){ if(!have[x.id]){ m.rows.push(x); have[x.id]=1 } });
+    m.rows.sort(function(a,b){ return (Number(a.ts)||0)-(Number(b.ts)||0) });
+    monCacheSave(m); render();
+  }).catch(function(e){ m.loading=false; m.err=(e&&e.message)||'مش قادر أجيب الأقدم'; render() });
+}
+function monSend(kind, payload){
+  var m=MON_ROOM, token=liveTok(); if(!m) return;
+  payload=payload||{};
+  var local={kind:kind, text:String(payload.text||''), media:String(payload.media||''),
+    fname:String(payload.fname||''), dur:Number(payload.dur)||0, ts:Date.now(), uid:monUid(), err:''};
+  m.pending=(m.pending||[]).concat([local]); m.busy=true; m.err=''; render();
+  API.call('monitorChatSend',{token:token, kind:kind, text:local.text,
+    media:local.media, fname:local.fname, dur:local.dur}).then(function(r){
+    m.busy=false;
+    if (MON_ROOM!==m || token!==liveTok()) return;
+    if (!r || !r.ok){
+      // الرسالة بتفضل مكانها وبس بتتعلم «مبعتتش» — مش بتختفي
+      local.err=(r&&r.error)||'مبعتتش'; m.err=local.err; render(); return;
+    }
+    local.err=''; local.id=r.id||('local-'+local.ts); local.ts=Number(r.ts)||local.ts;
+    m.rows=(m.rows||[]).concat([{id:local.id, uid:local.uid, role:S.role, name:'', kind:kind,
+      text:local.text, media:local.media, fname:local.fname, ts:local.ts, seen:[local.uid]}]);
+    m.pending=(m.pending||[]).filter(function(p){ return p!==local });
+    if (local.ts>(m.last||0)) m.last=local.ts;
+    if (kind==='text'){ m.draft=''; monAskMonitor(local.id); }
+    monCacheSave(m); render(); monLoad(false);
+  }).catch(function(e){
+    m.busy=false; local.err=(e&&e.message)||'مبعتتش'; m.err=local.err; render();
+  });
 }
 function sendMonitorText(){
-  var m=MON_ROOM, token=liveTok(), input=$('monitorText'), btn=$('monitorSend');
-  if (!m || !m.target || !input || (S.role!=='manager' && S.role!=='owner') || m.busy) return;
-  var text=input.value.trimEnd(); if (!text) return;
-  m.busy=true; if(btn) btn.disabled=true;
-  function finish(error){
-    m.busy=false;
-    if (MON_ROOM!==m || S.view!=='monitorRoom' || token!==liveTok()) return;
-    if (!error && input.value.trimEnd()===text) input.value='';
-    m.status=error||'التعليمات اتبعتت للمراقب'; if($('monitorStatus')) $('monitorStatus').textContent=m.status;
-    if (!error) API.call('readMonitorInstructions',{token:token,monitorUid:m.target}).then(function(r){ if (MON_ROOM===m && token===liveTok() && r&&r.ok){m.rows=r.instructions; if ($('monitorText') && !$('monitorText').value) render()} }).catch(function(){ if(MON_ROOM===m && $('monitorStatus')) $('monitorStatus').textContent='التعليمة اتبعتت، بس القائمة محتاجة تحديث' });
-    if(btn) btn.disabled=false;
-  }
-  API.call('sendMonitorInstruction',{token:token,monitorUid:m.target,text:text}).then(function(r){finish(r&&r.ok?'':((r&&r.error)||'التعليمات مبعتتش'))}).catch(function(){finish('التعليمات مبعتتش')});
+  var m=MON_ROOM, input=$('monChatText'); if(!m||!input) return;
+  var text=String(input.value||'').trimEnd(); if(!text.trim()) return;
+  m.draft='';
+  monSend('text',{text:text});
 }
-function doMonitorLogin(){
-  var el=$('monitorEmail'), pass=$('monitorPassword'), hint=$('loginMsg');
-  if (!el || !pass) return;
-  API.call('monitorSignIn',{email:el.value,password:pass.value}).then(function(r){
-    if(r&&r.ok) enterAdmin(r); else if(hint) hint.textContent=(r&&r.error)||'مش قادر أدخل';
-  }).catch(function(){if(hint) hint.textContent='مش قادر أدخل'});
+function monRetry(idx){
+  var m=MON_ROOM; if(!m) return;
+  var all=(m.rows||[]).concat(m.pending||[]);
+  var row=all[Number(idx)]; if(!row||!row.err) return;
+  m.pending=(m.pending||[]).filter(function(p){ return p!==row });
+  monSend(row.kind||'text',{text:row.text, media:row.media, fname:row.fname, dur:row.dur});
+}
+function monPhotoPicked(ev){
+  var file=ev.target.files&&ev.target.files[0]; if(!file) return;
+  if(!/^image\//.test(file.type)){ toast('اختار صورة'); return }
+  var img=new Image(), fr=new FileReader();
+  fr.onload=function(){
+    img.onload=function(){
+      var max=900, w=img.width, h=img.height;
+      if(w>max||h>max){ var r=Math.min(max/w,max/h); w=Math.round(w*r); h=Math.round(h*r) }
+      var c=document.createElement('canvas'); c.width=w; c.height=h;
+      c.getContext('2d').drawImage(img,0,0,w,h);
+      var data=c.toDataURL('image/jpeg',0.6);
+      if(data.length>400000) data=c.toDataURL('image/jpeg',0.4);
+      if(data.length>450000){ toast('الصورة كبيرة — جرّب صورة تانية'); return }
+      monSend('photo',{media:data, text:''});
+    };
+    img.src=fr.result;
+  };
+  fr.readAsDataURL(file);
+}
+function monFilePicked(ev){
+  var file=ev.target.files&&ev.target.files[0]; if(!file) return;
+  if(file.size>450000){ toast('الملف كبير — خليه أقل من ٤٥٠ كيلو'); return }
+  var fr=new FileReader();
+  fr.onload=function(){
+    var data=String(fr.result);
+    if(data.length>600000){ toast('الملف كبير — جرّب ملف أصغر'); return }
+    monSend('file',{media:data, fname:(file.name||'ملف').slice(0,60)});
+  };
+  fr.readAsDataURL(file);
+}
+function monMigrate(){
+  var m=MON_ROOM, token=liveTok(); if(!m||m.loading) return;
+  if (S.role!=='manager' && S.role!=='owner') return;
+  m.loading=true; m.status='بيحوّل التعليمات القديمة…'; render();
+  API.call('monitorChatMigrate',{token:token}).then(function(r){
+    m.loading=false;
+    if (MON_ROOM!==m || S.view!=='monitorRoom' || token!==liveTok()) return;
+    if (!r || !r.ok){ m.err=(r&&r.error)||'الترحيل ماحصلش'; render(); return }
+    m.migratedDone=true; m.status='اتحولت '+(r.moved||0)+' تعليمة'; render(); monLoad(true);
+  }).catch(function(e){ m.loading=false; m.err=(e&&e.message)||'الترحيل ماحصلش'; render() });
+}
+// بعد ما المدير يبعت رسالة، الرد بيتكتب من الوركر (مش من العميل) وبيرجع في الشات
+function monAskMonitor(messageId){
+  if (!messageId || !/^[A-Za-z0-9_-]{1,128}$/.test(String(messageId))) return;
+  var m=MON_ROOM, token=liveTok(); if(!m) return;
+  m.thinking=true; render();
+  API.call('monitorChatAsk',{token:token, messageId:messageId}).then(function(r){
+    if (MON_ROOM!==m || S.view!=='monitorRoom' || token!==liveTok()) return;
+    m.thinking=false;
+    m.askErr=(!r || !r.ok) ? ((r&&r.error)||'المراقب مش قادر يرد دلوقتي') : '';
+    render(); monLoad(false);
+  }).catch(function(e){
+    m.thinking=false; m.askErr=(e&&e.message)||'المراقب مش قادر يرد دلوقتي'; render();
+  });
 }
 function viewAdminHome(){
   if (S.role==='child') return notYourScreen();
@@ -3290,7 +3441,6 @@ function goBackTo(v){
 }
 
 function goBack(){
-  if (S.view==='monitorGroup'){MON_GROUP=null;openMonitorRoom();return}
   if (S.view==='monitorRoom'){ if (S.role==='manager'||S.role==='owner') goBackTo('adminHome'); return }
   try{ logTickStop() }catch(e){}
   chStop(); stopRoomTimers();
@@ -3408,7 +3558,6 @@ document.addEventListener('click', function(e){
   if (t.id==='delMyAccount'){ delMyAccount(); return }
   if (t.id==='annSave'){ saveAnnouncement(); return }
   if (t.id==='annClear'){ clearAnnouncement(); return }
-  if (t.id==='monitorSuggest'){ suggestMonitorReply(); return }
   if (t.id==='sheetConvert'){ convertSheetCriteria(); return }
   if (t.id==='sheetSaveCfg'){ saveSheetSettings(); return }
   if (t.id==='backBtn'){ goBack(); return }
@@ -3442,13 +3591,12 @@ document.addEventListener('click', function(e){
   if (t.id==='loadMonitorAccess'){loadMonitorAccess();return}
   if (t.id==='saveMonitorAccess'){saveMonitorAccess();return}
   if (t.id==='sendMonitorReply'){sendMonitorReply();return}
-  if(t.id==='monitorMore'){moreMonitorGroup();return}
-  if (t.id==='monitorGroupRefresh' && MON_GROUP){openMonitorGroup(MON_GROUP.lane,MON_GROUP.gid);return}
   if (t.dataset && t.dataset.monitorLane){openMonitorGroup(t.dataset.monitorLane,t.dataset.monitorGid);return}
-  if (t.dataset && t.dataset.monitorReply && MON_GROUP){MON_GROUP.replyTo=t.dataset.monitorReply;render();return}
-  if (t.id==='doMonitorLogin'){ doMonitorLogin(); return }
-  if (t.id==='openMonitorRoom' || t.id==='monitorRefresh'){ MON_GROUP=null; openMonitorRoom(); return }
-  if (t.id==='monitorSend'){ sendMonitorText(); return }
+  if (t.id==='openMonitorRoom' || t.id==='monitorRefresh'){ openMonitorRoom(); return }
+  if (t.id==='monitorSend'||t.id==='monChatSend'){ sendMonitorText(); return }
+  if (t.id==='monOlder'){ monOlder(); return }
+  if (t.id==='monMigrate'){ monMigrate(); return }
+  if (t.dataset && t.dataset.monRetry){ monRetry(t.dataset.monRetry); return }
   if (t.id==='openGroups'){ S.view='groups'; render(); return }
   if (t.id==='openTeam'){ S.view='team'; render(); return }
   if (t.id==='openManagers'){ openManagers(); return }
@@ -3594,6 +3742,8 @@ document.addEventListener('change', function(e){
   if (t.id==='docFile'){ onFilePicked(e); return }
   if (t.id==='audBtn'){ pickAudio(); return }
   if (t.id==='audFile'){ onAudioPicked(e); return }
+  if (t.id==='monPhoto'){ monPhotoPicked(e); return }
+  if (t.id==='monFile'){ monFilePicked(e); return }
 });
 
 document.addEventListener('keydown', function(e){
@@ -3725,7 +3875,12 @@ function doLogin(){
   var want = role==='manager' ? 'manager' : 'supervisor';
   var other = want==='manager' ? 'مشرف' : 'مدير مشرفين';
   API.call('inviteLogin',{code:code, expect:want}).then(function(r){
-    if (r && r.ok){ enterAdmin(r); return }
+    if (r && r.ok){
+      enterAdmin(r);
+      // v263: أول دخول بالكود → اعتماد إجباري قبل أي شغل
+      if (r.needsCred){ S.justCodeLogin=true; setTimeout(afterLoginCred, 600) }
+      return;
+    }
     if (want==='manager'){
       API.call('adminLogin',{pin:code}).then(function(r2){
         if (r2 && r2.ok){ enterAdmin(r2); return }
@@ -3764,7 +3919,6 @@ function enterAdmin(r){
   S.adminToken=r.token; S.role=r.role; S.adminName=r.name||'';
   S.groupIds=(r&&r.groupIds)||S.groupIds||[];
   localStorage.setItem('salah_admin', JSON.stringify({token:r.token, role:r.role, name:r.name||''}));
-  if (r.role==='monitor'){ openMonitorRoom(); return }
   S.view='adminHome';
   S.justCodeLogin = true;
   loadAdminHome();
@@ -3827,7 +3981,7 @@ function homeWatchInit(){
 }
 var HOME_CACHE = 'salah_home_';
 function purgeAccountCaches(){
-  MON_ROOM=null; MON_ACCESS=null; MON_GROUP=null;
+  MON_ROOM=null; MON_ACCESS=null;
   try { if (window.Cloud && Cloud.clearCache) Cloud.clearCache() }catch(e){}
   try {
     for(var i=localStorage.length-1;i>=0;i--){
@@ -4813,28 +4967,11 @@ function supMaybeReport(txt, job){
     });
   }).catch(function(){ supReportResult(job, 'مش قادر أطلّع النسخة دلوقتي'); });
 }
-function routeManagerInstruction(el,raw){
-  if (S.role==='manager' && CH.kind==='admin' && window.Cloud && Cloud.isMonitorInstruction(raw.trimEnd())){
-    var tk=liveTok(); el.disabled=true;
-    API.call('monitorRoomTarget',{token:tk}).then(function(r){
-      if(!r||!r.ok) return r;
-      return API.call('sendMonitorInstruction',{token:tk,monitorUid:r.monitorUid,text:raw.trimEnd()});
-    }).then(function(r){
-      if(tk!==liveTok()||el!==$('msgInput')) return;
-      el.disabled=false;
-      if(r&&r.ok){el.value='';toast('التعليمة اتبعتت لغرفة التلقين')}
-      else toast((r&&r.error)||'التعليمة مبعتتش');
-    }).catch(function(){if(tk===liveTok()&&el===$('msgInput')){el.disabled=false;toast('التعليمة مبعتتش')}});
-    return true;
-  }
-  return false;
-}
 function sendMsg(){
   var el=$('msgInput'); if(!el) return;
   var raw=(el.value||'');
   var txt=raw.trim();
   if (!txt || el.disabled) return;
-  if (routeManagerInstruction(el,raw)) return;
   el.value='';
   // كلام الطفل الغامض: سؤال توضيح الأول، والسجل بعد التأكيد بس
   var gate=null;
@@ -6363,7 +6500,6 @@ function stopRoomTimers(){ chStop(); }
         if (uid) adm.token = uid;
         S.adminToken=adm.token; S.role=adm.role; S.adminName=adm.name||'';
         if (uid) localStorage.setItem('salah_admin', JSON.stringify(adm));
-        if (adm.role==='monitor'){ openMonitorRoom(); return }
         perfMark('boot:admin-session'); loadAdminHome();
       };
       // قاعدة هاني: مفيش خروج تلقائي. لو جلسة فايربيز لسه مش جاهزة بنحاول تاني

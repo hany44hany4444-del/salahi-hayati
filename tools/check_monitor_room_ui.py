@@ -62,7 +62,7 @@ with sync_playwright() as p:
    page.wait_for_function('S.view==="adminHome"'); page.evaluate('''() => { const m={id:'sample',uid:'bot1',name:'المراقب',text:'رد تجريبي',monitorVerified:true,reply:{id:'request1',name:'رد على رسالة',kind:'text'}}; document.body.insertAdjacentHTML('afterbegin',msgHtml(m,false,null,true)); }''');
    page.get_by_text('رد على رسالة',exact=True).wait_for(); assert page.get_by_text('اسمع الرد',exact=True).count()==0; page.screenshot(path='/tmp/salahi-monitor-recipient.png');
   else:
-   page.wait_for_function('S.view==="adminHome"'); assert page.locator('#openMonitorRoom').count()==0; page.wait_for_function('PBAR.unavailable===true'); page.get_by_text('مواقيت الهيئة المصرية العامة للمساحة مش متاحة دلوقتي').wait_for();
+   page.wait_for_function('S.view==="adminHome"'); assert page.locator('#openMonitorRoom').count()==0; page.wait_for_function('PBAR.unavailable===true'); page.get_by_text('مواقيت الصلاة مش متاحة دلوقتي').wait_for();
    page.screenshot(path='/tmp/salahi-esa-unavailable.png');
   print(role,'UI checks passed'); c.close()
  b.close()

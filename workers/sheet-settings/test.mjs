@@ -165,8 +165,10 @@ import {compose} from './monitor-reply.mjs';
     'members/u_kid':{role:'child',name:'يوسف',groupId:'g1',childId:'c1'},
     'groups/g1/children/c1':{name:'يوسف',uid:'u_kid'},
     'groups/g1':{name:'جروب',bless:{texts:['تقبل الله منك يا {name}']}},
-    'groups/g1/log/u_kid_2026-12-14_dhuhr':{prayer:'dhuhr'}
   };
+  // اليوم بيتحسب من ساعة القاهرة وقت التشغيل — التاريخ الثابت كان بيخلي الاختبار ينفع يوم واحد بس
+  const dayNow=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  store['groups/g1/log/u_kid_'+dayNow+'_dhuhr']={prayer:'dhuhr'};
   const kids={docs:[{data:()=>({uid:'u_kid',name:'يوسف'})}]};
   const fakeConnect=()=>({
     doc:(path)=>({
@@ -188,7 +190,8 @@ import {compose} from './monitor-reply.mjs';
   };
   const cairoHM=new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Cairo',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date());
   const cairoDay=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-  const FEED_TIME='11:47';
+  // وقت ماضي دايمًا: الاختبار كان بيستخدم 11:47 ويفشل قبل الظهر (الوركر بيرفض الوقت المستقبلي)
+  const FEED_TIME='00:05';
   let feedUp=true;
   globalThis.fetch=async()=>{ if(!feedUp) throw new Error('feed-down'); return {ok:true,json:async()=>({days:{[cairoDay]:{fajr:'05:06',dhuhr:FEED_TIME,asr:'14:37',maghrib:'16:55',isha:'18:18'}}})} };
   const ok=await call({groupId:'g1',mode:'confirm',prayer:'dhuhr'});
@@ -216,7 +219,7 @@ import {compose} from './monitor-reply.mjs';
   if(adhanRow.path.indexOf('groups/g1/chat/adhan_dhuhr_')!==0) throw Error('adhan path: '+adhanRow.path);
   if(adhanRow.data.kind!=='adhan'||adhanRow.data.name!=='صلاتي حياتي') throw Error('adhan fields: '+JSON.stringify(adhanRow.data));
   if(adhanRow.data.time!==FEED_TIME) throw Error('adhan time must match the official feed: '+adhanRow.data.time);
-  const mismatch=await call({groupId:'g1',mode:'adhan',prayer:'asr',at:'12:00'});
+  const mismatch=await call({groupId:'g1',mode:'adhan',prayer:'asr',at:'00:01'});
   if(mismatch.status!==409) throw Error('must refuse a time that does not match the feed: '+JSON.stringify(mismatch));
   feedUp=false;
   clearFeedCache();

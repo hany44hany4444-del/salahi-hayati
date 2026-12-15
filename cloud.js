@@ -181,7 +181,7 @@
   var ESA_DAILY='https://www.esa.gov.eg/praytimes.aspx', ESA_MONTH='https://www.esa.gov.eg/monthlymwaket.aspx';
   var ESA_KEYS=['fajr','sunrise','dhuhr','asr','maghrib','isha'], ESA_MEM=Object.create(null);
   var ESA_MAX_AGE=36*3600000, ESA_RECHECK=15*60000;
-  function timingUnavailable(){ return {ok:false, error:'مواقيت الهيئة المصرية العامة للمساحة مش متاحة دلوقتي'} }
+  function timingUnavailable(){ return {ok:false, error:'مواقيت الصلاة مش متاحة دلوقتي'} }
   function esaMonth(key,requested){
     var now=Date.now(), cacheKey=key+'|'+(requested||''), c=ESA_MEM[cacheKey];
     if (c && now<c.until && now>=c.started) return c.request;
@@ -248,6 +248,16 @@
       return code;
     });
   }
+  // v263: صلاحية الكود ١٤ يوم لكل الأدوار (قرار هاني). منتهي = رسالة واضحة تطلب كود جديد.
+  var CODE_TTL = 14*24*60*60*1000;
+  function codeExp(){ return Date.now() + CODE_TTL }
+  function codeExpired(c){
+    var e = Number((c && c.exp) || 0);
+    return e > 0 && Date.now() > e;
+  }
+  // كلمة السر: ٨ للمديرين والمشرفين، ٦ للطلبة
+  function pwMin(role){ return (role==='manager'||role==='owner'||role==='supervisor') ? 8 : 6 }
+  function pwShortMsg(role){ return pwMin(role)===8 ? 'كلمة السر ٨ حروف أو أرقام على الأقل (مدير/مشرف)' : 'كلمة السر ٦ حروف أو أرقام على الأقل' }
   function statusOf(time, t, key){
     return (time <= windowEnd(t,key)) ? 'ontime' : 'late';
   }
@@ -291,6 +301,7 @@
           var c = snap.data();
           if (c.role !== 'child') return {ok:false, error:'الكود ده مش كود طالب.'};
           if (c.used) return {ok:false, error:'الكود ده اتستخدم قبل كده.'};
+          if (codeExpired(c)) return {ok:false, error:'الكود انتهى، اطلب كود جديد من المشرف'};
           // كود ناقص (مستند متعدّل بإيد) كان بيطلّع خطأ Firestore خام بالإنجليزي
           if (!c.groupId || !c.childId) return {ok:false, error:'الكود ده ناقص — اطلب كود جديد من المشرف.'};
           var childRef = db.collection('groups').doc(c.groupId).collection('children').doc(c.childId);
@@ -505,11 +516,12 @@
   Cloud.setCredentials = function(arg){
     var un = String((arg&&arg.username)||'').trim(), pw = String((arg&&arg.password)||'');
     if (!/^[A-Za-z0-9_.]{3,20}$/.test(un)) return Promise.resolve({ok:false, error:'اسم المستخدم ٣-٢٠ حرف إنجليزي أو أرقام (بدون مسافات)'});
-    if (pw.length < 6) return Promise.resolve({ok:false, error:'كلمة السر ٦ حروف أو أرقام على الأقل'});
     return signedIn().then(function(u){
       if (!u) return {ok:false, error:'مفيش جلسة — ادخل بالكود الأول'};
       return db.collection('members').doc(u.uid).get().then(function(md){
         var mem = (md && md.exists) ? (md.data()||{}) : {};
+        // v263: أقل طول حسب الدور — ٨ للمديرين والمشرفين، ٦ للطلبة
+        if (pw.length < pwMin(mem.role)) return {ok:false, error:pwShortMsg(mem.role)};
         var reset = Number(mem.credRev||0) > 0;
         var had = hasPassword(u);
         if (had && !reset) return {ok:false, error:'الحساب ده عليه كلمة سر بالفعل'};
@@ -540,7 +552,7 @@
     }).catch(function(e){
       var c = String((e && e.code) || '');
       if (c === 'auth/email-already-in-use' || c === 'auth/credential-already-in-use') return {ok:false, error:'اسم المستخدم ده محجوز — جرّب غيره'};
-      if (c === 'auth/weak-password') return {ok:false, error:'كلمة السر ضعيفة — ٦ حروف على الأقل'};
+      if (c === 'auth/weak-password') return {ok:false, error:'كلمة السر ضعيفة — جرّب كلمة سر أطول'};
       if (c === 'auth/requires-recent-login') return {ok:false, error:'ادخل تاني بعدين وجرّب'};
       return {ok:false, error:(e&&e.message)||'مش اتحفظ'};
     });
@@ -597,7 +609,9 @@
         if (!st && !mem) return {ok:false, error:'الشخص مش موجود'};
         var role = (st && st.d.role) || (mem && mem.d.role) || '';
         if (role === 'owner') return {ok:false, error:'حساب المالك مش بيتعمل له ريست'};
-        if (role !== 'supervisor' && role !== 'child') return {ok:false, error:'الريست للمشرفين والأطفال بس'};
+        // v263: المديرين كمان — بس المالك هو اللي يعملها، مش مدير تاني
+        if (role === 'manager' && m.role !== 'owner') return {ok:false, error:'ريست حساب المدير للمالك بس'};
+        if (role !== 'manager' && role !== 'supervisor' && role !== 'child') return {ok:false, error:'الريست للمديرين والمشرفين والأطفال بس'};
         var nmv = (st && st.d.name) || (mem && mem.d.name) || '';
         var groupIds = (st && (st.d.groupIds||[])) || [];
         var gid = (mem && mem.d.groupId) || '';
@@ -607,8 +621,8 @@
         if (role === 'child' && (!gid || !cid)) return {ok:false, error:'بيانات الطفل ناقصة'};
         var nc = '';
         for (var k=0;k<20;k++){ nc = String(Math.floor(100000 + Math.random()*900000)); if (nc !== oldCode) break }
-        var payload = {role:role, name:nm(nmv), used:false, createdAt:Date.now(), by:uid, reset:true};
-        if (role === 'supervisor'){ payload.groupIds = groupIds; if (sid) payload.staffId = sid; }
+        var payload = {role:role, name:nm(nmv), used:false, createdAt:Date.now(), exp:codeExp(), by:uid, reset:true};
+        if (role === 'supervisor' || role === 'manager'){ payload.groupIds = groupIds; if (sid) payload.staffId = sid; }
         else { payload.groupId = gid; payload.childId = cid; if (sid) payload.staffId = sid; }
         var batch = db.batch();
         batch.set(db.collection('codes').doc(nc), payload);
@@ -2461,6 +2475,7 @@
         var c = snap.data();
         if (c.role === 'child') return {ok:false, error:'الكود ده كود طالب.'};
         if (c.used) return {ok:false, error:'كود الدعوة ده اتستخدم قبل كده.'};
+        if (codeExpired(c)) return {ok:false, error:'الكود انتهى، اطلب كود جديد من المشرف'};
         var okExpect = !expect || expect===c.role || (expect==='manager' && c.role==='owner');
         if (!okExpect) return {ok:false, error:'الكود ده بتاع '+(c.role==='owner'||c.role==='manager'?'مدير مشرفين':'مشرف')+'.'};
         var batch = db.batch();
@@ -2469,7 +2484,9 @@
         });
         batch.update(snap.ref, {used:true, usedBy:u.uid, usedAt:Date.now()});
         return batch.commit().then(function(){
-          return {ok:true, token:u.uid, role:c.role, name:c.name, groupIds:c.groupIds||[]};
+          // v263: المدير/المشرف بيكمّل على شاشة اسم المستخدم وكلمة السر قبل اللوحة
+          return {ok:true, token:u.uid, role:c.role, name:c.name, groupIds:c.groupIds||[],
+            needsCred:(c.role==='manager'||c.role==='supervisor') && !hasPassword(u)};
         });
       });
     }
@@ -2477,7 +2494,8 @@
       return memberOf(u.uid).then(function(existing){
         var reuse = existing && existing.role!=='child' &&
           (!expect || existing.role===expect || (expect==='manager' && existing.role==='owner'));
-        if (reuse) return {ok:true, token:u.uid, role:existing.role, name:existing.name, groupIds:existing.groupIds||[]};
+        if (reuse) return {ok:true, token:u.uid, role:existing.role, name:existing.name, groupIds:existing.groupIds||[],
+          needsCred:(existing.role==='manager'||existing.role==='supervisor') && !hasPassword(u)};
         if (existing) return freshAnonymous().then(consume);
         return consume(u);
       });
@@ -3314,7 +3332,7 @@
       return newCode().then(function(code){
         return db.collection('staff').add({name:name, role:'manager', code:code, used:false, groupIds:[], createdAt:Date.now()})
           .then(function(ref){
-            return db.collection('codes').doc(code).set({role:'manager', name:name, groupIds:[], used:false, createdAt:Date.now(), by:uid, staffId:ref.id})
+            return db.collection('codes').doc(code).set({role:'manager', name:name, groupIds:[], used:false, createdAt:Date.now(), exp:codeExp(), by:uid, staffId:ref.id})
               .then(function(){ return {ok:true, name:name, code:code} });
           });
       });
@@ -3330,7 +3348,7 @@
         var groupIds = gid ? [gid] : [];
         return db.collection('staff').add({name:name, role:'supervisor', code:code, used:false, groupIds:groupIds, createdAt:Date.now()})
           .then(function(ref){
-            return db.collection('codes').doc(code).set({role:'supervisor', name:name, groupIds:groupIds, used:false, createdAt:Date.now(), by:uid, staffId:ref.id})
+            return db.collection('codes').doc(code).set({role:'supervisor', name:name, groupIds:groupIds, used:false, createdAt:Date.now(), exp:codeExp(), by:uid, staffId:ref.id})
               .then(function(){ return {ok:true, name:name, code:code} });
           });
       });
@@ -3374,7 +3392,7 @@
         var batch = db.batch();
         var childRef = db.collection('groups').doc(gid).collection('children').doc();
         batch.set(childRef, {name:name, code:code, used:false, createdAt:Date.now(), by:uid});
-        batch.set(db.collection('codes').doc(code), {role:'child', name:name, groupId:gid, childId:childRef.id, used:false, createdAt:Date.now(), by:uid});
+        batch.set(db.collection('codes').doc(code), {role:'child', name:name, groupId:gid, childId:childRef.id, used:false, createdAt:Date.now(), exp:codeExp(), by:uid});
         batch.update(db.collection('groups').doc(gid), {kidsCount: firebase.firestore.FieldValue.increment(1)});
         return batch.commit().then(function(){ return {ok:true, name:name, code:code, id:childRef.id} });
       });
@@ -3398,7 +3416,7 @@
           var oldUid = String(c.uid || '');
           var batch = db.batch();
           batch.update(d.ref, {code:code, used:false, uid:null});
-          batch.set(db.collection('codes').doc(code), {role:'child', name:c.name, groupId:d.ref.parent.parent.id, childId:childId, used:false, createdAt:Date.now(), by:uid});
+          batch.set(db.collection('codes').doc(code), {role:'child', name:c.name, groupId:d.ref.parent.parent.id, childId:childId, used:false, createdAt:Date.now(), exp:codeExp(), by:uid});
           return batch.commit().then(function(){
             var jobs = [];
             if (oldCode && oldCode !== code){
@@ -3615,13 +3633,17 @@
     }).catch(function(e){ return {ok:false,error:(e&&e.message)||'مش مسموح'} });
   }
   function monitorConfigRef(){ return db.collection('monitorSettings').doc('active') }
+  /* ===== المراقب: مش حساب عميل (v263) =====
+     المراقب مش مستخدم بيدخل التطبيق. اللي بيدخل: المالك والمديرين والمشرفين والطلبة.
+     ردود المراقب بتتكتب من الوركر بحساب الخدمة، والقواعد بتمنع أي عميل يكتب صف بدور monitor.
+     هنا في العميل: قراءة وكتابة الشات للمالك/المدير بس. */
   Cloud.monitorAccess = function(arg){
-    return monitorSession(arg,arg&&arg.reader?'monitor':'manager',function(uid,current){
+    return monitorSession(arg,'manager',function(uid,current){
       return monitorConfigRef().get({source:'server'}).then(function(d){
         current();
-        if(!d.exists) return {ok:false,error:'حساب المراقب لسه مش متجهز'};
+        if(!d.exists) return {ok:false,error:'إعدادات المراقب لسه مش متجهزة'};
         var p=(d.data()||{}).permissions||{};
-        return {ok:true,permissions:{kids:p.kids===true,supervisors:p.supervisors===true},prefix:'يا مراقب'};
+        return {ok:true,permissions:{kids:p.kids===true,supervisors:p.supervisors===true}};
       });
     });
   };
@@ -3631,99 +3653,140 @@
       return monitorConfigRef().update({permissions:{kids:arg.kids,supervisors:arg.supervisors}}).then(function(){current();return {ok:true}});
     });
   };
-  Cloud.monitorRoomCatalog = function(arg){
-    return monitorSession(arg,'monitor',function(uid,current){
-      return db.collection('monitorRoomCatalog').orderBy('label').limit(300).get({source:'server'}).then(function(q){
-        current(); var rooms=[];
-        q.forEach(function(d){var label=(d.data()||{}).label; if(typeof label==='string') rooms.push({id:d.id,label:label.slice(0,80)})});
-        return {ok:true,rooms:rooms};
-      });
-    });
-  };
-  function monitorRoomCall(arg,reply){
-    var gid=String((arg&&arg.groupId)||''), lane=arg&&arg.lane;
-    var data={groupId:gid,lane:lane};
-    if(!reply&&arg.cursor) data.cursor=String(arg.cursor);
-    var refused={ok:false,error:'الخدمة مش متاحة دلوقتي'};
-    if(!/^[^/]{1,200}$/.test(gid)||(lane!=='kids'&&lane!=='supervisors'))return Promise.resolve(refused);
-    if(reply){
-      data.projectionId=String((arg&&arg.replyTo)||'');data.text=String((arg&&arg.text)||'').trim();
-      if(!/^[a-f0-9]{32}$/.test(data.projectionId)||!data.text||data.text.length>500||hasLink(data.text))return Promise.resolve(refused);
-    }
-    return monitorSession(arg,'monitor',function(uid,current){
-      var base=String(window.MONITOR_ROOM_ENDPOINT||'');
-      if(!/^https:\/\/[^?#\s]+$/.test(base))return refused;
-      return auth.currentUser.getIdToken().then(function(token){
-        current();
-        return fetch(base.replace(/\/$/,'')+'/'+(reply?'monitorRoomReply':'monitorRoomText'),{
-          method:'POST',credentials:'omit',redirect:'error',headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({data:data})
-        });
-      }).then(function(r){if(!r.ok)throw Error('monitor-room-unavailable');return r.json()}).then(function(j){
-        current(); var r=j&&j.result;
-        if(!r||!r.ok)return refused;
-        if(reply)return {ok:true};
-        return {ok:true,nextCursor:typeof r.nextCursor==='string'?r.nextCursor:null,messages:(Array.isArray(r.messages)?r.messages:[]).filter(function(row){
-          return row&&/^[a-f0-9]{32}$/.test(row.id)&&typeof row.text==='string'&&Number.isFinite(row.ts)
-            && ['student','supervisor','manager'].indexOf(row.role)>=0;
-        }).map(function(row){return {id:row.id,text:row.text,ts:row.ts,role:row.role}})};
-      });
-    });
-  }
-  Cloud.monitorGroupRead = function(arg){return monitorRoomCall(arg,false)};
-  Cloud.monitorGroupReply = function(arg){return monitorRoomCall(arg,true)};
-  Cloud.monitorRoomTarget = function(arg){
-    return monitorSession(arg,'manager',function(uid,current){
-      return db.collection('monitorSettings').doc('active').get({source:'server'}).then(function(d){
-        current();
-        var target=d.exists && (d.data()||{}).uid;
-        return target ? {ok:true,monitorUid:target} : {ok:false,error:'حساب المراقب لسه مش متجهز'};
-      });
-    });
-  };
-  Cloud.monitorSignIn = function(arg){
-    var email=String((arg&&arg.email)||'').trim(), password=String((arg&&arg.password)||'');
-    if (!email || !password) return Promise.resolve({ok:false,error:'اكتب الإيميل وكلمة السر'});
-    return auth.signInWithEmailAndPassword(email,password).then(function(c){
-      var uid=c.user.uid;
-      return db.collection('members').doc(uid).get({source:'server'}).then(function(d){
-        var m=d.exists && d.data();
-        if (!m || m.role!=='monitor') throw new Error('not-configured');
-        return monitorConfigRef().get({source:'server'}).then(function(c){
-          if(!c.exists || (c.data()||{}).uid!==uid || authUid()!==uid) throw new Error('not-configured');
-          return {ok:true,token:uid,role:'monitor',name:nm(m.name)};
-        });
-      }).catch(function(){
-        if(authUid()!==uid) return {ok:false,error:'الدخول ده لحساب المراقب فقط'};
-        return auth.signOut().then(function(){return {ok:false,error:'الدخول ده لحساب المراقب فقط'}});
-      });
-    }).catch(function(){ return {ok:false,error:'مش قادر أدخل بحساب المراقب'} });
-  };
-  Cloud.isMonitorInstruction = function(text){ return /^يا مراقب[ :،!؟]+[^ :،!؟][\s\S]*$/.test(String(text||'')) };
-  Cloud.sendMonitorInstruction = function(arg){
-    var target=String((arg&&arg.monitorUid)||''), text=String((arg&&arg.text)||'').trimEnd();
-    if (!Cloud.isMonitorInstruction(text)) return Promise.resolve({ok:false,error:'ابدأ التعليمة بـ «يا مراقب» وبعدها اكتب المطلوب'});
-    if (!target || target==='app' || target.indexOf('/')!==-1 || !text || text.length>500)
-      return Promise.resolve({ok:false,error:'حدد حساب المراقب واكتب تعليمات لحد ٥٠٠ حرف'});
-    return monitorSession(arg,'manager',function(uid,current){
-      if (target===uid) throw new Error('مش مسموح');
-      return monitorInbox(target).add({senderUid:uid,text:text,createdAt:firebase.firestore.FieldValue.serverTimestamp()}).then(function(){
-        current(); return {ok:true};
-      });
-    });
-  };
+  /* ===== غرفة التلقين القديمة: قراءة بصفحات، للمالك/المدير بس (للترحيل) ===== */
+  var MON_PAGE = 25;
+  function monTs(v){ return (v && typeof v.toMillis==='function') ? v.toMillis() : (Number(v)||0) }
   Cloud.readMonitorInstructions = function(arg){
-    var target=String((arg&&arg.monitorUid)||'');
+    var target=String((arg&&arg.monitorUid)||'app'), before=Number((arg&&arg.before)||0);
     if (target.indexOf('/')!==-1) return Promise.resolve({ok:false,error:'مش مسموح'});
-    return monitorSession(arg,target?'manager':'monitor',function(uid,current){
-      return monitorInbox(target||uid).orderBy('createdAt','desc').limit(50).get({source:'server'}).then(function(q){
+    return monitorSession(arg,'manager',function(uid,current){
+      // صفحة أقدم: شرط على نفس الحقل اللي بنرتب بيه (مجال واحد، مفيش فهرس مركّب مطلوب)
+      var q=monitorInbox(target);
+      if (before>0) q=q.where('createdAt','<',new Date(before));
+      q=q.orderBy('createdAt','desc');
+      return q.limit(MON_PAGE).get({source:'server'}).then(function(s){
         current();
         var rows=[];
-        q.forEach(function(d){ var v=d.data(); rows.push({id:d.id,senderUid:v.senderUid,text:v.text,createdAt:v.createdAt}); });
-        return {ok:true,instructions:rows};
+        s.forEach(function(d){ var v=d.data()||{}; rows.push({id:d.id,senderUid:v.senderUid,text:v.text,createdAt:v.createdAt,ts:monTs(v.createdAt)}); });
+        var last=rows.length?rows[rows.length-1].ts:0;
+        return {ok:true,instructions:rows,nextCursor:last,hasMore:rows.length===MON_PAGE};
       });
     });
   };
 
+  /* ===== شات غرفة المراقب ===== */
+  var MON_CHAT_LIMIT = 100, MON_TEXT_MAX = 2000, MON_MEDIA_MAX = 900000;
+  var MON_KINDS = {text:1, photo:1, file:1};
+  function monChatCol(){ return db.collection('monitorChat') }
+  function monRow(d){
+    var v=d.data()||{};
+    return {id:d.id, uid:v.uid||'', role:v.role||'', name:v.name||'', kind:v.kind||'text',
+      text:v.text||'', media:v.media||'', fname:v.fname||'',
+      bot:v.bot===true, verified:v.verified===true, migrated:v.migrated===true, originUid:v.originUid||'',
+      ts:Number(v.ts)||monTs(v.createdAt), seen:Array.isArray(v.seen)?v.seen:[],
+      createdAt:monTs(v.createdAt)};
+  }
+  Cloud.monitorChatList = function(arg){
+    var after=Number((arg&&arg.after)||0), before=Number((arg&&arg.before)||0);
+    return monitorSession(arg,'manager',function(uid,current){
+      var col=monChatCol(), q;
+      if (after>0) q=col.where('ts','>',after).orderBy('ts','asc').limit(200);
+      else if (before>0) q=col.where('ts','<',before).orderBy('ts','desc').limit(50);
+      else q=col.orderBy('ts','desc').limit(MON_CHAT_LIMIT);
+      return q.get({source:'server'}).then(function(s){
+        current();
+        var rows=[]; s.forEach(function(d){ rows.push(monRow(d)) });
+        if (!after) rows.reverse();
+        var last=0; rows.forEach(function(r){ if (r.ts>last) last=r.ts });
+        return {ok:true,rows:rows,last:last};
+      });
+    });
+  };
+  Cloud.monitorChatSend = function(arg){
+    var kind=String((arg&&arg.kind)||'text'), text=String((arg&&arg.text)||''),
+        media=String((arg&&arg.media)||''), fname=String((arg&&arg.fname)||'');
+    if (!MON_KINDS[kind]) return Promise.resolve({ok:false,error:'نوع رسالة غير معروف'});
+    if (kind==='text' && !text.trim()) return Promise.resolve({ok:false,error:'اكتب الرسالة الأول'});
+    if (text.length>MON_TEXT_MAX) return Promise.resolve({ok:false,error:'الرسالة طويلة — لحد ٢٠٠٠ حرف'});
+    if (kind!=='text' && !media) return Promise.resolve({ok:false,error:'الملف مش مرفوع'});
+    if (media.length>MON_MEDIA_MAX) return Promise.resolve({ok:false,error:'الملف كبير — لحد ٦٠٠ كيلو'});
+    return monitorSession(arg,'manager',function(uid,current){
+      return memberOf(uid).then(function(m){
+        current();
+        var nm=String((m&&m.name)||'');
+        if (nm==='مراقب' || nm==='المراقب') nm='عضو';   // نفس قاعدة memberChatName في القواعد
+        var row={uid:uid, role:(m&&m.role)||'', name:nm, kind:kind,
+          text:text.slice(0,MON_TEXT_MAX),
+          media:(kind==='text'?'':media), fname:(kind==='file'?fname.slice(0,60):''),
+          ts:Date.now(), createdAt:firebase.firestore.FieldValue.serverTimestamp(), seen:[uid]};
+        return monChatCol().add(row).then(function(ref){ current(); return {ok:true,id:ref.id,ts:row.ts} });
+      });
+    });
+  };
+  Cloud.monitorChatSeen = function(arg){
+    var ids=Array.isArray(arg&&arg.ids)?arg.ids.slice(0,50):[];
+    if (!ids.length) return Promise.resolve({ok:true});
+    return monitorSession(arg,'manager',function(uid,current){
+      var col=monChatCol();
+      return Promise.all(ids.map(function(id){
+        return col.doc(String(id)).update({seen:firebase.firestore.FieldValue.arrayUnion(uid)}).catch(function(){ return null });
+      })).then(function(){ current(); return {ok:true} });
+    });
+  };
+  /* الرد بيتكتب من الوركر (حساب خدمة) — العميل بيطلب الرد بس، ومابيكتبش نص المراقب */
+  Cloud.monitorChatAsk = function(arg){
+    var messageId=String((arg&&arg.messageId)||'');
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(messageId)) return Promise.resolve({ok:false,error:'رسالة غير معروفة'});
+    var ep = (typeof window!=='undefined' && window.SHEET_SETTINGS_ENDPOINT) || '';
+    if (!/^https:\/\/[^\s?#]+$/.test(String(ep||''))) return Promise.resolve({ok:false,error:'خدمة المراقب مش متاحة دلوقتي'});
+    return monitorSession(arg,'manager',function(uid,current){
+      var u=auth.currentUser;
+      if (!u || typeof u.getIdToken!=='function') throw new Error('no-session');
+      return u.getIdToken().then(function(tk){
+        current();
+        return fetch(String(ep)+'/monitorChatReply',{method:'POST',credentials:'omit',redirect:'error',
+          headers:{'Content-Type':'application/json','Authorization':'Bearer '+tk},
+          body:JSON.stringify({data:{messageId:messageId}})});
+      }).then(function(r){ current(); if(!r||!r.ok) throw new Error('monitor-unavailable'); return r.json() }).then(function(j){
+        current();
+        var out=(j&&j.result)||{};
+        if (!out.ok) return {ok:false,error:out.error==='rate-limited'?'المراقب رد على الرسالة دي كفاية':'المراقب مش قادر يرد دلوقتي'};
+        return {ok:true,text:out.text||''};
+      });
+    }).catch(function(e){ return {ok:false,error:(e&&e.message==='monitor-unavailable')?'خدمة المراقب مش متاحة دلوقتي':'المراقب مش قادر يرد دلوقتي'} });
+  };
+  /* ترحيل تعليمات الغرفة القديمة لرسايل في الشات. معرّف ثابت (mig_<id>) وبنكتب الناقص بس،
+     فالتشغيل التاني مايكررش حاجة ومايعدلش صف موجود. */
+  Cloud.monitorChatMigrate = function(arg){
+    return monitorSession(arg,'manager',function(uid,current){
+      return memberOf(uid).then(function(m){
+        var nm=String((m&&m.name)||''); if (nm==='مراقب' || nm==='المراقب') nm='عضو';
+        return monitorInbox(String((arg&&arg.monitorUid)||'app')).get({source:'server'}).then(function(s){
+          current();
+          var docs=[]; s.forEach(function(d){ docs.push(d) });
+          return monChatCol().get({source:'server'}).then(function(all){
+            current();
+            var have={}; all.forEach(function(d){ have[d.id]=1 });
+            var todo=docs.filter(function(d){ return !have['mig_'+d.id] });
+            var done=0;
+            function step(i){
+              if (i>=todo.length){ current(); return {ok:true,moved:done,skipped:docs.length-todo.length} }
+              var d=todo[i], v=d.data()||{};
+              var ts=monTs(v.createdAt)||Date.now();
+              return monChatCol().doc('mig_'+d.id).set({
+                uid:uid, role:(m&&m.role)||'manager', name:nm, kind:'text',
+                text:String(v.text||'').slice(0,MON_TEXT_MAX), media:'', fname:'',
+                ts:ts, createdAt:firebase.firestore.FieldValue.serverTimestamp(), seen:[uid],
+                migrated:true, originUid:String(v.senderUid||'').slice(0,128)}, {merge:false})
+                .then(function(){ done++; return step(i+1) })
+                .catch(function(){ return step(i+1) });
+            }
+            return step(0);
+          });
+        });
+      });
+    });
+  };
   window.Cloud = Cloud;
   /* ===== كاش في الميموري: التنقل جوه البرنامج من غير قراءة سيرفر كل مرة ===== */
   var CACHE = Object.create(null), cacheUid = '', authEpoch = 0;
@@ -3768,12 +3831,12 @@
     // لا نعيد إسناد طلبات الشات والتقارير لجلسة أخرى.
     var boundCalls = /^(ask|voiceReport|supReport|adminHome|groupData|groupLog|rank|chat.*|dm.*|supChat.*|staff(List|Send|Seen|Delete)|adminChat.*)$/;
     Object.keys(Cloud).forEach(function(n){
-      if (/^(cairoClock|cairoInstant|isMonitorInstruction)$/.test(n)) return;
+      if (/^(cairoClock|cairoInstant)$/.test(n)) return;
       var f = Cloud[n]; if (typeof f !== 'function') return;
       Cloud[n] = function(a){
         var u = authUid(); resetAccountCache(u);
         if (u && a && typeof a === 'object' && a.token && a.token !== u){
-          if (/^(supReport|sendMonitorInstruction|readMonitorInstructions|monitorRoomTarget|monitorAccess|setMonitorAccess|monitorRoomCatalog|monitorGroupRead|monitorGroupReply)$/.test(n)) return Promise.resolve({ok:false,error:'session-mismatch'});
+          if (/^(supReport|readMonitorInstructions|monitorAccess|setMonitorAccess|monitorChat.*)$/.test(n)) return Promise.resolve({ok:false,error:'session-mismatch'});
           if (boundCalls.test(n)) return Promise.reject(new Error('session-mismatch'));
           a = Object.assign({}, a, {token:u});
         }

@@ -37,7 +37,7 @@
   /* ١) المواعيد — من جدول الهيئة الرسمية اللي التطبيق حمّله، مش من أي حساب */
   function timesReply(ctx) {
     var times = ctx && ctx.times;
-    if (!times) return 'مواعيد النهارده مش متاحة عندي دلوقتي — التطبيق بياخدها من الهيئة المصرية العامة للمساحة، ولو مش متاحة مش هخمّن.';
+    if (!times) return 'مواعيد النهارده مش متاحة عندي دلوقتي — التطبيق بياخدها من مواقيت الصلاة الرسمية، ولو مش متاحة مش هخمّن.';
     var want = ctx && ctx.prayer;
     var lines = [];
     for (var i = 0; i < ALL_PRAYERS.length; i++) {
@@ -46,7 +46,7 @@
       if (times[key]) lines.push(ALL_PRAYERS[i][1] + ' ' + times[key]);
     }
     if (!lines.length) return 'مفيش وقت مسجّل للسؤال ده النهارده.';
-    return 'مواعيد النهارده (الهيئة المصرية العامة للمساحة): ' + lines.join(' · ');
+    return 'مواعيد النهارده: ' + lines.join(' · ');
   }
 
   /* ٢) أداء الصلاة والتسجيل */

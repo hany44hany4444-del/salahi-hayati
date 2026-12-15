@@ -53,14 +53,14 @@ function makeEnv(){
   }
   function colRef(path){
     var filters = [];
-    var order = null, take = 0, fromEnd = false, beforeV;
+    var order = null, take = 0, fromEnd = false, beforeV, desc = false;
     var q = {
       where: function(f,op,v){ filters.push([f,op,v]); return q },
       limit: function(n){ take = n||0; fromEnd = false; return q },
       limitToLast: function(n){ take = n||0; fromEnd = true; return q },
       endBefore: function(v){ beforeV = v; return q },
       startAfter: function(){ return q },
-      orderBy: function(f){ order = f; return q },
+      orderBy: function(f,dir){ order = f; desc = (dir === 'desc'); return q },
       get: function(){
         var depth = path.split('/').length + 1;
         var out = [];
@@ -70,7 +70,7 @@ function makeEnv(){
           if (matches(k, filters)) out.push({ id:k.slice(path.length+1), data:function(){ return v }, exists:true, __v:v });
         });
         if (order){
-          out.sort(function(a,b){ var x=a.__v[order], y=b.__v[order]; return (x>y?1:(x<y?-1:0)) });
+          out.sort(function(a,b){ var x=a.__v[order], y=b.__v[order]; return desc ? (x<y?1:(x>y?-1:0)) : (x>y?1:(x<y?-1:0)) });
           if (beforeV !== undefined) out = out.filter(function(o){ return o.__v[order] < beforeV });
         }
         if (take) out = fromEnd ? out.slice(Math.max(0,out.length-take)) : out.slice(0,take);
@@ -101,7 +101,9 @@ function makeEnv(){
       };
     }
   };
-  var CURRENT = {uid:'', email:'', isAnonymous:true, providerData:[], getIdToken:function(){ return Promise.resolve('id-token-'+CURRENT.uid) }};
+  var CURRENT = {uid:'', email:'', isAnonymous:true, providerData:[], getIdToken:function(){ return Promise.resolve('id-token-'+CURRENT.uid) },
+    linkWithCredential:function(){ CURRENT.isAnonymous=false; CURRENT.providerData=[{providerId:'password'}]; return Promise.resolve({user:CURRENT}) },
+    updatePassword:function(){ return Promise.resolve() }, updateProfile:function(){ return Promise.resolve() }};
   var auth = {
     currentUser: CURRENT,
     onAuthStateChanged: function(cb){ setTimeout(function(){ cb(CURRENT) },0); return function(){} },

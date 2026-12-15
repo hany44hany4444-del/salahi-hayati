@@ -34,22 +34,12 @@ service cloud.firestore {
       let memberPath = /databases/$(db)/documents/members/$(uid);
       return exists(memberPath) && get(memberPath).data.get('role','') == 'monitor';
     }
-    function monitorConfig() { return /databases/$(db)/documents/monitorSettings/active; }
-    function configuredMonitor(uid) {
-      return exists(monitorConfig()) && get(monitorConfig()).data.get('uid','') == uid;
-    }
-    function monitorPermission(key) {
-      return signedIn() && role() == 'monitor' && configuredMonitor(request.auth.uid)
-        && get(monitorConfig()).data.get('permissions',{}).get(key,false) == true;
-    }
-    // Read only a safe catalog of display labels and group IDs, never group/member records.
-    match /monitorRoomCatalog/{gid} {
-      allow read: if monitorPermission('kids') || monitorPermission('supervisors');
-    }
+    // v263: المراقب بقى مش حساب عميل. الكتالوج بيتقري من الوركر بحساب الخدمة بس.
+    match /monitorRoomCatalog/{gid} { allow read, write: if false; }
     function hasInstructionPrefix(text) { return text.matches('(?s)^يا مراقب[ :،!؟]+[^ :،!؟].*$'); }
     match /monitorSettings/active {
-      allow get: if signedIn() && (role() == 'manager' || role() == 'owner' || (role() == 'monitor' && resource.data.uid == request.auth.uid));
-      allow update: if signedIn() && (role() == 'manager' || role() == 'owner') && monitorAccount(resource.data.uid)
+      allow get: if signedIn() && (role() == 'manager' || role() == 'owner');
+      allow update: if signedIn() && (role() == 'manager' || role() == 'owner')
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['permissions'])
         && request.resource.data.permissions is map
         && request.resource.data.permissions.keys().hasOnly(['kids','supervisors'])
@@ -59,17 +49,43 @@ service cloud.firestore {
     match /monitorTextRooms/{path=**} { allow read, write: if false; }
     match /monitorProjectionPrivate/{id} { allow read, write: if false; }
     match /monitorProjectionOps/{id} { allow read, write: if false; }
+    // v263: الغرفة القديمة اتقفلت. قراءة بس للمالك/المدير عشان الترحيل لشات monitorChat.
+    // مفيش كتابة من أي عميل — ولا من المراقب، لأنه مبقاش حساب.
     match /monitorInbox/{monitorUid}/instructions/{instructionId} {
-      allow read: if signedIn() && configuredMonitor(monitorUid) && monitorAccount(monitorUid)
-        && (role() == 'manager' || role() == 'owner' || request.auth.uid == monitorUid);
-      allow create: if signedIn() && (role() == 'manager' || role() == 'owner')
-        && request.auth.uid != monitorUid && monitorAccount(monitorUid) && configuredMonitor(monitorUid)
-        && request.resource.data.keys().hasOnly(['senderUid','text','createdAt'])
-        && request.resource.data.senderUid == request.auth.uid
-        && request.resource.data.text is string
-        && request.resource.data.text.size() <= 500 && hasInstructionPrefix(request.resource.data.text)
-        && request.resource.data.createdAt == request.time;
-      allow update, delete: if false;
+      allow read: if signedIn() && (role() == 'owner' || role() == 'manager');
+      allow create, update, delete: if false;
+    }
+
+    // v263: شات غرفة المراقب.
+    // المراقب مش حساب عميل: مفيش أي مسار في القواعد يسمح لعميل يكتب صف بدور المراقب.
+    // صفوف المراقب بتتكتب من الوركر بحساب الخدمة (اللي بيتخطى القواعد) بس.
+    // القراءة والكتابة: المالك والمدير بس. المشرف والطالب والمجهول ممنوعين.
+    function monitorChatWriter() { return signedIn() && (role() == 'owner' || role() == 'manager'); }
+    function monitorChatRowOk(d) {
+      return !('bot' in d) && !('verified' in d) && !('source' in d)
+        && d.get('role','') != 'monitor' && d.get('uid','') != 'monitor'
+        && d.uid == request.auth.uid && d.role == role() && d.name == memberChatName()
+        && d.kind in ['text','photo','file']
+        && d.text is string && d.text.size() <= 2000
+        && d.media is string && d.media.size() <= 900000
+        && d.fname is string && d.fname.size() <= 60
+        && d.ts is int && d.createdAt == request.time
+        && d.seen is list;
+    }
+    match /monitorChat/{msgId} {
+      allow read: if monitorChatWriter();
+      allow create: if monitorChatWriter()
+        && request.resource.data.keys().hasOnly(['uid','role','name','kind','text','media','fname','ts','createdAt','seen','migrated','originUid'])
+        && monitorChatRowOk(request.resource.data)
+        && (!request.resource.data.get('migrated', false)
+            || (request.resource.data.migrated == true
+                && request.resource.data.get('originUid','') is string
+                && request.resource.data.originUid.size() <= 128));
+      // التعديل على «مقروء» بس — نص الرسالة مايتعدلش أبدًا
+      allow update: if monitorChatWriter()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen'])
+        && request.resource.data.seen is list;
+      allow delete: if false;
     }
 
     // إعدادات عامة للقراءة (زي إعدادات التفريغ)، والتعديل للإدارة بس
