@@ -45,12 +45,19 @@ global.localStorage = { _d:{}, getItem(k){ return (k in this._d)?this._d[k]:null
 require(path.join(__dirname,'..','cloud.js'));
 const Cloud = global.Cloud;
 
-// تواريخ زي logRangeDates بالظبط
+// تواريخ زي logRangeDates بالظبط — بس **بتوقيت القاهرة** زي التطبيق،
+// مش بتوقيت جهاز التشغيل. قبل كده كان بيستخدم تاريخ الجهاز، وعلى سيرفر UTC
+// (بعد ١٠ مساءً بتوقيت القاهرة) اليوم يختلف فيوم الاختبارين T10 وT19 بيفشلوا.
 const d2s = (d) => d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);
+const cairoYmd = (d=new Date()) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'})
+    .formatToParts(d).map(x=>[x.type,x.value]));
+  return p.year+'-'+p.month+'-'+p.day;
+};
 const NOW = new Date();
-const TODAY_KEY = d2s(NOW);
-const WEEK_FROM = d2s(new Date(NOW.getTime()-6*86400000));
-const MONTH_FROM = d2s(new Date(NOW.getFullYear(), NOW.getMonth(), 1));
+const TODAY_KEY = cairoYmd(NOW);
+const WEEK_FROM = cairoYmd(new Date(NOW.getTime()-6*86400000));
+const MONTH_FROM = TODAY_KEY.slice(0,7)+'-01';
 
 const chatDocs = (gid) => { const out=[]; store.forEach((v,k)=>{ if (k.indexOf('groups/'+gid+'/chat/')===0) out.push({id:k.split('/').pop(), v}) }); return out };
 const logDocs  = (gid) => { const out=[]; store.forEach((v,k)=>{ if (k.indexOf('groups/'+gid+'/log/')===0) out.push({id:k.split('/').pop(), v}) }); return out };

@@ -30,7 +30,15 @@ require(path.join(__dirname,'..','cloud.js'));
 const Cloud = global.Cloud;
 
 const d2s = d => d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);
-const TODAY_KEY = d2s(new Date());
+// يوم القاهرة مش يوم جهاز التشغيل (سيرفر UTC بعد ١٠ مساءً = يوم مختلف)
+const cairoYmd = (d=new Date()) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'})
+    .formatToParts(d).map(x=>[x.type,x.value]));
+  return p.year+'-'+p.month+'-'+p.day;
+};
+const cairoWeekday = () => ({Sun:0,Mon:1,Tue:2,Wed:3,Thu:4,Fri:5,Sat:6})[
+  new Intl.DateTimeFormat('en-US',{timeZone:'Africa/Cairo',weekday:'short'}).format(new Date())];
+const TODAY_KEY = cairoYmd(new Date());
 const logDocs = gid => { const out=[]; store.forEach((v,k)=>{ if (k.indexOf('groups/'+gid+'/log/')===0) out.push({id:k.split('/').pop(), v}) }); return out };
 const reset = () => { logDocs('g1').forEach(x=>store.delete('groups/g1/log/'+x.id)) };
 
@@ -245,12 +253,12 @@ const NEGATIVES = ['مصليتش', 'ما صليتش', 'مش صليت', 'لسه �
 
   // أي يوم في الأسبوع غير النهاردة مايتسجلش
   const DAYS = ['الأحد','الاتنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
-  const otherDay = DAYS.filter((d,i)=>i!==new Date().getDay())[0];
+  const otherDay = DAYS.filter((d,i)=>i!==cairoWeekday())[0];
   reset();
   GROQ = { intent:'prayed', prayer:'' };
   rv = await Cloud.ask({ token:'u_kid', text:'صليت الظهر '+otherDay, groupId:'g1' });
   ok('صلاة يوم تاني ('+otherDay+') مايتسجلش', logDocs('g1').length===0, {logs:logDocs('g1'), rv});
-  const todayDay = DAYS[new Date().getDay()];
+  const todayDay = DAYS[cairoWeekday()];
   reset();
   GROQ = { intent:'prayed', prayer:'' };
   rv = await Cloud.ask({ token:'u_kid', text:'صليت الظهر '+todayDay, groupId:'g1' });
