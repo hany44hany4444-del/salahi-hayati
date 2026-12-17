@@ -2982,6 +2982,10 @@ function monExportFile(p){
   }
 }
 function monExportShare(html, name){
+  // لو ورقة الطباعة مش متاحة، بنقول له صريح إن اللي بياخده صفحة مش PDF — مش بنسمّيه PDF وهو مش PDF
+  try{
+    toast('الطباعة مش متاحة على الجهاز ده — بعتلك الملف كصفحة HTML، مش PDF. افتحه واطبعه PDF من المتصفح.');
+  }catch(e){}
   try{
     var blob = new Blob([html], {type:'text/html;charset=utf-8'});
     shareFile(blob, name.replace(/\.pdf$/,'.html'), 'text/html');
