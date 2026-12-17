@@ -28,6 +28,9 @@ jobs:
       - name: build local web bundle
         run: python3 build_www.py
       - name: run tests
+        # التطبيق كله بتوقيت القاهرة: الرنر بيشتغل UTC، فاختبارات الأوقات بتفشل من غير الساعة دي
+        env:
+          TZ: Africa/Cairo
         run: |
           for t in tests/*.test.js; do echo "== $t"; node "$t" || exit 1; done
       - name: patch icons
