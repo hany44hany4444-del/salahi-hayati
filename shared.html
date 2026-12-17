@@ -559,7 +559,7 @@
 <div class="sheet" id="sheet"><div class="sheet-in" id="sheetIn"></div></div>
 <div class="toast" id="toast"></div>
 
-<meta name="app-source" content="sha256-47db61023c9b576235e3e398f3dbe5b36bf627cc8d635e88d577178df125ff53">
+<meta name="app-source" content="sha256-d7332b20dcd17af94e634d64864bf7c293c8d7877fc6af65bfe9828e7835aa82">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -2694,13 +2694,6 @@ function monJumpLatest(){
   try{ box.scrollTo({top:box.scrollHeight,behavior:'smooth'}) }catch(e){ box.scrollTop=box.scrollHeight }
   setTimeout(monJumpCheck,320);
 }
-// الخانة بتتفرّغ لحظة ما الإرسال ينجح بس — لو فشل، الكلام بيفضل مكانه
-function monClearDraft(){
-  var m=MON_ROOM; if(!m) return;
-  m.draft='';
-  var el=$('monChatText'); if(el){ try{ el.value='' }catch(e){} }
-  try{ composerSync() }catch(e){}
-}
 function monIntroRow(){
   // نص الغرفة بيظهر كرسالة من المراقب في أول الثريد — مش كارت مثبّت فوق الشريط
   return {id:'mon_intro', uid:'monitor', role:'monitor', bot:true, verified:true, kind:'text', ts:0,
@@ -2824,7 +2817,12 @@ function monSend(kind, payload, done){
       return !(p.err && (p.kind||'text')===kind && String(p.text||'')===String(local.text||'') && String(p.media||'')===String(local.media||''));
     });
     if (local.ts>(m.last||0)) m.last=local.ts;
-    if (kind==='text') monClearDraft();
+    if (kind==='text'){
+      // الخانة بتتفضى لحظة ما السيرفر يقبل الرسالة — مش قبلها، ومش لو فشلت
+      m.draft='';
+      var _ta=$('monChatText');
+      if(_ta && String(_ta.value||'').trimEnd()===String(local.text||'').trimEnd()){ try{ _ta.value='' }catch(e){} }
+    }
     // أي رسالة (نص أو ملف/صورة/فويس) بتفتح رد المراقب — الملف بيتحط في سياق الموديل وقتها.
     // الفويس اللي ما ا اتفهّمش بيتحفظ في الشات من غير سؤال، عشان المراقب ما يخمّنش.
     if (!payload.skipAsk) monAskMonitor(local.id);
