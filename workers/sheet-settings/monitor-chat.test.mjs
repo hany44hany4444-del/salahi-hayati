@@ -25,7 +25,7 @@ const mkStore=(seed={})=>{
     set:async v=>{m.set(path,v)}
   });
   const col=path=>({
-    orderBy(){return this},limit(){return this},
+    orderBy(){return this},limit(){return this},select(){return this},where(){return this},
     get:async()=>{const rows=[];for(const [k,v] of m)if(k.startsWith(path+'/'))rows.push({id:k.slice(path.length+1),data:()=>v});
       return {forEach:f=>rows.forEach(f),size:rows.length}}
   });
@@ -99,5 +99,111 @@ seedRow(store,'t1',{uid:'m1',role:'manager',kind:'text',text:'نص المدير'
 await call(mk(store,{chat:async()=>({ok:true,text:'نص الموديل'})}),{data:{messageId:'t1'}});
 const r2=[...store.m.entries()].find(([k])=>k.startsWith('monitorChat/mon_'))[1];
 eq('text comes from model only','نص الموديل',r2.text);
+
+// مفيش مجموعات + سؤال بيانات = رد صادق من غير ما ينادي الموديل
+store=mkStore({'members/m1':{role:'manager'}});
+seedRow(store,'g0',{uid:'m1',role:'manager',kind:'text',text:'كم جروب عندي'});
+let called0=0;
+out=await call(mk(store,{chat:async()=>{called0++;return {ok:true,text:'x'}}}),{data:{messageId:'g0'}});
+ok('no groups -> honest reply and no model call',called0===0 && /مفيش مجموعات مرتبطة بحسابك/.test(String(out.result&&out.result.text)));
+
+// ---- القواعد: تعليم المراقب (v266) ----
+const envW={...env,ENABLE_MONITOR_WRITE:'true'};
+const callW=async(fetch,body)=>{
+  const r=await fetch(new Request('https://w.example'+PATH,{method:'POST',headers:{Origin:'https://localhost','content-type':'application/json'},body:JSON.stringify(body)}),envW);
+  let j=null;try{j=await r.json()}catch{}
+  return {status:r.status,result:j&&j.result};
+};
+const mkRuleStore=()=>mkStore({'members/m1':{role:'manager',groupIds:['g1']},'groups/g1':{name:'جروب ١١ سنة'}});
+let rs=mkRuleStore();
+seedRow(rs,'r1',{uid:'m1',role:'manager',kind:'text',text:'لو الطالب قال تعبت، رد بـ ربنا يشفيك'});
+let ro=await callW(mk(rs,{chat:async()=>({ok:true,text:'الموديل اشتغل'})}),{data:{messageId:'r1'}});
+ok('rule proposal asks to confirm',/أأكد/.test(String(ro.result&&ro.result.text)),ro.result);
+ok('rule proposal shows trigger and reply',/تعبت/.test(ro.result.text)&&/ربنا يشفيك/.test(ro.result.text));
+ok('rule proposal names the group',/جروب ١١ سنة/.test(ro.result.text));
+const pend=rs.m.get('monitorPendingRule/m1');
+ok('pending rule stored',!!pend&&pend.action==='save');
+eq('pending rule group',pend&&pend.gid,'g1');
+
+seedRow(rs,'r2',{uid:'m1',role:'manager',kind:'text',text:'أيوه'});
+ro=await callW(mk(rs,{chat:async()=>({ok:true,text:'x'})}),{data:{messageId:'r2'}});
+const savedKey=[...rs.m.keys()].find(k=>k.startsWith('groups/g1/rules/'));
+ok('rule saved only after confirmation',!!savedKey,savedKey);
+const savedRule=savedKey?rs.m.get(savedKey):null;
+eq('saved trigger',savedRule&&savedRule.trigger,'تعبت');
+eq('saved reply',savedRule&&savedRule.reply,'ربنا يشفيك');
+eq('saved active',savedRule&&savedRule.active,true);
+ok('confirmation reply states the rule',/هرد/.test(String(ro.result&&ro.result.text)));
+
+seedRow(rs,'r3',{uid:'m1',role:'manager',kind:'text',text:'قواعدي'});
+ro=await callW(mk(rs,{chat:async()=>({ok:true,text:'x'})}),{data:{messageId:'r3'}});
+ok('list shows the saved rule',/تعبت/.test(String(ro.result&&ro.result.text)));
+
+seedRow(rs,'r4',{uid:'m1',role:'manager',kind:'text',text:'امسح قاعدة تعبت'});
+ro=await callW(mk(rs,{chat:async()=>({ok:true,text:'x'})}),{data:{messageId:'r4'}});
+ok('delete asks to confirm',/هحذف/.test(String(ro.result&&ro.result.text)));
+seedRow(rs,'r5',{uid:'m1',role:'manager',kind:'text',text:'أكد'});
+ro=await callW(mk(rs,{chat:async()=>({ok:true,text:'x'})}),{data:{messageId:'r5'}});
+const delRule=rs.m.get(savedKey);
+eq('deleted rule is deactivated',delRule&&delRule.active,false);
+ok('delete confirmation states it',/اتحذفت/.test(String(ro.result&&ro.result.text)));
+
+// حارس: قاعدة فيها رقم تواصل مرفوضة قبل الحفظ
+const rs2=mkRuleStore();
+seedRow(rs2,'q1',{uid:'m1',role:'manager',kind:'text',text:'لو الطالب قال تعبت، رد بـ كلمني 01012345678'});
+ro=await callW(mk(rs2,{chat:async()=>({ok:true,text:'x'})}),{data:{messageId:'q1'}});
+ok('phone in rule refused',/ممنوع/.test(String(ro.result&&ro.result.text)));
+ok('no pending rule written for refused text',!rs2.m.get('monitorPendingRule/m1'));
+
+// ---- رد المراقب على رسالة طفل: قواعد محفوظة بس، من غير موديل (v267) ----
+const callC=async(fetch,body)=>{
+  const r=await fetch(new Request('https://w.example/childReply',{method:'POST',headers:{Origin:'https://localhost','content-type':'application/json'},body:JSON.stringify(body)}),envW);
+  let j=null;try{j=await r.json()}catch{}
+  return {status:r.status,result:j&&j.result};
+};
+const mkChildStore=(extra={})=>mkStore(Object.assign({
+  'members/c1':{role:'child',groupId:'g1'},
+  'members/m1':{role:'manager',groupIds:['g1']},
+  'groups/g1':{name:'جروب ١١ سنة'},
+  'groups/g1/rules/r1':{trigger:'تعبت',reply:'ربنا يشفيك',active:true},
+  'groups/g1/chat/msgA':{uid:'c1',kind:'text',text:'انا تعبت اوي النهاردة'}
+},extra));
+let cs=mkChildStore();
+let co=await callC(mk(cs,{uidv:'c1'}),{data:{groupId:'g1',messageId:'msgA'}});
+eq('child reply ok',[co.status,co.result&&co.result.ok],[200,true]);
+eq('child reply text is the manager rule',co.result&&co.result.text,'ربنا يشفيك');
+const childWrites=[...cs.m.entries()].filter(([k,v])=>k.startsWith('groups/g1/chat/chr_'));
+eq('one reply written',childWrites.length,1);
+eq('reply points at the child message',childWrites[0][1].replyTo,'msgA');
+eq('reply is a bot row',[childWrites[0][1].bot,childWrites[0][1].uid],[true,'app']);
+ok('no model call for child reply',childWrites[0][1].source==='rule');
+
+// مفيش قاعدة مطابقة = سكوت
+cs=mkChildStore({'groups/g1/chat/msgB':{uid:'c1',kind:'text',text:'الحمد لله'}});
+co=await callC(mk(cs,{uidv:'c1'}),{data:{groupId:'g1',messageId:'msgB'}});
+eq('no rule means silence',[co.status,co.result&&co.result.skipped],[200,'no-rule']);
+eq('nothing written when no rule',[...cs.m.keys()].filter(k=>k.startsWith('groups/g1/chat/chr_')).length,0);
+
+// مش طفل = مرفوض
+cs=mkChildStore();
+co=await callC(mk(cs,{uidv:'m1'}),{data:{groupId:'g1',messageId:'msgA'}});
+eq('adult cannot use the child path',co.status,403);
+
+// مجموعة تانية = مرفوض
+cs=mkChildStore({'members/c2':{role:'child',groupId:'g2'}});
+co=await callC(mk(cs,{uidv:'c2'}),{data:{groupId:'g1',messageId:'msgA'}});
+eq('other group refused',co.status,403);
+
+// رسالة مش بتاعته = مرفوض
+cs=mkChildStore({'groups/g1/chat/msgC':{uid:'someoneelse',kind:'text',text:'انا تعبت'}});
+co=await callC(mk(cs,{uidv:'c1'}),{data:{groupId:'g1',messageId:'msgC'}});
+eq('message must be his own',co.status,403);
+
+// قاعدة فيها رقم تواصل ما بتتبعتش للطفل
+cs=mkChildStore({'groups/g1/rules/r1':{trigger:'تعبت',reply:'كلمني 01012345678',active:true}});
+co=await callC(mk(cs,{uidv:'c1'}),{data:{groupId:'g1',messageId:'msgA'}});
+eq('unsafe rule never reaches the child',[co.status,co.result&&co.result.skipped],[200,'rule-refused']);
+eq('nothing written for unsafe rule',[...cs.m.keys()].filter(k=>k.startsWith('groups/g1/chat/chr_')).length,0);
+
 console.log(`monitor chat worker: ${pass} passed, ${fail} failed`);
 if(fail)process.exitCode=1;

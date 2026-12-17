@@ -1,5 +1,5 @@
 // اختبارات بيانات المراقب: قراءة ضيقة، أسماء تفضل هنا، ومجموعات المدير بس.
-import {planQuestion,shiftDay,makeLabels,buildFacts,sanitizeNames,restoreNames,loadScope,scopeGroups,readKids,readDay,isReportRequest,renderReport,MAX_PAIRS,MAX_KIDS} from './monitor-data.mjs';
+import {planQuestion,shiftDay,makeLabels,buildFacts,sanitizeNames,restoreNames,scrubGroupLabels,guardGroupNames,BOGUS_REPLY,loadScope,scopeGroups,readKids,readDay,isReportRequest,renderReport,MAX_PAIRS,MAX_KIDS,FACTS_MAX} from './monitor-data.mjs';
 import {createWorker} from './worker.mjs';
 let pass=0,fail=0;
 const ok=(n,c,x)=>{if(c){pass++;return}fail++;console.log('FAIL',n,x===undefined?'':JSON.stringify(x).slice(0,300))};
@@ -32,7 +32,15 @@ const mkDb=({docs={},cols={}})=>{
       startAfter(v){q._after=v;return q},
       orderBy(){return q},
       get:async()=>{
-        let all=(cols[path]||[]).filter(r=>!q._w||r[q._w[0]]===q._w[2]);
+        let all=(cols[path]||[]).filter(r=>{
+          if(!q._w) return true;
+          const k=q._w[0], o=q._w[1], v=q._w[2], rv=r[k];
+          if(o==='>=') return rv>=v;
+          if(o==='<=') return rv<=v;
+          if(o==='>') return rv>v;
+          if(o==='<') return rv<v;
+          return rv===v;
+        });
         if(q._after){const at=all.findIndex(r=>r.id===q._after); if(at>=0) all=all.slice(at+1)}
         const rows=all.slice(0,q._n);
         const out=rows.map(r=>{const id=r.id;return {id:id,data:()=>{const o={};Object.keys(r).forEach(k=>{if(k!=='id')o[k]=r[k]});
@@ -77,9 +85,12 @@ ok('facts have labels',/#1/.test(scope.facts)&&/#2/.test(scope.facts));
 ok('facts never carry a name',!/أحمد|سارة/.test(scope.facts));
 ok('facts show the on-time cell',/الفجر: في الوقت 05:20/.test(scope.facts));
 ok('facts show late cell',/الظهر: متأخر 12:40/.test(scope.facts));
-ok('facts show missing cell',/العصر: مفيش/.test(scope.facts));
-ok('facts count per child',/2\/5/.test(scope.facts)&&/0\/5/.test(scope.facts));
-ok('group label in facts',/G1/.test(scope.facts));
+ok('facts show the missing prayers',/ناقص: العصر، المغرب، العشاء/.test(scope.facts));
+ok('facts count per child',/2\/5/.test(scope.facts));
+ok('facts summarise the silent child',/من غير أي تسجيل: #2/.test(scope.facts));
+ok('group name in facts',/«جروب»/.test(scope.facts));
+ok('no group label in facts',!/G1/.test(scope.facts));
+ok('group count stated plainly',/عدد المجموعات المسجّلة عند المدير اللي بيسأل: 1\./.test(scope.facts));
 eq('labels list size',scope.kids.length,2);
 
 // ---- الأعضاء ----
@@ -88,15 +99,29 @@ const dbP=mkDb({docs:{'groups/g1':{name:'جروب'}},cols:{
   'groups/g1/people':[{id:'p1',name:'محمد المشرف',role:'supervisor'},{id:'p2',name:'سامي المدير',role:'manager'}]
 }});
 const scopeP=await loadScope({db:dbP,member:{role:'manager',groupIds:['g1']},today:'2026-12-17',plan:{kind:'data',days:[],wantMembers:true}});
-ok('members listed',/الأعضاء/.test(scopeP.facts));
-ok('member names stay hidden',!/محمد المشرف|سامي المدير/.test(scopeP.facts));
-ok('member roles labelled',/مشرف #\d/.test(scopeP.facts)&&/مدير #\d/.test(scopeP.facts));
+ok('roster lists supervisors by name',/المشرفين: محمد المشرف/.test(scopeP.facts));
+ok('roster lists managers by name',/المديرين: سامي المدير/.test(scopeP.facts));
+ok('supervisor count stated plainly',/عدد المشرفين: 1/.test(scopeP.facts));
+ok('manager count stated plainly',/عدد المديرين: 1/.test(scopeP.facts));
+ok('child count stated plainly',/عدد الأطفال: 1/.test(scopeP.facts));
+ok('totals line present',/إجمالي مجموعاته: 1 · إجمالي الأطفال: 1 · إجمالي المشرفين: 1 · إجمالي المديرين: 1\./.test(scopeP.facts));
+eq('count question is a data question',planQuestion('عدد المشرفين','2026-12-17').kind,'data');
+eq('count question wants members',planQuestion('عدد المشرفين','2026-12-17').wantMembers,true);
+eq('count children question is a data question',planQuestion('عدد الأطفال','2026-12-17').kind,'data');
+eq('prayer times still not data',planQuestion('مواعيد الصلاة اليوم','2026-12-17').kind,'none');
+ok('child names still hidden in roster',!/أحمد/.test(scopeP.facts)&&/#1/.test(scopeP.facts));
+ok('facts stay under the ceiling',scopeP.facts.length<=9000);
 
 // ---- استبدال الأسماء ----
 eq('sanitize question',sanitizeNames('أحمد سجل إيه النهاردة؟',scope.kids),'#1 سجل إيه النهاردة؟');
 eq('sanitize history',sanitizeNames('سارة ما سجلتش',scope.kids),'#2 ما سجلتش');
 eq('restore label',restoreNames('أحمد: #1 سجل 2/5 و#2 ولا حاجة',scope.kids),'أحمد: أحمد سجل 2/5 وسارة ولا حاجة');
 eq('unknown label untouched',restoreNames('#9 مش موجود',scope.kids),'#9 مش موجود');
+eq('guard keeps real group names',guardGroupNames('عندك «جروب ١١ سنة» و«مجموعة سبع سنوات»',[{name:'جروب ١١ سنة'},{name:'مجموعة سبع سنوات'}]),'عندك «جروب ١١ سنة» و«مجموعة سبع سنوات»');
+eq('guard replaces an invented group name',guardGroupNames('عندك «مجموعة أبطال الفجر»',[{name:'جروب ١١ سنة'}]),BOGUS_REPLY);
+eq('restoreNames leaves G labels alone',restoreNames('المتاح عندي G1 بس',scope.kids,scope.groups),'المتاح عندي G1 بس');
+eq('history labels are scrubbed before the model',scrubGroupLabels('المتاح عندي G1 و G2'),'المتاح عندي «مجموعة» و «مجموعة»');
+eq('group label without groups list stays',restoreNames('G1',scope.kids),'G1');
 
 // ---- سقف القراءة ----
 const many={};for(let i=0;i<8;i++)many['g'+i]={name:'م'+i};
@@ -171,6 +196,16 @@ const jr=await rr.json();
 eq('report path skips the model',modelCalls,0);
 ok('report posted with the real name',/أحمد/.test(jr.result.text));
 ok('report posted with the group',/جروب ١١ سنة/.test(jr.result.text));
+
+
+// ---- الشكل الحقيقي للـREST wrapper: {docs,size} مش {forEach} ----
+const dbRest = {
+  doc: p => ({get: async () => ({exists: true, data: () => ({name: 'جروب R'})})}),
+  collection: () => ({select(){return this},limit(){return this},orderBy(){return this},where(){return this},
+    get: async () => ({docs: [{id:'c1', data: () => ({name:'طفل', uid:'u1'})}], size: 1})})
+};
+const scRest = await loadScope({db:dbRest, member:{role:'owner', groupIds:['g1']}, today:'2026-12-17', plan:{kind:'data', days:['2026-12-17']}});
+ok('loadScope accepts the REST snapshot shape', scRest.groups.length===1 && (scRest.kidsByGroup['g1']||[]).length===1 && scRest.facts.length>0);
 
 console.log(pass+' pass, '+fail+' fail');
 if(fail)process.exit(1);

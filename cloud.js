@@ -1866,11 +1866,30 @@
       var noBless = !!(arg && arg.noBless);
       return db.collection('groups').doc(gid2).collection('chat').add(d).then(function(ref){
         var id = (ref && ref.id) || '';
+        // v267: رسالة الطفل بتتفحص على قواعد المدير — الرد بيتكتب من الوركر (سكوت لو مفيش قاعدة)
+        if (id && m.role==='child' && kind==='text' && !d.prayer) { try{ Cloud.childRulePing(gid2, id) }catch(e){} }
         // الصوت بيمشي للمراقب، فهو اللي بيرد — فمفيش كارت بركة تاني على نفس الرسالة
         if (d.prayer && !noBless) return blessPost(gid2, m, d.prayer, uid, 0, true).then(function(){ return {ok:true, id:id} });
         return {ok:true, id:id};
       });
     });
+  };
+
+  /* v267: بعد رسالة الطفل، الوركر بيطابق قواعد المدير المحفوظة ويرد لو فيه قاعدة.
+     النداء مش بيوقف الشات: لو فشل أو مفيش شبكة، الرسالة بتبقى زي ما هي ومفيش رد. */
+  Cloud.childRulePing = function(gid, messageId){
+    try{
+      var ep = (typeof window!=='undefined' && window.SHEET_SETTINGS_ENDPOINT) || '';
+      if (!/^https:\/\/[^\s?#]+$/.test(String(ep||''))) return;
+      if (!gid || !messageId) return;
+      var u = auth.currentUser;
+      if (!u || typeof u.getIdToken!=='function') return;
+      u.getIdToken().then(function(tk){
+        return fetch(String(ep)+'/childReply',{method:'POST',credentials:'omit',redirect:'error',
+          headers:{'Content-Type':'application/json','Authorization':'Bearer '+tk},
+          body:JSON.stringify({data:{groupId:String(gid),messageId:String(messageId)}})});
+      }).catch(function(){ return null });
+    }catch(e){}
   };
 
   // إعلان المشرف للأطفال — القواعد بتسمح للمشرف صاحب المجموعة بس بالكتابة.

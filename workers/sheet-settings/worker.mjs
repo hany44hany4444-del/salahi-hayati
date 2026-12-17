@@ -7,14 +7,17 @@ import {understandChild} from './understand.mjs';
 import {convertFile} from './fileconvert.mjs';
 import {compose,PRAYER_AR,PRAYER_KEYS} from './monitor-reply.mjs';
 import {chatReply as chatReplyDefault} from './monitor-chat.mjs';
-import {planQuestion,loadScope,sanitizeNames,restoreNames,scopeGroups,isReportRequest,renderReport,readPeople,isAuditQuestion,readAudit,renderAudit} from './monitor-data.mjs';
+import {planQuestion,loadScope,sanitizeNames,restoreNames,scrubGroupLabels,guardGroupNames,eachDoc,scopeGroups,isReportRequest,renderReport,readPeople,isAuditQuestion,readAudit,renderAudit} from './monitor-data.mjs';
 import {buildChangeRequest,readChange,validateChange,applyChange,renderProposal,renderApplied,looksLikeChange,looksLikeNotify,isConfirm,isCancel,PENDING_TTL,logChange} from './monitor-write.mjs';
+import {parseRuleRequest,isRuleList,isRuleDelete,ruleDeleteTarget,checkRuleReply,renderRulesList,renderRuleProposal,renderRuleSaved,renderRuleDeleted,normPhrase,isRuleConfirm,matchRule,RULE_MAX_PER_GROUP} from './monitor-rules.mjs';
 
 const PATH='/sheetSettingsFromCriteria';
 const UNDERSTAND_PATH='/understandChildMessage';
 const FILE_PATH='/sheetSettingsFromFile';
 const REPLY_PATH='/monitorReply';
 const CHAT_PATH='/monitorChatReply';
+const CHILD_PATH='/childReply';
+const GID_RE=/^[A-Za-z0-9_-]{1,64}$/;
 
 const FEED_DEFAULT='https://salahi-prayer-feed.hany44hany4444.workers.dev/esa-prayer-times.json';
 const FEED_TTL=15*60*1000;
@@ -71,7 +74,7 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
     const headers={'Cache-Control':'no-store','Vary':'Origin'};
     if(origin&&allow.includes(origin))Object.assign(headers,{'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'authorization, content-type','Access-Control-Allow-Methods':'POST, OPTIONS'});
     const response=(result,status=200)=>Response.json({result},{status,headers});
-    if(![PATH,UNDERSTAND_PATH,FILE_PATH,REPLY_PATH,CHAT_PATH].includes(adr.pathname)||(origin&&!allow.includes(origin)))return response({ok:false},404);
+    if(![PATH,UNDERSTAND_PATH,FILE_PATH,REPLY_PATH,CHAT_PATH,CHILD_PATH].includes(adr.pathname)||(origin&&!allow.includes(origin)))return response({ok:false},404);
     if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
     if(req.method!=='POST')return response({ok:false},405);
     const isFile=adr.pathname===FILE_PATH;
@@ -85,6 +88,7 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
       const isUnderstand=adr.pathname===UNDERSTAND_PATH;
       const isReply=adr.pathname===REPLY_PATH;
       const isChat=adr.pathname===CHAT_PATH;
+      const isChild=adr.pathname===CHILD_PATH;
       const keys=Object.keys(p);
       if(isFile){
         if(keys.length!==4||typeof p.groupId!=='string'||typeof p.fileName!=='string'||typeof p.mimeType!=='string'||typeof p.dataBase64!=='string')return response({ok:false},400);
@@ -95,6 +99,9 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
       } else if(isChat){
         // شات الغرفة: العميل بيبعت معرّف الرسالة بس. النص بيتكتب هنا بمفتاح الخدمة.
         if(typeof p.messageId!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(p.messageId))return response({ok:false},400);
+      } else if(isChild){
+        // رد على رسالة طفل: المجموعة ومعرّف الرسالة بس. النص بيتكتب هنا بعد مطابقة قاعدة محفوظة.
+        if(typeof p.groupId!=='string'||!GID_RE.test(p.groupId)||typeof p.messageId!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(p.messageId))return response({ok:false},400);
       } else if(isUnderstand){
         if(keys.length!==2||typeof p.groupId!=='string'||typeof p.text!=='string')return response({ok:false},400);
       } else if(keys.length!==2||typeof p.groupId!=='string'||typeof p.criteria!=='string')return response({ok:false},400);
@@ -158,6 +165,89 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
             const wgroups=await scopeGroups(db,m);
             const labelled=wgroups.map((g,i)=>({id:g.id,name:g.name,label:'G'+(i+1)}));
             const labelToGid={}; labelled.forEach(g=>{labelToGid[g.label]=g.id});
+            // ---- القواعد: تعليم المراقب (v266) ----
+            // المدير بيقترح، المراقب بيعيد الصيغة، والحفظ بعد «أيوه» بس. الرد نص المدير نفسه.
+            const rtext=String(row.text||'');
+            const pendRulePath='monitorPendingRule/'+sub;
+            let rpend=null;
+            try{ const rd=await db.doc(pendRulePath).get(); rpend=(rd&&rd.exists)?(rd.data()||{}):null }catch{ rpend=null }
+            const rFresh=!!(rpend&&Number(rpend.at||0)>0&&(Date.now()-Number(rpend.at))<PENDING_TTL&&rpend.action);
+            const pickGroup=(txt)=>{
+              const n=normPhrase(txt);
+              for(const g of labelled){ if(n&&n.includes(normPhrase(g.name))) return g }
+              return labelled.length===1?labelled[0]:null;
+            };
+            const logRule=async(obj)=>{ try{ await db.doc('monitorSettingsLog/'+sub+'/items/'+('rule_'+crypto.randomUUID().replace(/-/g,'').slice(0,16))).set(Object.assign({at:Date.now(),by:sub,messageId:p.messageId},obj)) }catch(_){} };
+            if(rFresh&&isCancel(wtext)){
+              await db.doc(pendRulePath).set({at:0});
+              return response(await postMonitor('تمام، مفيش قاعدة اتكتبت.'));
+            }
+            if(rFresh&&isRuleConfirm(wtext)){
+              let claimed=null;
+              try{
+                await db.runTransaction(async tx=>{
+                  const cur=await tx.get(db.doc(pendRulePath));
+                  const d=(cur&&cur.exists)?(cur.data()||{}):null;
+                  if(!d||!Number(d.at||0)||(Date.now()-Number(d.at))>=PENDING_TTL)throw new Error('no-pending');
+                  tx.set(pendRulePath,{at:0,claimed:true});
+                  claimed=d;
+                });
+              }catch(_){ claimed=null }
+              if(!claimed)return response(await postMonitor('مفيش قاعدة معلّقة دلوقتي.'));
+              const gid=String(claimed.gid||'');
+              const g=labelled.find(x=>x.id===gid);
+              if(!g)return response(await postMonitor('المجموعة دي مش من مجموعاتك، فمش هحفظ حاجة.'));
+              if(claimed.action==='delete'){
+                const rid=String(claimed.ruleId||'');
+                if(!/^[A-Za-z0-9_-]{1,64}$/.test(rid))return response(await postMonitor('مش لاقي القاعدة دي.'));
+                await db.doc('groups/'+gid+'/rules/'+rid).set({active:false,deletedAt:Date.now(),deletedBy:sub});
+                await logRule({kind:'rule-delete',gid:gid,trigger:String(claimed.trigger||'')});
+                return response(await postMonitor(renderRuleDeleted({trigger:String(claimed.trigger||'')})));
+              }
+              const chk=checkRuleReply(String(claimed.reply||''));
+              if(!chk.ok)return response(await postMonitor('نص الرد فيه حاجة ممنوعة ('+chk.error+')، فمش هحفظ القاعدة.'));
+              const rid='rule_'+crypto.randomUUID().replace(/-/g,'').slice(0,16);
+              await db.doc('groups/'+gid+'/rules/'+rid).set({trigger:String(claimed.trigger||''),reply:String(claimed.reply||''),by:sub,byName:String(m.name||''),at:Date.now(),active:true});
+              await logRule({kind:'rule-save',gid:gid,trigger:String(claimed.trigger||''),reply:String(claimed.reply||'')});
+              return response(await postMonitor(renderRuleSaved({trigger:String(claimed.trigger||''),reply:String(claimed.reply||''),groupName:g.name})));
+            }
+            if(labelled.length&&isRuleList(rtext)){
+              const all=[];
+              for(const g of labelled){
+                try{
+                  const q=await db.collection('groups/'+g.id+'/rules').limit(RULE_MAX_PER_GROUP).get();
+                  eachDoc(q,d=>{const v=d.data()||{}; if(v.active===false)return; all.push({id:d.id,trigger:String(v.trigger||''),reply:String(v.reply||''),groupName:g.name})});
+                }catch(_){}
+              }
+              return response(await postMonitor(renderRulesList(all)));
+            }
+            if(labelled.length&&isRuleDelete(rtext)){
+              const target=ruleDeleteTarget(rtext);
+              const g=pickGroup(rtext)||labelled[0];
+              let found=null;
+              try{
+                const q=await db.collection('groups/'+g.id+'/rules').limit(RULE_MAX_PER_GROUP).get();
+                const want=normPhrase(target);
+                eachDoc(q,d=>{
+                  const v=d.data()||{};
+                  if(v.active===false||found)return;
+                  const trig=normPhrase(v.trigger);
+                  if(!want||trig.includes(want)||want.includes(trig))found={id:d.id,trigger:String(v.trigger||'')};
+                });
+              }catch(_){}
+              if(!found)return response(await postMonitor('مفيش قاعدة بالشرط ده. اكتب «قواعدي» تشوف القواعد المحفوظة.'));
+              await db.doc(pendRulePath).set({action:'delete',gid:g.id,ruleId:found.id,trigger:found.trigger,at:Date.now(),messageId:p.messageId});
+              return response(await postMonitor(renderRuleProposal({trigger:found.trigger,action:'delete',groupName:g.name})));
+            }
+            const ruleReq=parseRuleRequest(rtext);
+            if(ruleReq&&labelled.length){
+              const g=pickGroup(rtext);
+              if(!g)return response(await postMonitor('عندك أكتر من مجموعة — قول لي القاعدة لمجموعة أنهي واحدة بالاسم.'));
+              const chk=checkRuleReply(ruleReq.reply);
+              if(!chk.ok)return response(await postMonitor('الرد فيه حاجة ممنوعة ('+chk.error+')، فمش هحفظ القاعدة. ممنوع روابط أو أرقام تواصل.'));
+              await db.doc(pendRulePath).set({action:'save',gid:g.id,trigger:ruleReq.trigger,reply:ruleReq.reply,at:Date.now(),messageId:p.messageId});
+              return response(await postMonitor(renderRuleProposal({trigger:ruleReq.trigger,reply:ruleReq.reply,groupName:g.name,action:'save'})));
+            }
             if(!fresh&&isConfirm(wtext))return response(await postMonitor('مفيش اقتراح معلّق دلوقتي، فمفيش حاجة اتنفّذت. لو عايز تعديل ابعته بالتفصيل.'));
             if(fresh&&isCancel(wtext)){
               await db.doc(pendPath).set({at:0});
@@ -257,7 +347,7 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
         let history=[];
         try{
           const recent=await db.collection('monitorChat').orderBy('ts','desc').limit(12).get();
-          const rows=[]; recent.forEach(d=>{const v=d.data()||{};rows.push({role:v.role==='monitor'?'monitor':'manager',text:String(v.text||'').slice(0,400)})});
+          const rows=[]; eachDoc(recent,d=>{const v=d.data()||{};rows.push({role:v.role==='monitor'?'monitor':'manager',text:String(v.text||'').slice(0,400)})});
           history=rows.reverse();
         }catch{ history=[] }
         const times=await feedTimes(env,cairo.day,db);
@@ -269,7 +359,8 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
           + timesLine;
         // v265: بيانات التطبيق — قراءة ضيقة بمفتاح الخدمة، مقصورة على مجموعات المدير اللي بيسأل.
         // الأسماء بتفضل هنا: الموديل بياخد علامات، وبعد الرد بنرجّع الأسماء في مكانها.
-        let dataFacts='', kids=[];
+        let dataFacts='', kids=[], wscopeGroups=[], plan=null;
+        try{ plan=planQuestion(String(row.text||''),cairo.day) }catch(_){ plan=null }
         try{
           // سجل الإجراءات: إيه اللي اتبعت أو اتغير، لمين، وامتى
           if(isAuditQuestion(String(row.text||''))){
@@ -277,16 +368,33 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
             try{ items=await readAudit(db,sub) }catch{ items=[] }
             return response(await postMonitor(renderAudit(items)));
           }
-          const plan=planQuestion(String(row.text||''),cairo.day);
+          plan=planQuestion(String(row.text||''),cairo.day);
           const scope=await loadScope({db:db,member:m,today:cairo.day,plan:plan});
           kids=scope.kids||[];
+          wscopeGroups=scope.groups||[];
+          // تشخيص: بنسجّل ملخص الحقائق في Workers Logs (من غير أسماء أطفال)
+          try{
+            console.log('monitorReads', JSON.stringify({role:String(m.role||''), gids:(Array.isArray(m.groupIds)?m.groupIds.length:-1), days:(scope.days||[]), reads:(scope.reads||[])}));
+            if(env.MONITOR_DEBUG==='true')console.log('monitorFacts', String(scope.facts||''));
+          }catch(_){}
+          // مفيش مجموعات = مفيش حقائق: ممنوع الموديل يخمّن، بنرد إحنا
+          if(!wscopeGroups.length && plan && plan.kind!=='none'){
+            return response(await postMonitor('مفيش مجموعات مرتبطة بحسابك، فمفيش بيانات أرد منها.'));
+          }
           if(scope.facts)dataFacts=String.fromCharCode(10)+scope.facts;
           // التقرير بيتكتب هنا من البيانات نفسها (مفيش موديل، مفيش أرقام مخترعة)
           if(isReportRequest(String(row.text||''))){
             const kind=(plan.days&&plan.days.length>1)?'week':'day';
             return response(await postMonitor(renderReport({scope:scope,kind:kind})));
           }
-        }catch(e){ dataFacts=''; kids=[] }
+        }catch(e){
+          dataFacts=''; kids=[]; wscopeGroups=[];
+          try{console.log('monitorScopeError', String((e&&e.message)||e))}catch(_){}
+          // فشل القراءة بيقفل السؤال اللي محتاج البيانات بس؛ أي سؤال تاني بيكمّل عادي
+          if(plan && plan.kind!=='none'){
+            try{ return response(await postMonitor('حصلت مشكلة في قراءة بيانات مجموعاتك، ومش هخمّن. جرّب تاني.')) }catch(_){ return response({ok:false,error:'scope-failed'},502) }
+          }
+        }
         const fullFacts=facts+dataFacts;
         // الملف اللي المدير رفعه بيتقرا ويتحط في السياق (PDF أو صورة)
         let file=null;
@@ -294,10 +402,12 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
         const m2=/^data:([a-z0-9.+\/-]+);base64,(.+)$/i.exec(media);
         if((row.kind==='file'||row.kind==='photo')&&m2)file={mimeType:m2[1],dataBase64:m2[2]};
         const askText=kids.length?sanitizeNames(String(row.text||''),kids):String(row.text||'');
-        const askHistory=kids.length?history.map(h=>({role:h.role,text:sanitizeNames(h.text,kids)})):history;
+        const askHistory=history.map(h=>({role:h.role,text:scrubGroupLabels(kids.length?sanitizeNames(h.text,kids):h.text)}));
         const out=await chatFn({facts:fullFacts,history:askHistory,text:askText,file,key:env.GEMINI_API_KEY});
         if(!out||!out.ok)return response({ok:false,error:(out&&out.error)||'model-failed'},502);
-        const replyText=kids.length?restoreNames(out.text,kids):out.text;
+        let replyText=(kids.length||wscopeGroups.length)?restoreNames(out.text,kids,wscopeGroups):out.text;
+        try{ const guarded=guardGroupNames(replyText, wscopeGroups); if(guarded!==replyText){ console.log('monitorBogusNames'); replyText=guarded } }catch(_){}
+        try{ if(env.MONITOR_DEBUG==='true')console.log('monitorReply', String(replyText).slice(0,600)) }catch(_){}
         const id='mon_'+crypto.randomUUID().replace(/-/g,'').slice(0,20);
         const now=Date.now();
         await db.doc('monitorChat/'+id).set({
@@ -306,6 +416,61 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
           replyTo:p.messageId,model:out.model||''
         });
         return response({ok:true,text:replyText,id});
+      }
+      if(isChild){
+        // رد المراقب على رسالة طفل — قواعد المدير المحفوظة بس، من غير أي موديل.
+        // مفيش قاعدة مطابقة = مفيش رد (سكوت، مش تخمين).
+        if(m.role!=='child')return response({ok:false},403);
+        if(String(m.groupId||'')!==p.groupId)return response({ok:false},403);
+        const cm=await db.doc('groups/'+p.groupId+'/chat/'+p.messageId).get();
+        if(!cm.exists)return response({ok:false,error:'no-message'},404);
+        const crow=cm.data()||{};
+        if(String(crow.uid||'')!==sub||crow.bot===true)return response({ok:false},403);
+        if(String(crow.kind||'text')!=='text')return response({ok:true,skipped:'not-text'});
+        const ctext=String(crow.text||'');
+        if(!ctext.trim())return response({ok:true,skipped:'empty'});
+        // حد الردود: واحد لكل رسالة، و٢٠ في اليوم لكل طفل
+        const cairo2=cairoParts(Date.now());
+        const cLim='childReplyLimit/'+p.messageId;
+        const cDay='childReplyDaily/'+sub+'_'+cairo2.day;
+        let cAllowed=false;
+        for(let attempt=0;attempt<3&&!cAllowed;attempt++){
+          try{
+            await db.runTransaction(async tx=>{
+              const a=await tx.get(db.doc(cLim)), b=await tx.get(db.doc(cDay));
+              const n=Number((a.exists&&(a.data()||{}).n)||0);
+              const d=Number((b.exists&&(b.data()||{}).n)||0);
+              if(n>=1)throw new Error('rate-limited');
+              if(d>=20)throw new Error('rate-limited-day');
+              tx.set(db.doc(cLim),{n:n+1,day:cairo2.day});
+              tx.set(db.doc(cDay),{n:d+1,day:cairo2.day});
+            });
+            cAllowed=true;
+          }catch(e){
+            const em=String((e&&e.message)||e||'');
+            if(em==='rate-limited'||em==='rate-limited-day')return response({ok:false,error:'rate-limited'},429);
+            if(!/ABORTED|aborted|conflict/.test(em)||attempt===2)throw e;
+            await new Promise(r=>setTimeout(r,60*(attempt+1)));
+          }
+        }
+        let crules=[];
+        try{
+          const q=await db.collection('groups/'+p.groupId+'/rules').limit(RULE_MAX_PER_GROUP).get();
+          eachDoc(q,d=>{const v=d.data()||{}; if(v.active===false)return; crules.push({trigger:String(v.trigger||''),reply:String(v.reply||''),active:true})});
+        }catch(_){ crules=[] }
+        const hit=matchRule(crules,ctext);
+        if(!hit)return response({ok:true,skipped:'no-rule'});
+        const chk=checkRuleReply(hit.reply);
+        if(!chk.ok)return response({ok:true,skipped:'rule-refused'});
+        const rid2='chr_'+crypto.randomUUID().replace(/-/g,'').slice(0,20);
+        const tnow2=Date.now();
+        await db.doc('groups/'+p.groupId+'/chat/'+rid2).set({
+          name:'المراقب',uid:'app',bot:true,role:'monitor',kind:'text',
+          text:String(hit.reply).slice(0,240),time:cairo2.hm,ts:tnow2,seen:[],
+          replyTo:p.messageId,source:'rule',via:'worker'
+        });
+        try{ await db.doc('monitorSettingsLog/'+sub+'/items/'+('rulehit_'+crypto.randomUUID().replace(/-/g,'').slice(0,16))).set({kind:'rule-hit',gid:p.groupId,trigger:hit.trigger,at:tnow2,messageId:p.messageId}) }catch(_){}
+        return response({ok:true,text:String(hit.reply),id:rid2});
       }
       if(isReply){
         // الطفل في جروبه بس، أو مشرف/إدارة على نفس الجروب

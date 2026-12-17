@@ -1,14 +1,26 @@
-# هوية النسخة اللي بتتراجع (v262) — مراجعة قصيرة على الديف
+# هوية النسخة اللي بتتراجع (v264) — مراجعة قصيرة على الديف
 
-الأساس v261 = `ae06819`.
+الأساس v263.
 
 | ملف | SHA-256 |
 |---|---|
-| `app.html` | 6c3d9d10282dc03500ba97b0548ad1936dd582032e800b5536851a6c14523452 |
-| `cloud.js` | ec764079b5a9888e5624c1ebe3c88d9a6872bc3dae8c4bd7d0db9795e4485fdb |
-| `workers/sheet-settings/worker.mjs` | da239b3f8990bf0470634ee1c563d249d7f798f9037ee711a2cf1ab8f4e41d74 |
-| `workers/sheet-settings/test.mjs` | cf197e8c6c5e566a36c214670ad3fef413ceb198e9ddb81350bcbdd89edcf3f0 |
-| `version.json` | 11a789f7e7eec4fa396f79eeaf8101230e8aa90d11d5a32c1096c0856242f240 |
+| `app.html` | abb96b0c81780b67ca9b3fe0a3e45cee9db79079ee6676a123fe85251371b943 |
+| `cloud.js` | dd4b8e89576c3a29de421013f6e52007e054b309a0ea93c2069d693a865bd1be |
+| `firestore.rules` | 53b7c40aab325060f4425cf0b24088dad3bc86871d9816b1ecc0b60a838bb397 |
+| `monitor-replies.js` | 2c84a3eea9790bd88c66d67d3913911bbd403250f812b6742979c04cfd4a8bb4 |
+| `workers/sheet-settings/worker.mjs` | 90aab681eae92e35b19e2a04ad95d3342a0b131a7c404dc4cf5e3d415d3dba64 |
+| `workers/sheet-settings/monitor-chat.mjs` | 4f5c40132918a8d7dd9f9faf03337d7cf921789a5e2759f3a5b81dc2c57118f2 |
+| `workers/sheet-settings/monitor-chat.test.mjs` | fdc1ef794d197d5e94c3188dcdfab59761dc88afee006dd61cab5c314c7f3a55 |
+| `workers/sheet-settings/test.mjs` | 972ee1c182e1f364ff6fc7b070b525d7eaccf2c6cd0b65e77c079edf7c1a9006 |
+| `version.json` | 5159e86eefd1ed669f62edcb1de02daf7744e0e788328406eda95dc274fbf82b |
+
+الملفات المبنية من `app.html`: `index.html` و`shared.html` و`android-app/www/index.html` = `b440f991…`.
+
+## اللي اتغير في v264
+- شريط كتابة زي واتساب في غرفة المراقب وفي شات الطفل/تسجيل الصلاة: خلفية رمادية فاتحة، بيل أبيض مدوّر، زرار دائري أخضر، الإرفاق شمال، ومايك/إرسال بيتبدّل حسب وجود كلام.
+- إيموجي بيكر بتابات (إيموجي/استيكرات)، ٨ أقسام، صف «الأحدث» محفوظ على الجهاز، والإيموجي بيتحط مكان المؤشر.
+- تصفير خانة الكتابة بعد نجاح الإرسال بس (غرفة المراقب + الشات).
+- `app.html` هو الملف الوحيد اللي اتغير في الويب؛ `cloud.js` والقواعد والوركر و`monitor-replies.js` زي v263 بالظبط.
 
 ## قاعدة الإفراج
 أي «مفيش ملاحظات» تنطبق على الهاشات دي بس. مفيش نشر قبل كده.

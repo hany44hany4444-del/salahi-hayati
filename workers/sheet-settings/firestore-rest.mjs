@@ -42,10 +42,30 @@ export function firestoreRest(project,token,send=fetch){
  const clean=path=>path.split('/').map(enc).join('/');
  const snap=d=>({exists:!!d,id:d?.name.split('/').at(-1)||'',path:d?.name.slice(root.length+1)||'',data:()=>d?fromFields(d.fields):undefined});
  async function rest(path,opt={},missing=false){
-  const r=await send(endpoint+path,{method:opt.method||'GET',redirect:'manual',signal:AbortSignal.timeout(6500),headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:opt.data?JSON.stringify(opt.data):undefined});
-  if(missing&&r.status===404)return null;
-  if(!r.ok)throw Error('firestore-unavailable');
-  return r.json();
+  // إعادة المحاولة للأخطاء المؤقتة بس (408/429/5xx أو فشل شبكة)، وللقراءات بس —
+  // الكتابة (:commit) مابتتعادش عشان مايحصلش تطبيق مزدوج.
+  const method=String(opt.method||'GET').toUpperCase();
+  const idempotent=(method==='GET')||/:runQuery$/.test(path);
+  const retriable=st=>st===408||st===429||st>=500;
+  let lastErr=null;
+  for(let attempt=0;attempt<2;attempt++){
+   try{
+    const r=await send(endpoint+path,{method,redirect:'manual',signal:AbortSignal.timeout(8000),headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:opt.data?JSON.stringify(opt.data):undefined});
+    if(missing&&r.status===404)return null;
+    if(!r.ok){
+      try{ if(r.body&&r.body.cancel)await r.body.cancel() }catch(_){}
+      const err=Error('firestore-unavailable-'+r.status); err.status=r.status; throw err;
+    }
+    return await r.json();
+   }catch(e){
+    lastErr=e;
+    const st=Number(e&&e.status||0);
+    const canRetry=st?retriable(st):true;
+    if(attempt===0&&canRetry&&idempotent){ await new Promise(r=>setTimeout(r,150+Math.random()*150)); continue }
+    throw e;
+   }
+  }
+  throw lastErr||Error('firestore-unavailable');
  }
  async function query(q,tx){
    const dirs=q.path.split('/'), from=dirs.pop(); const query={from:[{collectionId:from,...(q.group?{allDescendants:true}:{})}],limit:q.n};

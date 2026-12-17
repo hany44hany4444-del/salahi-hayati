@@ -383,6 +383,16 @@
   .composer:not(.has-text) #sendMsg{display:none}
   .composer.has-text #sendMsg{display:grid}
   /* غرفة المراقب: الشريط بياخد عرض الكارت كله وينزل على الحرف */
+
+  /* ===== v266: الشريط السفلي جوه الشاشة (هامش زي الفقاعات + تنفّس تحت) ===== */
+  .chatfoot .composer{border:1px solid rgba(11,20,26,.10);border-radius:24px;padding:5px 6px;gap:4px;
+    background:#f0f2f5;box-shadow:0 1px 3px rgba(11,20,26,.08)}
+  .composer .wa-attach,.composer .wa-in{width:40px;height:40px;flex:0 0 40px}
+  .composer .wa-attach svg{width:23px;height:23px}
+  .composer .wa-in svg{width:22px;height:22px}
+  .composer .wa-pill{padding:2px 4px}
+  .composer .wa-round{width:42px;height:42px;flex:0 0 42px}
+  .chatfoot .ep-sheet{left:12px;right:12px;bottom:calc(100% + 6px)}
   /* ===== إيموجي بيكر زي واتساب ===== */
   .chatfoot{position:relative}
   .ep-sheet{position:absolute;left:6px;right:6px;bottom:calc(100% + 4px);z-index:9;background:#fff;border-radius:16px;
@@ -400,8 +410,9 @@
   .ep-grid .stkbadge i,.ep-grid .stkbadge .sbstar{display:none}
   .ep-cats{display:flex;gap:2px;justify-content:space-around;padding:4px 6px;background:#f7f8fa;border-top:1px solid #e7ebee}
   .ep-cats button{border:0;background:transparent;font-size:17px;padding:4px 8px;border-radius:10px;cursor:pointer;line-height:1}
-  #monBar{margin:8px -18px -10px;border-radius:0 0 20px 20px;padding:6px 10px}
-  .chatfoot{background:#f0f2f5;padding:0 0 env(safe-area-inset-bottom,0px)}
+  #monBar{margin:8px 0 0;border:1px solid rgba(11,20,26,.10);border-radius:24px;padding:5px 6px;gap:4px;
+    background:#f0f2f5;box-shadow:0 1px 3px rgba(11,20,26,.08)}
+  .chatfoot{background:#efe7db;padding:6px 12px calc(12px + env(safe-area-inset-bottom,0px))}
 
 /* ===== شاشة الرسايل مقسمة على الصلوات ===== */
 @keyframes pmspin{to{transform:rotate(360deg)}}
@@ -548,23 +559,23 @@
 <div class="sheet" id="sheet"><div class="sheet-in" id="sheetIn"></div></div>
 <div class="toast" id="toast"></div>
 
-<meta name="app-source" content="sha256-d7b465b582f368a40f4734baea7efce6db5fa784e8efc332f06b0de24bab2509">
+<meta name="app-source" content="sha256-84d3519e745e28ea22f8f35cd62d1b72d311482d6d3ce6f5cc8e9d0a37ffdce1">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="265">
-<script>window.APP_VERSION="265";</script>
-<script src="fb-sdk-10.12.2.min.js?v=265"></script>
+<meta name="app-version" content="267">
+<script>window.APP_VERSION="267";</script>
+<script src="fb-sdk-10.12.2.min.js?v=267"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=265"></script>
-<script src="sheet-file.js?v=265"></script>
-<script src="sheet-settings.js?v=265"></script>
-<script src="monitor-replies.js?v=265"></script>
+<script src="localdb.js?v=267"></script>
+<script src="sheet-file.js?v=267"></script>
+<script src="sheet-settings.js?v=267"></script>
+<script src="monitor-replies.js?v=267"></script>
 <script>window.ESA_FEED_URL="https://salahi-prayer-feed.hany44hany4444.workers.dev/esa-prayer-times.json";</script>
 <script>window.MONITOR_ROOM_ENDPOINT="https://salahi-monitor-room.hany44hany4444.workers.dev";</script>
 <script>window.SHEET_SETTINGS_ENDPOINT="https://salahi-sheet-settings.hany44hany4444.workers.dev";</script>
-<script src="cloud.js?v=265"></script>
-<script src="notify.js?v=265"></script>
+<script src="cloud.js?v=267"></script>
+<script src="notify.js?v=267"></script>
 <script>
 /* المعالج الوحيد لـ unhandledrejection تحت — كان فيه اتنين بيرسموا حاجتين مختلفين */
 
@@ -2666,10 +2677,12 @@ function monIntroRow(){
 }
 function viewMonitorRoom(){
   var m=MON_ROOM||{};
-  var composer = '<div class="composer" id="monBar">'+
+  var composer = '<div id="monEmojiPanel" class="ep-sheet" style="display:none"></div>'+
+      '<div class="composer" id="monBar">'+
       '<label class="wa-attach" title="صورة" aria-label="صورة">'+WA_SVG.cam+'<input id="monPhoto" type="file" accept="image/*" style="display:none"></label>'+
       '<label class="wa-attach" title="ملف" aria-label="ملف">'+WA_SVG.clip+'<input id="monFile" type="file" style="display:none"></label>'+
       '<div class="wa-pill">'+
+        '<button class="wa-in" id="monEmojiBtn" type="button" title="إيموجي" aria-label="إيموجي">'+WA_SVG.smile+'</button>'+
         '<textarea id="monChatText" rows="1" maxlength="2000" aria-label="رسالة" placeholder="اكتب رسالتك…">'+esc(m.draft||'')+'</textarea>'+
       '</div>'+
       '<button class="wa-round" id="monChatSend" type="button" title="إرسال" aria-label="إرسال"'+((m.busy||!String(m.draft||'').trim())?' disabled':'')+'>'+WA_SVG.send+'</button>'+
@@ -3642,6 +3655,8 @@ document.addEventListener('click', function(e){
     if (tp && tp.style.display!=='none' && !inside(tp) && !onBtn('#tplEmojiBtn,#tplStkBtn')) tp.style.display='none';
     var ep=$('emojiPanel');
     if (ep && ep.style.display!=='none' && !inside(ep) && !onBtn('#emojiBtn,#stickerBtn,#stickerBtn2')) ep.style.display='none';
+    var mp=$('monEmojiPanel');
+    if (mp && mp.style.display!=='none' && !inside(mp) && !onBtn('#monEmojiBtn')) mp.style.display='none';
     document.querySelectorAll('.bmenu').forEach(function(x){
       if (x.style.display!=='none' && !inside(x) && !onBtn('[data-bmenu]')) x.style.display='none';
     });
@@ -3726,6 +3741,7 @@ document.addEventListener('click', function(e){
   if (t.id==='sendMonitorReply'){sendMonitorReply();return}
   if (t.dataset && t.dataset.monitorLane){openMonitorGroup(t.dataset.monitorLane,t.dataset.monitorGid);return}
   if (t.id==='openMonitorRoom' || t.id==='monitorRefresh'){ openMonitorRoom(); return }
+  if (t.id==='monEmojiBtn'){ monEmojiToggle(); return }
   if (t.id==='monitorSend'||t.id==='monChatSend'){ sendMonitorText(); return }
   if (t.id==='monOlder'){ monOlder(); return }
   if (t.id==='monMigrate'){ monMigrate(); return }
@@ -3850,10 +3866,10 @@ document.addEventListener('click', function(e){
       }
       return;
     }
-    var e9=near('[data-emo]'); if (e9){ insertEmoji(e9.getAttribute('data-emo')); return }
+    var e9=near('[data-emo]'); if (e9){ var ir=(e9.closest&&e9.closest('#monEmojiPanel'))?'monChatText':''; insertEmoji(e9.getAttribute('data-emo'), ir); return }
     var ea=near('[data-stk]'); if (ea){ sendSticker(ea.getAttribute('data-stk')); return }
     var tb=near('[data-ep-tab]'); if (tb){ epRender(tb.getAttribute('data-ep-tab')); return }
-    var cb=near('[data-ep-cat]'); if (cb){ epScrollTo(cb.getAttribute('data-ep-cat')); return }
+    var cb=near('[data-ep-cat]'); if (cb){ var ib=(cb.closest&&cb.closest('#monEmojiPanel'))?'epBodyMon':''; epScrollTo(cb.getAttribute('data-ep-cat'), ib); return }
     var ecp=near('[data-copy]'); if (ecp){ closeMenus(); copyMsgById(ecp.getAttribute('data-copy')); return }
     var ae=t.getAttribute('data-eye');
     if (ae){ var inp=$(ae); if (inp){ var show=(inp.type==='password'); inp.type=show?'text':'password'; t.textContent=show?'🙈':'👁' } return }
@@ -5263,23 +5279,38 @@ function epRender(tab){
   p.innerHTML=head+body+cats;
   p.style.display='flex';
 }
-function epScrollTo(id){
-  var b=$('epBody'); if(!b) return;
+function epScrollTo(id, bodyId){
+  var b=$(bodyId||'epBody'); if(!b) return;
   var sec=b.querySelector('[data-sec="'+String(id).replace(/"/g,'')+'"]');
   if (sec) b.scrollTop = Math.max(0, sec.offsetTop - b.offsetTop - 4);
 }
 function buildEmojiPanel(){ epRender('emoji') }
+/* منتقي الإيموجي في غرفة المراقب: نفس شبكة الإيموجي، من غير تبويب استيكر
+   (الاستيكرات مش مدعومة في الغرفة لحد ما الباكدج يبقى موجود). */
+function monEmojiToggle(){
+  var p=$('monEmojiPanel'); if(!p) return;
+  if (p.style.display!=='none'){ p.style.display='none'; return }
+  hideKeyboard();
+  p.className='ep-sheet';
+  var cats='<div class="ep-cats">'+EMOJI_CATS.map(function(c){
+    return '<button type="button" data-ep-cat="'+c.id+'" aria-label="'+esc(c.name)+'">'+c.icon+'</button>';
+  }).join('')+'</div>';
+  p.innerHTML='<div class="ep-head"><button type="button" class="ep-tab on" aria-label="إيموجي">\u{1F600}</button></div>'
+    +'<div class="ep-body" id="epBodyMon">'+epEmojiBody()+'</div>'+cats;
+  p.style.display='flex';
+}
 function toggleEmoji(){
   var p=$('emojiPanel'); if(!p) return;
   if (p.style.display!=='none' && p.getAttribute('data-tab')!=='stk'){ p.style.display='none'; return }
   hideKeyboard(); epRender('emoji');
 }
-function insertEmoji(e){
-  var i=$('msgInput'); if(!i) return;
+function insertEmoji(e, targetId){
+  var i=$(targetId||'msgInput'); if(!i) return;
   var v=String(i.value||'');
   var s=(typeof i.selectionStart==='number')?i.selectionStart:v.length;
   var en=(typeof i.selectionEnd==='number')?i.selectionEnd:s;
   i.value=v.slice(0,s)+e+v.slice(en);
+  try{ i.dispatchEvent(new Event('input',{bubbles:true})) }catch(err){}
   var pos=s+String(e).length;
   try{ i.setSelectionRange(pos,pos) }catch(err){}
   i.focus();
