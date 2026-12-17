@@ -207,5 +207,19 @@ const dbRest = {
 const scRest = await loadScope({db:dbRest, member:{role:'owner', groupIds:['g1']}, today:'2026-12-17', plan:{kind:'data', days:['2026-12-17']}});
 ok('loadScope accepts the REST snapshot shape', scRest.groups.length===1 && (scRest.kidsByGroup['g1']||[]).length===1 && scRest.facts.length>0);
 
+// ---- صف «مش مسجل» مش تسجيل، والإعدادات بقائمة سماح ----
+const dbM=mkDb({docs:{'groups/g1':{name:'جروب',inviteCode:'SECRET123',grace:'15'}},cols:{
+  [kidsCol]:[{id:'c1',name:'أحمد',uid:'u1'}],
+  [logCol]:[{id:'m1',date:'2026-12-17',childId:'c1',uid:'u1',prayer:'fajr',time:'',status:'missed'},
+            {id:'m2',date:'2026-12-17',childId:'c1',uid:'u1',prayer:'dhuhr',time:'',status:'missed'},
+            {id:'m3',date:'2026-12-17',childId:'c1',uid:'u1',prayer:'asr',time:'',status:'missed'},
+            {id:'m4',date:'2026-12-17',childId:'c1',uid:'u1',prayer:'maghrib',time:'',status:'missed'},
+            {id:'m5',date:'2026-12-17',childId:'c1',uid:'u1',prayer:'isha',time:'',status:'missed'}]
+}});
+const scopeM=await loadScope({db:dbM,member:{role:'manager',groupIds:['g1']},today:'2026-12-17',plan:{kind:'data',days:['2026-12-17']}});
+ok('all-missed child is not "completed the five"',!/كمّلوا الخمسة/.test(scopeM.facts));
+ok('all-missed child shows as needing follow-up',/محتاجين متابعة/.test(scopeM.facts));
+ok('group settings never carry unknown keys',!/SECRET123/.test(scopeM.facts));
+ok('group settings keep the known keys',/سماح التأخير: 15/.test(scopeM.facts));
 console.log(pass+' pass, '+fail+' fail');
 if(fail)process.exit(1);

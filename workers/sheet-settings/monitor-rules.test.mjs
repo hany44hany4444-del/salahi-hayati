@@ -65,5 +65,21 @@ ok('deleted message states the rule',/اتحذفت/.test(renderRuleDeleted({trig
 eq('norm removes diacritics',normPhrase('أَنَا زَعْلان'),'انا زعلان');
 eq('norm strips punctuation',normPhrase('تعبت!! جدا؟'),'تعبت جدا');
 
+// ---- صيغة التنصيص والحارس الجديد ----
+const q1=parseRuleRequest('لو الطالب قال «تعبت» رد «ربنا يشفيك»');
+ok('quoted form parsed',!!q1);
+eq('quoted trigger',q1&&q1.trigger,'تعبت');
+eq('quoted reply',q1&&q1.reply,'ربنا يشفيك');
+eq('plain request is not a rule',parseRuleRequest('لو سمحت ابعت إشعار للمشرفين بكرة'),null);
+eq('data question is not a rule',parseRuleRequest('لو في طفل ما سجلش الفجر قول لي مين'),null);
+eq('arabic-indic phone refused',checkRuleReply('كلمني ٠١٠١٢٣٤٥٦٧٨').ok,false);
+eq('bare domain refused',checkRuleReply('شوف bit.ly/xyz').ok,false);
+eq('email refused',checkRuleReply('ابعتلي على a@b.com').ok,false);
+eq('markup refused',checkRuleReply('<b>اهلا</b>').ok,false);
+eq('short trigger never matches inside a word',matchRule([{trigger:'لا',reply:'x',active:true}],'صلاه وسلام'),null);
+eq('word boundary matches',matchRule([{trigger:'تعبت',reply:'x',active:true}],'انا تعبت اوي')&&matchRule([{trigger:'تعبت',reply:'x',active:true}],'انا تعبت اوي').reply,'x');
+eq('negated phrase still matches literally',!!matchRule([{trigger:'تعبت',reply:'x',active:true}],'مش تعبت'),true);
+const two=matchRule([{trigger:'تعبت',reply:'short',active:true},{trigger:'تعبت اوي',reply:'long',active:true}],'انا تعبت اوي');
+eq('longest trigger wins',two&&two.reply,'long');
 console.log(pass+' pass, '+fail+' fail');
 if(fail)process.exit(1);

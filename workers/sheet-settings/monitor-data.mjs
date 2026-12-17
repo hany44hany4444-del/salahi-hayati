@@ -233,9 +233,11 @@ const SET_LABELS = {
 };
 export function settingsLine(raw) {
   if (!raw || typeof raw !== 'object') return '';
+  // قائمة سماح صريحة: أي مفتاح مش معروف ما بيتبعتش للموديل أبدًا (أكواد، إيميلات، روابط…)
+  const ALLOW = ['criteria', 'bless', 'grace', 'autoReply', 'notify', 'timezone', 'points', 'badge', 'startTime', 'endTime', 'days'];
   const bits = [];
-  Object.keys(raw).forEach(k => {
-    if (k === 'name' || k === 'id') return;
+  ALLOW.forEach(k => {
+    if (!Object.prototype.hasOwnProperty.call(raw, k)) return;
     const v = raw[k];
     if (v === null || v === undefined) return;
     let txt = '';
@@ -243,14 +245,11 @@ export function settingsLine(raw) {
     else if (typeof v === 'number' || typeof v === 'boolean') txt = String(v);
     else if (Array.isArray(v)) {
       if (v.length > 6) return;
-      txt = v.map(x => (typeof x === 'string' ? x : JSON.stringify(x))).join('، ').slice(0, 90);
+      txt = v.filter(x => typeof x === 'string').map(x => x.slice(0, 30)).join('، ').slice(0, 90);
     } else if (typeof v === 'object') {
       const ks = Object.keys(v);
       if (ks.length > 6) return;
-      txt = ks.map(kk => {
-        const vv = v[kk];
-        return (typeof vv === 'object' && vv !== null) ? kk : (kk + ': ' + String(vv).slice(0, 40));
-      }).join('، ').slice(0, 130);
+      txt = ks.filter(kk => typeof v[kk] !== 'object').map(kk => kk + ': ' + String(v[kk]).slice(0, 30)).join('، ').slice(0, 130);
     } else return;
     if (!txt) return;
     bits.push((SET_LABELS[k] || k) + ': ' + txt);
@@ -338,6 +337,8 @@ export function buildFacts({groups, kidsByGroup, peopleByGroup, rowsByDay, days,
         const k = r.childId || r.uid;
         if (!k) return;
         if (!byChild[k]) byChild[k] = {};
+        // صف «مش مسجل» مش تسجيل: ما بيتحسبش في الخمسة
+        if (String(r.status || '') === 'missed') return;
         byChild[k][r.prayer] = (STATUS[r.status] || r.status || 'مسجل') + (r.time ? ' ' + r.time : '');
       });
       if (!kids.length) { lines.push('  «' + g.name + '»: مفيش أطفال.'); return; }

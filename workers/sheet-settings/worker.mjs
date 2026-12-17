@@ -152,7 +152,7 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
         const postMonitor=async(text)=>{
           const mid='mon_'+crypto.randomUUID().replace(/-/g,'').slice(0,20);
           const tnow=Date.now();
-          await db.doc('monitorChat/'+mid).set({uid:'monitor',role:'monitor',bot:true,verified:true,source:'worker',name:'المراقب',kind:'text',text:String(text).slice(0,2000),media:'',fname:'',ts:tnow,createdAt:tnow,seen:[],replyTo:p.messageId,model:''});
+          await db.doc('monitorChat/'+mid).set({uid:'monitor',role:'monitor',bot:true,verified:true,source:'worker',name:'المراقب',kind:'text',text:String(text).slice(0,2000),media:'',fname:'',ts:tnow,createdAt:tnow,seen:[],replyTo:p.messageId,forUid:sub,model:''});
           return {ok:true,text:String(text),id:mid};
         };
         if(env.ENABLE_MONITOR_WRITE==='true'&&(m.role==='owner'||m.role==='manager')){
@@ -189,10 +189,17 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
                   const cur=await tx.get(db.doc(pendRulePath));
                   const d=(cur&&cur.exists)?(cur.data()||{}):null;
                   if(!d||!Number(d.at||0)||(Date.now()-Number(d.at))>=PENDING_TTL)throw new Error('no-pending');
-                  tx.set(pendRulePath,{at:0,claimed:true});
+                  // نفس رسالة التأكيد ما تأكّدش مرتين (إعادة معالجة الرسالة)
+                  if(String(d.usedBy||'')===String(p.messageId))throw new Error('already-used');
+                  // التأكيد لازم يكون بعد الاقتراح نفسه
+                  if(Number(p.ts||0)&&Number(p.ts)<Number(d.at||0))throw new Error('stale');
+                  tx.set(db.doc(pendRulePath),{at:0,claimed:true,usedBy:String(p.messageId)});
                   claimed=d;
                 });
-              }catch(_){ claimed=null }
+              }catch(e){
+                try{console.log(JSON.stringify({ev:'monitor-claim-fail',why:String((e&&e.message)||e).slice(0,60)}))}catch(_){}
+                claimed=null;
+              }
               if(!claimed)return response(await postMonitor('مفيش قاعدة معلّقة دلوقتي.'));
               const gid=String(claimed.gid||'');
               const g=labelled.find(x=>x.id===gid);
@@ -200,13 +207,22 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
               if(claimed.action==='delete'){
                 const rid=String(claimed.ruleId||'');
                 if(!/^[A-Za-z0-9_-]{1,64}$/.test(rid))return response(await postMonitor('مش لاقي القاعدة دي.'));
-                await db.doc('groups/'+gid+'/rules/'+rid).set({active:false,deletedAt:Date.now(),deletedBy:sub});
+                // merge: بنسيب نص القاعدة في المستند كأثر، بنغيّر الحالة بس
+                await db.doc('groups/'+gid+'/rules/'+rid).set({active:false,deletedAt:Date.now(),deletedBy:sub},{merge:true});
                 await logRule({kind:'rule-delete',gid:gid,trigger:String(claimed.trigger||'')});
                 return response(await postMonitor(renderRuleDeleted({trigger:String(claimed.trigger||'')})));
               }
               const chk=checkRuleReply(String(claimed.reply||''));
               if(!chk.ok)return response(await postMonitor('نص الرد فيه حاجة ممنوعة ('+chk.error+')، فمش هحفظ القاعدة.'));
-              const rid='rule_'+crypto.randomUUID().replace(/-/g,'').slice(0,16);
+              // معرّف ثابت من رسالة الاقتراح: إعادة المحاولة ما بتعملش قاعدة مكررة
+              const rid='rule_'+String(claimed.messageId||'').replace(/[^A-Za-z0-9_-]/g,'').slice(0,40);
+              // الحد الأقصى للقواعد النشطة لكل مجموعة
+              let activeCount=0;
+              try{
+                const cq=await db.collection('groups/'+gid+'/rules').where('active','==',true).limit(RULE_MAX_PER_GROUP+1).get();
+                eachDoc(cq,()=>{activeCount+=1});
+              }catch(_){ activeCount=0 }
+              if(activeCount>=RULE_MAX_PER_GROUP)return response(await postMonitor('وصلت للحد الأقصى ('+RULE_MAX_PER_GROUP+' قاعدة) في المجموعة دي. امسح قاعدة قديمة الأول.'));
               await db.doc('groups/'+gid+'/rules/'+rid).set({trigger:String(claimed.trigger||''),reply:String(claimed.reply||''),by:sub,byName:String(m.name||''),at:Date.now(),active:true});
               await logRule({kind:'rule-save',gid:gid,trigger:String(claimed.trigger||''),reply:String(claimed.reply||'')});
               return response(await postMonitor(renderRuleSaved({trigger:String(claimed.trigger||''),reply:String(claimed.reply||''),groupName:g.name})));
@@ -342,13 +358,27 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
               await db.doc(pendPath).set({raw:raw.raw,at:Date.now(),gid:change.gid,kind:change.kind,messageId:p.messageId,scope:change.scope||'',targets:(change.targets||[]).map(t=>({uid:t.uid,name:t.name}))});
               return response(await postMonitor(renderProposal(change,labelled,settings)));
             }
-          }catch(e){ try{console.log(JSON.stringify({ev:'monitor-write-fail',why:String((e&&e.message)||e).slice(0,80)}))}catch{} }
+          }catch(e){
+            try{console.log(JSON.stringify({ev:'monitor-write-fail',why:String((e&&e.message)||e).slice(0,80)}))}catch{}
+            // الكتابة فشلت: ممنوع النص يكمّل للموديل، لأنه هيقول «اتحفظت» وهي مش محفوظة
+            try{
+              if(isRuleConfirm(wtext)||isCancel(wtext)||parseRuleRequest(wtext)||isRuleDelete(wtext)){
+                return response(await postMonitor('حصلت مشكلة ومفيش حاجة اتحفظت. جرّب تاني بعد شوية.'));
+              }
+            }catch(_){}
+          }
         }
         let history=[];
         try{
-          const recent=await db.collection('monitorChat').orderBy('ts','desc').limit(12).get();
-          const rows=[]; eachDoc(recent,d=>{const v=d.data()||{};rows.push({role:v.role==='monitor'?'monitor':'manager',text:String(v.text||'').slice(0,400)})});
-          history=rows.reverse();
+          // الخصوصية: تاريخ الغرفة بيتقرا لصاحبه بس. ردود المراقب مربوطة بـforUid،
+          // ورسايل أي مدير تاني ما بتوصلش للموديل خالص.
+          const recent=await db.collection('monitorChat').orderBy('ts','desc').limit(24).get();
+          const rows=[]; eachDoc(recent,d=>{const v=d.data()||{};
+            const mine=(String(v.uid||'')===sub)||(v.role==='monitor'&&String(v.forUid||'')===sub);
+            if(!mine)return;
+            rows.push({role:v.role==='monitor'?'monitor':'manager',text:String(v.text||'').slice(0,400)});
+          });
+          history=rows.reverse().slice(-12);
         }catch{ history=[] }
         const times=await feedTimes(env,cairo.day,db);
         const timesLine = times
@@ -420,6 +450,7 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
       if(isChild){
         // رد المراقب على رسالة طفل — قواعد المدير المحفوظة بس، من غير أي موديل.
         // مفيش قاعدة مطابقة = مفيش رد (سكوت، مش تخمين).
+        if(env.ENABLE_CHILD_REPLY!=='true')return response({ok:true,skipped:'off'});
         if(m.role!=='child')return response({ok:false},403);
         if(String(m.groupId||'')!==p.groupId)return response({ok:false},403);
         const cm=await db.doc('groups/'+p.groupId+'/chat/'+p.messageId).get();
@@ -427,8 +458,19 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
         const crow=cm.data()||{};
         if(String(crow.uid||'')!==sub||crow.bot===true)return response({ok:false},403);
         if(String(crow.kind||'text')!=='text')return response({ok:true,skipped:'not-text'});
+        // رسالة قديمة ما تتحسبش: الرد على رسايل عمرها ساعات مالهاش معنى
+        const age=Date.now()-Number(crow.ts||0);
+        if(!(age>=0&&age<120000))return response({ok:true,skipped:'stale'});
         const ctext=String(crow.text||'');
         if(!ctext.trim())return response({ok:true,skipped:'empty'});
+        // القاعدة الأول: مفيش قاعدة = مفيش استهلاك لحد ولا كتابة
+        let crules0=[];
+        try{
+          const q0=await db.collection('groups/'+p.groupId+'/rules').limit(RULE_MAX_PER_GROUP).get();
+          eachDoc(q0,d=>{const v=d.data()||{}; if(v.active===false)return; crules0.push({trigger:String(v.trigger||''),reply:String(v.reply||''),active:true})});
+        }catch(_){ crules0=[] }
+        const hit0=matchRule(crules0,ctext);
+        if(!hit0)return response({ok:true,skipped:'no-rule'});
         // حد الردود: واحد لكل رسالة، و٢٠ في اليوم لكل طفل
         const cairo2=cairoParts(Date.now());
         const cLim='childReplyLimit/'+p.messageId;
@@ -453,13 +495,7 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
             await new Promise(r=>setTimeout(r,60*(attempt+1)));
           }
         }
-        let crules=[];
-        try{
-          const q=await db.collection('groups/'+p.groupId+'/rules').limit(RULE_MAX_PER_GROUP).get();
-          eachDoc(q,d=>{const v=d.data()||{}; if(v.active===false)return; crules.push({trigger:String(v.trigger||''),reply:String(v.reply||''),active:true})});
-        }catch(_){ crules=[] }
-        const hit=matchRule(crules,ctext);
-        if(!hit)return response({ok:true,skipped:'no-rule'});
+        const hit=hit0;
         const chk=checkRuleReply(hit.reply);
         if(!chk.ok)return response({ok:true,skipped:'rule-refused'});
         const rid2='chr_'+crypto.randomUUID().replace(/-/g,'').slice(0,20);

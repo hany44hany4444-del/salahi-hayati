@@ -108,7 +108,7 @@ out=await call(mk(store,{chat:async()=>{called0++;return {ok:true,text:'x'}}}),{
 ok('no groups -> honest reply and no model call',called0===0 && /مفيش مجموعات مرتبطة بحسابك/.test(String(out.result&&out.result.text)));
 
 // ---- القواعد: تعليم المراقب (v266) ----
-const envW={...env,ENABLE_MONITOR_WRITE:'true'};
+const envW={...env,ENABLE_MONITOR_WRITE:'true',ENABLE_CHILD_REPLY:'true'};
 const callW=async(fetch,body)=>{
   const r=await fetch(new Request('https://w.example'+PATH,{method:'POST',headers:{Origin:'https://localhost','content-type':'application/json'},body:JSON.stringify(body)}),envW);
   let j=null;try{j=await r.json()}catch{}
@@ -166,7 +166,7 @@ const mkChildStore=(extra={})=>mkStore(Object.assign({
   'members/m1':{role:'manager',groupIds:['g1']},
   'groups/g1':{name:'جروب ١١ سنة'},
   'groups/g1/rules/r1':{trigger:'تعبت',reply:'ربنا يشفيك',active:true},
-  'groups/g1/chat/msgA':{uid:'c1',kind:'text',text:'انا تعبت اوي النهاردة'}
+  'groups/g1/chat/msgA':{uid:'c1',kind:'text',ts:Date.now(),text:'انا تعبت اوي النهاردة'}
 },extra));
 let cs=mkChildStore();
 let co=await callC(mk(cs,{uidv:'c1'}),{data:{groupId:'g1',messageId:'msgA'}});
@@ -179,7 +179,7 @@ eq('reply is a bot row',[childWrites[0][1].bot,childWrites[0][1].uid],[true,'app
 ok('no model call for child reply',childWrites[0][1].source==='rule');
 
 // مفيش قاعدة مطابقة = سكوت
-cs=mkChildStore({'groups/g1/chat/msgB':{uid:'c1',kind:'text',text:'الحمد لله'}});
+cs=mkChildStore({'groups/g1/chat/msgB':{uid:'c1',kind:'text',ts:Date.now(),text:'الحمد لله'}});
 co=await callC(mk(cs,{uidv:'c1'}),{data:{groupId:'g1',messageId:'msgB'}});
 eq('no rule means silence',[co.status,co.result&&co.result.skipped],[200,'no-rule']);
 eq('nothing written when no rule',[...cs.m.keys()].filter(k=>k.startsWith('groups/g1/chat/chr_')).length,0);
@@ -195,7 +195,7 @@ co=await callC(mk(cs,{uidv:'c2'}),{data:{groupId:'g1',messageId:'msgA'}});
 eq('other group refused',co.status,403);
 
 // رسالة مش بتاعته = مرفوض
-cs=mkChildStore({'groups/g1/chat/msgC':{uid:'someoneelse',kind:'text',text:'انا تعبت'}});
+cs=mkChildStore({'groups/g1/chat/msgC':{uid:'someoneelse',kind:'text',ts:Date.now(),text:'انا تعبت'}});
 co=await callC(mk(cs,{uidv:'c1'}),{data:{groupId:'g1',messageId:'msgC'}});
 eq('message must be his own',co.status,403);
 

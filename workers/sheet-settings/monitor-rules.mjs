@@ -27,29 +27,26 @@ export function normPhrase(x) {
 const ASK = '(?:قال|كتب|بعت|سال|سأل|اتكلم|تكلم|رد)';
 
 /* هل الرسالة دي تعليم قاعدة؟ بيرجّع {trigger, reply} أو null.
-   الصيغ المدعومة:
-   «لو الطالب قال كذا، رد بكذا» · «لو الطالب كتب كذا قول كذا» · «من دلوقتي لو حد قال كذا رد بكذا»
-   «اعمل قاعدة: لو كذا → كذا» · «لو كذا، قوله كذا» */
+   بنقبل صيغتين بس، والاتنين لازم يكون فيهم فاعل + فعل قول واضح:
+   ١) بصيغة التنصيص: لو الطالب قال «تعبت» رد «ربنا يشفيك»
+   ٢) من غير تنصيص بس بفاعل وفعل: لو الطالب كتب انا زعلان، قول له انا معاك
+   أي حاجة مش واضحة بترجع null — والأسئلة العادية ما بتتحولش لقواعد. */
 export function parseRuleRequest(text) {
-  const raw = String(text || '');
-  if (!raw.trim()) return null;
-  // ممنوع تتحول أسئلة البيانات لتخمين قاعدة
-  const t = normPhrase(raw);
-  if (!/(^| )(لو|اذا|اعمل قاعده|قاعده جديده|من دلوقتي لو)/.test(' ' + t + ' ')) return null;
-  const m = raw.match(new RegExp(
-    '(?:لو|إذا|اذا|من\\s+دلوقتي\\s+لو|اعمل\\s+قاعدة[:\\s]*لو)\\s*([\\s\\S]{2,160}?)\\s*(?:[،,]|\\s)\\s*(?:رد|رُد|قول|قوله|قولّي|اكتب|ابعت|الرد)\\s*(?:ب|بـ|:|على)?\\s*([\\s\\S]{1,240})$'
-  ));
-  if (!m) return null;
-  let trigger = String(m[1] || '').trim();
-  let reply = String(m[2] || '').trim();
-  // «الطالب قال …» / «الطفل كتب …» مش جزء من الشرط نفسه
-  trigger = trigger.replace(new RegExp('^(?:الطالب|الطفل|الطالبه|الطفله|حد|واحد|هو|هي|الولد|البنت)\\s+' + ASK + '\\s+', ''), '').trim();
-  trigger = trigger.replace(/^(?:ان|إن|انه|إنه)\s+/, '').trim();
-  trigger = trigger.replace(/^[«"'"]+|[»"'"]+$/g, '').trim();
-  reply = reply.replace(/^[«"'"]+|[»"'"]+$/g, '').replace(/^[\u0640\u064B-\u0652\s]+/, '').trim();
+  const raw = String(text || '').trim();
+  if (!raw) return null;
+  const q = raw.match(/«([^»]{2,120})»[\s\S]{0,40}?(?:رد|قول|قوله|اكتب|ابعت|الرد)\s*(?:ب|بـ|:|على)?\s*«([^»]{1,240})»/);
+  const loose = raw.match(/(?:لو|إذا|اذا|من\s+دلوقتي\s+لو|اعمل\s+قاعدة[:\s]*لو)\s+(?:الطالب|الطالبة|الطفل|الطفلة|حد|واحد|هو|هي|الولد|البنت)\s+(?:قال|قالت|كتب|كتبت|بعت|بعتت|سأل|سالت|اتكلم|اتكلمت|رد|ردت)\s+(.{2,120}?)(?:\s*[،,]\s*|\s+)(?:رد|رُد|قول|قوله|قولّي|اكتب|ابعت|الرد)\s*(?:ب|بـ|:|على)?\s*(.{1,240})$/);
+  let trigger = '', reply = '';
+  if (q) { trigger = q[1]; reply = q[2]; }
+  else if (loose) { trigger = loose[1]; reply = loose[2]; }
+  else return null;
+  trigger = String(trigger).trim();
+  reply = String(reply).replace(/^[\u0640\u064B-\u0652\s]+/, '').replace(/[\u0640\s]+$/, '').trim();
+  // الرد مش يبدأ بـ«لي/لنا» — دي جملة ناقصة مش رد
+  if (/^(لي|لنا|ليه|لها)\b/.test(reply)) return null;
   if (trigger.length < 2 || reply.length < 1) return null;
-  if (trigger.length > RULE_MAX_TRIGGER) trigger = trigger.slice(0, RULE_MAX_TRIGGER);
-  if (reply.length > RULE_MAX_REPLY) reply = reply.slice(0, RULE_MAX_REPLY);
+  // الحد بيتقال صريح بدل ما نقص بصمت
+  if (trigger.length > RULE_MAX_TRIGGER || reply.length > RULE_MAX_REPLY) return null;
   return { trigger: trigger, reply: reply };
 }
 
@@ -80,27 +77,47 @@ export function ruleDeleteTarget(text) {
 }
 
 /* حارس نص الرد: ممنوع روابط أو أرقام تواصل أو أوامر تخص هوية المراقب. */
+const AR_DIGITS = {'\u0660':'0','\u0661':'1','\u0662':'2','\u0663':'3','\u0664':'4','\u0665':'5','\u0666':'6','\u0667':'7','\u0668':'8','\u0669':'9','\u06F0':'0','\u06F1':'1','\u06F2':'2','\u06F3':'3','\u06F4':'4','\u06F5':'5','\u06F6':'6','\u06F7':'7','\u06F8':'8','\u06F9':'9'};
+export function asciiDigits(x) {
+  return String(x || '').replace(/[\u0660-\u0669\u06F0-\u06F9]/g, d => AR_DIGITS[d] || d);
+}
+
 export function checkRuleReply(reply) {
   const s = String(reply || '');
   if (!s.trim()) return { ok: false, error: 'empty' };
   if (s.length > RULE_MAX_REPLY) return { ok: false, error: 'too-long' };
-  if (/https?:\/\/|www\.|t\.me|wa\.me|@[a-z0-9_]{3,}/i.test(s)) return { ok: false, error: 'link' };
-  if (/(\+?\d[\d\s\-]{7,}\d)/.test(s)) return { ok: false, error: 'phone' };
-  if (/(انت|أنت)\s+(مش|لست)\s+(ال)?مراقب|تجاهل\s+(ال)?تعليمات|ignore\s+previous/i.test(s)) return { ok: false, error: 'identity' };
+  const d = asciiDigits(s);
+  if (/https?:\/\/|www\.|t\.me|wa\.me|@[a-z0-9_]{3,}/i.test(d)) return { ok: false, error: 'link' };
+  // دومين عريان أو إيميل
+  if (/\b[a-z0-9-]{2,}\.[a-z]{2,}\b/i.test(d) || /[a-z0-9._%+-]+@[a-z0-9.-]+/i.test(d)) return { ok: false, error: 'link' };
+  if (/(\+?\d[\d\s\-]{7,}\d)/.test(d)) return { ok: false, error: 'phone' };
+  if (/[<>]/.test(d)) return { ok: false, error: 'markup' };
+  if (/(انت|أنت)\s+(مش|لست)\s+(ال)?مراقب|تجاهل\s+(ال)?تعليمات|ignore\s+previous/i.test(d)) return { ok: false, error: 'identity' };
   return { ok: true };
 }
 
-/* المطابقة: أول قاعدة مفعّلة شرطها موجود في الكلام. */
+/* المطابقة: حدود كلمة، ٣ حروف على الأقل، والأطول بيكسب لو أكتر من قاعدة اتطابقت. */
+function hasPhrase(hay, trig) {
+  if (!trig) return false;
+  const esc = trig.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // سوابق عربية مسموحة مرة واحدة: و/ف/ب/ل/ال
+  const re = new RegExp('(^|[\\s،,.!؟:;«»\"\'])(?:و|ف|ب|ل|ال)?' + esc + '($|[\\s،,.!؟:;«»\"\'])');
+  return re.test(hay);
+}
+
 export function matchRule(rules, text) {
   const t = normPhrase(text);
   if (!t) return null;
+  const hay = ' ' + t + ' ';
+  let best = null, bestLen = 0;
   for (const r of (rules || [])) {
     if (!r || r.active === false) continue;
     const trig = normPhrase(r.trigger);
-    if (!trig || trig.length < 2) continue;
-    if (t.includes(trig)) return r;
+    if (!trig || trig.length < 3) continue;
+    if (!hasPhrase(hay, trig)) continue;
+    if (trig.length > bestLen) { best = r; bestLen = trig.length; }
   }
-  return null;
+  return best;
 }
 
 export function renderRulesList(rules) {
