@@ -417,8 +417,18 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
           // طلب ملف (PDF/إكسل/سجل): بيتعمل من السجلات نفسها، مش من الموديل
           if(isExportRequest(String(row.text||''))){
             const exp=await buildExport({db:db,member:m,today:cairo.day,plan:planQuestion(String(row.text||''),cairo.day)});
-            // ممنوع نعلن عن ملف قبل ما يتعمل: بنرجّع البيانات بس، والتطبيق هو اللي يعمل الملف
-            // ويقول للمدير نتيجته. الـworker ما بيكتبش أي كلام عن ملف هنا.
+            // v269 بيعمل الملف بنفسه من البيانات: ممنوع نعلن عن ملف قبل ما يتعمل،
+            // فبنرجّع البيانات بس والتطبيق هو اللي يقول نتيجته.
+            // النسخ القديمة (v268 وأقدم) مش بتفهم الـexport، فبترد بالشكل القديم:
+            // نفس الأرقام الحقيقية في كلام، والتطبيق القديم بيكمّل مساره زي ما كان.
+            const cv=Number(p.ver||0)||0;
+            if(cv<269){
+              const label=(exp.kind==='range')?('من '+exp.from+' إلى '+exp.to):('يوم '+exp.from);
+              const txt=exp.totals.rows
+                ? ('سجل '+label+': '+exp.totals.groups+' مجموعة · '+exp.totals.rows+' تسجيل.')
+                : ('سجل '+label+' — مفيش أي تسجيل في الفترة دي.');
+              return response({ok:true,text:txt,export:exp});
+            }
             return response({ok:true,text:'',export:exp});
           }
           // سجل الإجراءات: إيه اللي اتبعت أو اتغير، لمين، وامتى

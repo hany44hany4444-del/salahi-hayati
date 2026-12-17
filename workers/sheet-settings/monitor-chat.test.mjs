@@ -212,7 +212,7 @@ const mkExpStore=()=>mkStore({'members/m1':{role:'manager',groupIds:['g1']},'gro
   'groups/g1/log/r1':{date:'2026-12-17',childId:'c1',uid:'u1',prayer:'fajr',time:'05:20',status:'ontime'}});
 let es=mkExpStore();
 seedRow(es,'e1',{uid:'m1',role:'manager',kind:'text',text:'عاوز السجل في ملف بي دي اف'});
-let eo=await callW(mk(es,{chat:async()=>({ok:true,text:'x'})}),{data:{messageId:'e1'}});
+let eo=await callW(mk(es,{chat:async()=>({ok:true,text:'x'})}),{data:{messageId:'e1',ver:'269'}});
 ok('export request answers with a file payload',!!(eo.result&&eo.result.export),eo.result&&eo.result.text);
 const ex=eo.result&&eo.result.export;
 eq('export day',ex&&ex.from,'2026-12-17');
@@ -348,6 +348,19 @@ const w10=createWorker({token:async()=>'t',connect:()=>vs10.db,uid:async()=>'m1'
   ttsFn:async({text})=>{ ttsIn10=text; return {ok:true,dataUrl:'data:audio/wav;base64,QUJD',sec:2} } }).fetch;
 await w10(new Request('https://w.example'+PATH,{method:'POST',headers:{Origin:'https://localhost','content-type':'application/json'},body:JSON.stringify({data:{messageId:'vv10'}})}),envW);
 ok('report path tts has no real child name',ttsIn10.length>0 && ttsIn10.indexOf('أحمد')<0,ttsIn10.slice(0,120));
+
+// ---- v269: النسخ القديمة (v268) لسه بتاخد رد نصي زي الأول ----
+const es2=mkExpStore();
+seedRow(es2,'e2',{uid:'m1',role:'manager',kind:'text',text:'عاوز السجل في ملف بي دي اف'});
+const eo2=await callW(mk(es2,{chat:async()=>({ok:true,text:'x'})}),{data:{messageId:'e2'}});
+ok('old client gets a text reply',!!(eo2.result&&String(eo2.result.text||'').length>3),JSON.stringify(eo2.result&&eo2.result.text).slice(0,80));
+ok('old client text carries the real numbers',/1 مجموعة/.test(String((eo2.result||{}).text||'')),String((eo2.result||{}).text||'').slice(0,60));
+ok('old client never gets the false "I prepared a file" claim',!/جهزتلك/.test(String((eo2.result||{}).text||'')));
+ok('old client still gets the export payload',!!(eo2.result&&eo2.result.export));
+const es3=mkExpStore();
+seedRow(es3,'e3',{uid:'m1',role:'manager',kind:'text',text:'عاوز السجل في ملف'});
+const eo3=await callW(mk(es3,{chat:async()=>({ok:true,text:'x'})}),{data:{messageId:'e3',ver:'268'}});
+ok('explicit v268 also gets text',String((eo3.result||{}).text||'').length>3);
 
 console.log(`monitor chat worker: ${pass} passed, ${fail} failed`);
 if(fail)process.exitCode=1;

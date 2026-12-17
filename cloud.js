@@ -3783,7 +3783,7 @@
         current();
         return fetch(String(ep)+'/monitorChatReply',{method:'POST',credentials:'omit',redirect:'error',
           headers:{'Content-Type':'application/json','Authorization':'Bearer '+tk},
-          body:JSON.stringify({data:{messageId:messageId}})});
+          body:JSON.stringify({data:{messageId:messageId,ver:(typeof window!=='undefined'&&window.APP_VERSION)?String(window.APP_VERSION):''}})});
       }).then(function(r){ current(); if(!r||!r.ok) throw new Error('monitor-unavailable'); return r.json() }).then(function(j){
         current();
         var out=(j&&j.result)||{};
