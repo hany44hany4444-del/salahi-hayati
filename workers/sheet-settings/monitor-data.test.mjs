@@ -1,5 +1,5 @@
 // اختبارات بيانات المراقب: قراءة ضيقة، أسماء تفضل هنا، ومجموعات المدير بس.
-import {planQuestion,shiftDay,makeLabels,buildFacts,sanitizeNames,restoreNames,scrubGroupLabels,guardGroupNames,BOGUS_REPLY,loadScope,scopeGroups,readKids,readDay,isReportRequest,renderReport,MAX_PAIRS,MAX_KIDS,FACTS_MAX} from './monitor-data.mjs';
+import {planQuestion,shiftDay,makeLabels,buildFacts,sanitizeNames,restoreNames,scrubGroupLabels,guardGroupNames,BOGUS_REPLY,loadScope,scopeGroups,readKids,readDay,isReportRequest,renderReport,isExportRequest,isExportFollowUp,MAX_PAIRS,MAX_KIDS,FACTS_MAX} from './monitor-data.mjs';
 import {createWorker} from './worker.mjs';
 let pass=0,fail=0;
 const ok=(n,c,x)=>{if(c){pass++;return}fail++;console.log('FAIL',n,x===undefined?'':JSON.stringify(x).slice(0,300))};
@@ -227,5 +227,13 @@ const dbCap=mkDb({docs:{'groups/g1':{name:'جروب'}},cols:{[kidsCol]:kids60}})
 const scopeCap=await loadScope({db:dbCap,member:{role:'manager',groupIds:['g1']},today:'2026-12-17',plan:{kind:'data',days:['2026-12-17']}});
 ok('capped kid count is marked',/عدد الأطفال: 60\+/.test(scopeCap.facts), scopeCap.facts.slice(0,120));
 ok('capped facts warn the model',/مقصوصة عند حد القراءة/.test(scopeCap.facts));
+// ---- اعتراض طلب الملف بكل الصيغ (v272) ----
+ok('هات ... ملف is an export request',isExportRequest('هات سجل اليوم في ملف'));
+ok('اعمل ملف is an export request',isExportRequest('اعمل ملف للاسبوع'));
+ok('طلع لي ملف is an export request',isExportRequest('طلع لي ملف اكسل'));
+ok('جهّز ملف is an export request',isExportRequest('جهّز ملف الشهر'));
+ok('اكتب تقرير في ملف is an export request',isExportRequest('اكتب تقرير في ملف'));
+ok('greeting is not an export request',!isExportRequest('السلام عليكم'));
+ok('فين الملف is a follow-up',isExportFollowUp('فين الملف'));
 console.log(pass+' pass, '+fail+' fail');
 if(fail)process.exit(1);

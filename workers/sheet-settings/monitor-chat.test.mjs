@@ -1,6 +1,6 @@
 // اختبارات مسار /monitorChatReply: مين بيطلب، ومين بيتكتب باسمه، والحدود.
 import {createWorker} from './worker.mjs';
-import {checkFile,buildRequest,readReply,SYSTEM} from './monitor-chat.mjs';
+import {checkFile,buildRequest,readReply,SYSTEM,MODEL,fileTalkGuard,FILE_SAFE} from './monitor-chat.mjs';
 let pass=0,fail=0;
 const ok=(n,c,x)=>{if(c){pass++;return}fail++;console.log('FAIL',n,x===undefined?'':JSON.stringify(x).slice(0,300))};
 const eq=(n,a,b)=>ok(n,JSON.stringify(a)===JSON.stringify(b),{got:a,want:b});
@@ -378,6 +378,13 @@ const ms=Date.now()-t0;
 ok('response returns without waiting for the voice',ms<120&&pending.length===1,'ms='+ms+' pending='+pending.length);
 await Promise.all(pending);
 ok('voice ran in the background',voiceDone&&[...vs11.m.entries()].some(([k,v])=>v.kind==='voice'));
+
+// ---- الموديل وحارس كلام الملفات (v272) ----
+eq('room model is the stable free one',MODEL,'gemini-3.5-flash-lite');
+eq('invented file talk replaced',fileTalkGuard('هات سجل اليوم في ملف','الملف بيخرج لوحده من التطبيق، راجع واجهة الإدارة عندك عشان تحمله.'),FILE_SAFE);
+eq('normal talk untouched',fileTalkGuard('عامل ايه يا مراقب','الحمد لله كله تمام.'),'الحمد لله كله تمام.');
+eq('file word absent means no guard',fileTalkGuard('عامل ايه','الملف جاهز عندك'),'الملف جاهز عندك');
+eq('honest file line kept',fileTalkGuard('عايز ملف','مفيش ملف جاهز دلوقتي.'),'مفيش ملف جاهز دلوقتي.');
 
 console.log(`monitor chat worker: ${pass} passed, ${fail} failed`);
 if(fail)process.exitCode=1;

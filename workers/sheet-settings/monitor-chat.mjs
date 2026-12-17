@@ -3,7 +3,7 @@
    اللي بيتبعت للموديل: نص المدير + آخر رسايل الغرفة + حقائق التطبيق (مواقيت اليوم والساعة) + الملف
    اللي المدير رفعه (PDF/صورة) كـinline data. مفيش أسماء أطفال ولا بيانات طلبة هنا. */
 
-export const MODEL = 'gemini-3.8-flash';
+export const MODEL = 'gemini-3.5-flash-lite';
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models/';
 export const MAX_B64 = 1200000;
 const KINDS = {pdf: 'application/pdf', png: 'image/png', jpeg: 'image/jpeg', webp: 'image/webp'};
@@ -68,6 +68,19 @@ export function buildRequest({facts, history, text, file, key}) {
   };
 }
 
+/* حارس كلام الملفات: الموديل ممنوع يقول إن التطبيق عمل ملف أو إن الملف بيخرج لوحده.
+   التصدير بيتعمل في الوركر من السجلات، والموديل مالوش دعوة بيه. لو رد بكلام زي كده
+   بنستبدله بسطر صادق بيقول للمدير الطلب الصح. */
+export const FILE_SAFE = 'الملفات بتتجهز من التطبيق نفسه. اطلب «هات سجل اليوم في ملف» وأنا أجهزه.';
+const FILE_WORD = /(ملف|فايل|بي\s*دي\s*اف|pdf|اكسل|excel|csv|شيت)/i;
+const FILE_CLAIM = /(بيخرج|بيطلع|هيطلع|هيخرج|اتعمل|اتجهز|حمّله|حمله|نزّله|واجهة\s*الإدارة|راجع\s*واجهة)/;
+export function fileTalkGuard(text, reply) {
+  const r = String(reply == null ? '' : reply);
+  if (!r) return r;
+  if (!FILE_WORD.test(String(text == null ? '' : text))) return r;
+  return FILE_CLAIM.test(r) ? FILE_SAFE : r;
+}
+
 export function readReply(payload) {
   const cands = (payload && payload.candidates) || [];
   const parts = (cands[0] && cands[0].content && cands[0].content.parts) || [];
@@ -104,7 +117,9 @@ export async function chatReply({facts, history, text, file, key, send = fetch})
   if (!r || !r.ok) return {ok: false, error: lastErr || 'model-failed'};
   let j = null;
   try { j = await r.json() } catch { return {ok: false, error: 'model-bad-json'} }
-  const out = readReply(j);
+  let out = readReply(j);
+  // الملف المرفوع بيتكلم عن نفسه؛ حارس كلام الملفات بيشتغل على الكلام العادي بس
+  if (!checked.file) out = fileTalkGuard(text, out);
   if (!out) return {ok: false, error: 'empty-reply'};
   return {ok: true, text: out, model: MODEL};
 }

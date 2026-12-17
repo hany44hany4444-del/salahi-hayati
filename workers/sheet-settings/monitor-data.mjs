@@ -574,7 +574,7 @@ export function isExportRequest(text) {
   const t = normAr(text);
   if (!t) return false;
   const fileWord = /(ملف|فايل|بي\s*دي\s*اف|pdf|اكسل|excel|csv|شيت)/i.test(t);
-  const verb = /(هات|عاوز|عايز|ابعت|نزل|نزل|حمل|حمل|اعمل|طلع|صدّر|صدر|شارك)/.test(t);
+  const verb = /(هات|عاوز|عايز|ابعت|نزل|حمل|حمّل|اعمل|عمل|طلع|صدّر|صدر|شارك|جهّز|جهز|اكتب|اعرض|عرض|وريني|ورّيني|تنزيل|تحميل|download|export)/i.test(t);
   return fileWord && (verb || /(سجل|تقرير|بيان|كشف)/.test(t));
 }
 
