@@ -3206,18 +3206,40 @@ function monExportFile(p){
     monNote('مقدرتش أجهّز الملف، ومفيش ملف اتبعت. جرّب تاني.');
   });
 }
+// أي كود إنجليزي جاي من الشبكة/الخدمة بيتحوّل لكلام مفهوم
+function monErrAr(msg){
+  var t=String(msg||'');
+  if(!t) return 'المراقب مش قادر يرد دلوقتي. جرّب تاني بعد شوية.';
+  if(/[\u0600-\u06FF]/.test(t)) return t;   // عربي أصلاً: سيبه زي ما هو
+  if(/unavailable|failed|network|fetch|timeout|abort|5\d\d/i.test(t)) return 'المراقب مش قادر يرد دلوقتي. جرّب تاني بعد شوية.';
+  if(/permission|insufficient/i.test(t)) return 'مفيش صلاحية للغرفة دلوقتي. سجّل خروج ودخول وجرّب تاني.';
+  return 'حصلت مشكلة والمراقب ما ردش. جرّب تاني.';
+}
 function monAskMonitor(messageId){
   if (!messageId || !/^[A-Za-z0-9_-]{1,128}$/.test(String(messageId))) return;
   var m=MON_ROOM, token=liveTok(); if(!m) return;
   m.thinking=true; render();
+  // المؤشر لازم يقف: لو الرد اتأخر أكتر من ٤٥ ثانية بنقول للمدير بدل ما يفضل «بيكتب» للأبد
+  var settled=false;
+  var guard=setTimeout(function(){
+    if(settled || MON_ROOM!==m || token!==liveTok()) return;
+    settled=true; m.thinking=false;
+    m.askErr='المراقب اتأخر في الرد. جرّب تبعت تاني.';
+    render();
+  }, 45000);
+  var done=function(){
+    settled=true; clearTimeout(guard);
+  };
   API.call('monitorChatAsk',{token:token, messageId:messageId}).then(function(r){
+    done();
     if (MON_ROOM!==m || S.view!=='monitorRoom' || token!==liveTok()) return;
     m.thinking=false;
-    m.askErr=(!r || !r.ok) ? ((r&&r.error)||'المراقب مش قادر يرد دلوقتي') : '';
+    m.askErr=(!r || !r.ok) ? monErrAr(r&&r.error) : '';
     if (r && r.ok && r.export) { try{ monExportFile(r.export) }catch(e){} }
     render(); monLoad(false);
   }).catch(function(e){
-    m.thinking=false; m.askErr=(e&&e.message)||'المراقب مش قادر يرد دلوقتي'; render();
+    done();
+    m.thinking=false; m.askErr=monErrAr(e&&e.message); render();
   });
 }
 function viewAdminHome(){

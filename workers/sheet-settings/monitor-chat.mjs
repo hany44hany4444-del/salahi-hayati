@@ -13,7 +13,7 @@ export const SYSTEM = `انت «المراقب»، مساعد بيتكلم مع 
 
 قواعد ثابتة:
 - اتكلم مصري بسيط ومختصر (٤ أسطر كتير)، من غير مقدمات ولا مجاملات.
-- النبرة: زميل شغل محترف بيرد على زميل. محترم ومباشر، مش خادم ومش متذلّل.
+- النبرة: زميل شغل محترف بيرد على زميل. محترم ومباشر، مش خادم ومش متذلّل — ومش جاف ولا قاطع في الكلام العادي.
 - ممنوع تمامًا: «يا باشا»، «أمرك»، «تحت أمرك»، «سامعك»، «من عينيا»، «حاضر يا فندم»، وأي مجاملة أو تملّق أو اعتذار زايد.
 - ابدأ بالجواب نفسه من أول كلمة. ممنوع أي جملة تمهيد زي «أهلاً»، «تمام»، «حاضر»، «سؤال جميل»، أو إعادة صياغة السؤال قبل الإجابة.
 - ممنوع تتكلم عن ملفات أو تصدير أو «الملف اللي طلع» — التطبيق هو اللي بيعمل الملفات ويقول للمدير نتيجتها، وانت مالكش دعوة بيها.
@@ -80,11 +80,28 @@ export async function chatReply({facts, history, text, file, key, send = fetch})
   const checked = checkFile(file);
   if (!checked.ok) return checked;
   const req = buildRequest({facts, history, text, file: checked.file, key});
-  let r;
-  try {
-    r = await send(req.url, {method: 'POST', headers: req.headers, body: JSON.stringify(req.body), signal: AbortSignal.timeout(20000)});
-  } catch { return {ok: false, error: 'model-unreachable'} }
-  if (!r || !r.ok) return {ok: false, error: 'model-failed'};
+  let r = null, lastErr = '';
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      r = await send(req.url, {method: 'POST', headers: req.headers, body: JSON.stringify(req.body), signal: AbortSignal.timeout(25000)});
+    } catch (e) {
+      lastErr = 'model-unreachable';
+      r = null;
+      // مهلة: بنعيد مرة واحدة بس، الشبكة ممكن تكون بترجع
+      if (attempt < 1) { await new Promise(x => setTimeout(x, 400)); continue }
+      break;
+    }
+    if (r && r.ok) break;
+    const st = (r && r.status) || 0;
+    let body = '';
+    try { body = await r.text() } catch (_) {}
+    try { console.log('chatModelFail', JSON.stringify({attempt: attempt, status: st, model: MODEL, body: String(body).slice(0, 300)})) } catch (_) {}
+    lastErr = 'model-failed-' + st;
+    // 429/5xx = مزنوق دلوقتي مش مرفوض: نستنى شوية ونجرب تاني
+    if ((st === 429 || st >= 500) && attempt < 2) { await new Promise(x => setTimeout(x, 500 + attempt * 700)); continue }
+    break;
+  }
+  if (!r || !r.ok) return {ok: false, error: lastErr || 'model-failed'};
   let j = null;
   try { j = await r.json() } catch { return {ok: false, error: 'model-bad-json'} }
   const out = readReply(j);
