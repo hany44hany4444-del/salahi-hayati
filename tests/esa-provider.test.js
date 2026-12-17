@@ -30,7 +30,7 @@ require('../cloud.js');
   assert.equal(Cloud.cairoClock(new Date('2026-12-12T22:30:00Z')).day,'2026-12-13');
   assert.equal(new Date(Cloud.cairoInstant('2026-12-13','05:00')).toISOString(),'2026-12-13T03:00:00.000Z');
   assert.equal(new Date(Cloud.cairoInstant('2026-07-01','05:00')).toISOString(),'2026-07-01T02:00:00.000Z');
-  for(const good of ['يا مراقب، راجع','يا مراقب راجع','يا مراقب: اكتب\nسطر']) assert.equal(Cloud.isMonitorInstruction(good),true);
-  for(const bad of [' يا مراقب اكتب','طلبات يا مراقب اكتب','يا مراقبة اكتب','يا مراقب','يا مراقب، ']) assert.equal(Cloud.isMonitorInstruction(bad),false);
-  console.log('ESA provider and instruction prefix checks passed');
+  // v263: شرط «يا مراقب» اتشال مع مسار التلقين القديم — الغرفة بقت شات عادي
+  assert.equal(typeof Cloud.isMonitorInstruction,'undefined');
+  console.log('ESA provider checks passed');
 })().catch(e=>{console.error(e);process.exitCode=1});

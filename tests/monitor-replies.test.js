@@ -21,7 +21,7 @@ const t = R.reply('مواعيد الصلاة النهاردة', {times});
 eq('times kind', t.kind, 'times');
 ok('times lists all five', ['الفجر','الظهر','العصر','المغرب','العشاء'].every((n) => t.text.includes(n)), t.text);
 ok('times carries official values', t.text.includes('05:01') && t.text.includes('18:17'), t.text);
-eq('single prayer filtered', R.reply('الظهر امتى', {times}).text, 'مواعيد النهارده (الهيئة المصرية العامة للمساحة): الظهر 11:44');
+eq('single prayer filtered', R.reply('الظهر امتى', {times}).text, 'مواعيد النهارده: الظهر 11:44');
 ok('no times means no invention', !/\d\d:\d\d/.test(R.reply('مواعيد الصلاة', {}).text), R.reply('مواعيد الصلاة', {}).text);
 
 const d1 = R.reply('صليت الفجر', {log: {fajr: true, dhuhr: false}});

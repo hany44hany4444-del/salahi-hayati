@@ -65,7 +65,8 @@ const Cloud=global.Cloud;
   const smStart=APP.indexOf('function sendMsg()');
   const smNow=APP.indexOf('function sendMsgNow(');
   const sm=APP.slice(smStart, (smNow>0?smNow:smStart)+1400);
-  ok('sendMsg: النص بيرجع لو الإرسال فشل', /el\.value=txt/.test(sm), 'no restore');
+  // v263: الخانة بقت بتتفضى بعد النجاح بس، فالإرجاع بقى على عنصر مطلوب من جديد (back/back2)
+  ok('sendMsg: النص بيرجع لو الإرسال فشل', /(el|back|back2|cur)\.value=txt/.test(sm), 'no restore');
   ok('sendMsg: بوابة التوضيح قبل الإرسال', /sheetClarifyGate\(txt\)/.test(APP.slice(smStart, smStart+900)), 'no clarify gate');
 
   // ١٠) إشعارات الصلاة والتنبيه الأسبوعي: الدوال موجودة والنداء محمي
