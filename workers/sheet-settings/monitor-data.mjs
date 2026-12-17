@@ -578,6 +578,15 @@ export function isExportRequest(text) {
   return fileWord && (verb || /(سجل|تقرير|بيان|كشف)/.test(t));
 }
 
+/* متابعة طلب ملف: «فين الملف»، «الملف كما هو»، «ملف فاضي» — دي بتتعامل زي طلب التصدير
+   عشان الموديل ما يتكلمش عن ملفات هو مش شايفها. */
+export function isExportFollowUp(text) {
+  const t = normAr(text);
+  if (!t) return false;
+  if (!/(ملف|فايل|بي\s*دي\s*اف|pdf)/i.test(t)) return false;
+  return /(فاضي|فين|وصل|مش\s*لاقي|كما\s*هو|تاني|ابعته|هو\s*فين)/i.test(t);
+}
+
 /* حمولة التصدير: نفس القراءة المحصورة، بس بشكل جاهز للعرض في ملف.
    الأسماء هنا أسماء حقيقية لأن الملف للمدير نفسه (مش للموديل). */
 export async function buildExport({db, member, today, plan}) {

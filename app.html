@@ -3073,7 +3073,11 @@ function monExportPdf(p){
 /* ملاحظة محلية في الغرفة: مش رسالة من المراقب، ومش بتتبعت للسيرفر */
 function monNote(text){
   var m=MON_ROOM; if(!m) return;
-  m.notes=(m.notes||[]).concat([{t:String(text||''), ts:Date.now()}]).slice(-4);
+  var t=String(text||''), now=Date.now();
+  // نفس الملاحظة مرتين ورا بعض = ضوضاء: بنسكت لو النص اتكرر في آخر ١٠ ثواني
+  var last=(m.notes||[])[(m.notes||[]).length-1];
+  if (last && String(last.t)===t && (now-(Number(last.ts)||0))<10000) return;
+  m.notes=(m.notes||[]).concat([{t:t, ts:now}]).slice(-4);
   if(!monPaint()) render();
 }
 function monExportFile(p){

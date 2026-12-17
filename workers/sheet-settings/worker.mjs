@@ -7,7 +7,7 @@ import {understandChild} from './understand.mjs';
 import {convertFile} from './fileconvert.mjs';
 import {compose,PRAYER_AR,PRAYER_KEYS} from './monitor-reply.mjs';
 import {chatReply as chatReplyDefault} from './monitor-chat.mjs';
-import {planQuestion,loadScope,sanitizeNames,maskNames,restoreNames,scrubGroupLabels,guardGroupNames,eachDoc,scopeGroups,isReportRequest,renderReport,readPeople,isAuditQuestion,readAudit,renderAudit,isExportRequest,buildExport} from './monitor-data.mjs';
+import {planQuestion,loadScope,sanitizeNames,maskNames,restoreNames,scrubGroupLabels,guardGroupNames,eachDoc,scopeGroups,isReportRequest,renderReport,readPeople,isAuditQuestion,readAudit,renderAudit,isExportRequest,isExportFollowUp,buildExport} from './monitor-data.mjs';
 import {buildChangeRequest,readChange,validateChange,applyChange,renderProposal,renderApplied,looksLikeChange,looksLikeNotify,isConfirm,isCancel,PENDING_TTL,logChange} from './monitor-write.mjs';
 import {parseRuleRequest,isRuleList,isRuleDelete,ruleDeleteTarget,checkRuleReply,renderRulesList,renderRuleProposal,renderRuleSaved,renderRuleDeleted,normPhrase,isRuleConfirm,matchRule,RULE_MAX_PER_GROUP} from './monitor-rules.mjs';
 import {speak,wantsVoice,voiceOff,TTS_MODEL} from './monitor-tts.mjs';
@@ -415,7 +415,7 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
         try{ plan=planQuestion(String(row.text||''),cairo.day) }catch(_){ plan=null }
         try{
           // طلب ملف (PDF/إكسل/سجل): بيتعمل من السجلات نفسها، مش من الموديل
-          if(isExportRequest(String(row.text||''))){
+          if(isExportRequest(String(row.text||''))||isExportFollowUp(String(row.text||''))){
             const exp=await buildExport({db:db,member:m,today:cairo.day,plan:planQuestion(String(row.text||''),cairo.day)});
             // v269 بيعمل الملف بنفسه من البيانات: ممنوع نعلن عن ملف قبل ما يتعمل،
             // فبنرجّع البيانات بس والتطبيق هو اللي يقول نتيجته.
