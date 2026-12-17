@@ -559,25 +559,25 @@
 <div class="sheet" id="sheet"><div class="sheet-in" id="sheetIn"></div></div>
 <div class="toast" id="toast"></div>
 
-<meta name="app-source" content="sha256-2ffc1b767a8fd0e76ae2a8c959541e2f9b7752d99120db855091d354a2cba596">
+<meta name="app-source" content="sha256-63a53603f7c1142a3bbf591f01fc03e03919d60ecdc62a705bb844e069ed69e0">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="269">
-<script>window.APP_VERSION="269";</script>
-<script src="fb-sdk-10.12.2.min.js?v=269"></script>
+<meta name="app-version" content="270">
+<script>window.APP_VERSION="270";</script>
+<script src="fb-sdk-10.12.2.min.js?v=270"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=269"></script>
-<script src="sheet-file.js?v=269"></script>
-<script src="sheet-settings.js?v=269"></script>
-<script src="monitor-replies.js?v=269"></script>
-<script src="html2canvas.min.js?v=269"></script>
-<script src="jspdf.umd.min.js?v=269"></script>
+<script src="localdb.js?v=270"></script>
+<script src="sheet-file.js?v=270"></script>
+<script src="sheet-settings.js?v=270"></script>
+<script src="monitor-replies.js?v=270"></script>
+<script src="html2canvas.min.js?v=270"></script>
+<script src="jspdf.umd.min.js?v=270"></script>
 <script>window.ESA_FEED_URL="https://salahi-prayer-feed.hany44hany4444.workers.dev/esa-prayer-times.json";</script>
 <script>window.MONITOR_ROOM_ENDPOINT="https://salahi-monitor-room.hany44hany4444.workers.dev";</script>
 <script>window.SHEET_SETTINGS_ENDPOINT="https://salahi-sheet-settings.hany44hany4444.workers.dev";</script>
-<script src="cloud.js?v=269"></script>
-<script src="notify.js?v=269"></script>
+<script src="cloud.js?v=270"></script>
+<script src="notify.js?v=270"></script>
 <script>
 /* المعالج الوحيد لـ unhandledrejection تحت — كان فيه اتنين بيرسموا حاجتين مختلفين */
 
@@ -2679,7 +2679,27 @@ function monPaint(){
   var th=$('monThinking'); if(th) th.style.display = m.thinking ? 'block' : 'none';
   try{ composerSync() }catch(e){}
   if (atBottom && box) box.scrollTop = box.scrollHeight;
+  try{ monJumpCheck() }catch(e){}
   return true;
+}
+// زر «آخر الرسايل»: بيظهر لما يكون فوق، وبيرجّعه لآخر رسالة
+function monJumpCheck(){
+  var box=$('monScrollBox'), b=$('monJump'); if(!box||!b) return;
+  var away=(box.scrollHeight||0)-(box.scrollTop||0)-(box.clientHeight||0);
+  var show=away>140;
+  b.style.display = show ? 'flex' : 'none';
+}
+function monJumpLatest(){
+  var box=$('monScrollBox'); if(!box) return;
+  try{ box.scrollTo({top:box.scrollHeight,behavior:'smooth'}) }catch(e){ box.scrollTop=box.scrollHeight }
+  setTimeout(monJumpCheck,320);
+}
+// الخانة بتتفرّغ لحظة ما الإرسال ينجح بس — لو فشل، الكلام بيفضل مكانه
+function monClearDraft(){
+  var m=MON_ROOM; if(!m) return;
+  m.draft='';
+  var el=$('monChatText'); if(el){ try{ el.value='' }catch(e){} }
+  try{ composerSync() }catch(e){}
 }
 function monIntroRow(){
   // نص الغرفة بيظهر كرسالة من المراقب في أول الثريد — مش كارت مثبّت فوق الشريط
@@ -2705,7 +2725,9 @@ function viewMonitorRoom(){
   return '<div class="chatwrap">'+
       '<div class="chathead"><button class="cback" id="backBtn" type="button" title="رجوع">\u2039</button>'+
         '<div class="ctitle">غرفة المراقب</div></div>'+
-      '<div class="msgs" id="monScrollBox" style="overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column"><div id="monChatList" role="log" aria-live="polite" style="display:flex;flex-direction:column;gap:8px;margin-top:auto;padding-bottom:6px">'+monListInner(m)+'</div></div>'+
+      '<div class="msgs" id="monScrollBox" onscroll="monJumpCheck()" style="overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column"><div id="monChatList" role="log" aria-live="polite" style="display:flex;flex-direction:column;gap:8px;margin-top:auto;padding-bottom:6px">'+monListInner(m)+'</div>'+
+        '<button id="monJump" type="button" onclick="monJumpLatest()" aria-label="آخر الرسايل" title="آخر الرسايل" style="display:none;position:sticky;bottom:6px;align-self:flex-end;width:38px;height:38px;border-radius:50%;background:#fff;border:1px solid #cfe0d6;box-shadow:0 2px 8px rgba(13,79,60,.22);align-items:center;justify-content:center;z-index:5;color:#0d6b4d;font-size:17px;padding:0">\u25BE</button>'+
+      '</div>'+
       '<div class="chatfoot">'+status+migrate+composer+'</div>'+
     '</div>';
 }
@@ -2802,7 +2824,7 @@ function monSend(kind, payload, done){
       return !(p.err && (p.kind||'text')===kind && String(p.text||'')===String(local.text||'') && String(p.media||'')===String(local.media||''));
     });
     if (local.ts>(m.last||0)) m.last=local.ts;
-    if (kind==='text') m.draft='';
+    if (kind==='text') monClearDraft();
     // أي رسالة (نص أو ملف/صورة/فويس) بتفتح رد المراقب — الملف بيتحط في سياق الموديل وقتها.
     // الفويس اللي ما ا اتفهّمش بيتحفظ في الشات من غير سؤال، عشان المراقب ما يخمّنش.
     if (!payload.skipAsk) monAskMonitor(local.id);

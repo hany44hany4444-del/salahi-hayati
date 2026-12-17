@@ -2660,7 +2660,27 @@ function monPaint(){
   var th=$('monThinking'); if(th) th.style.display = m.thinking ? 'block' : 'none';
   try{ composerSync() }catch(e){}
   if (atBottom && box) box.scrollTop = box.scrollHeight;
+  try{ monJumpCheck() }catch(e){}
   return true;
+}
+// زر «آخر الرسايل»: بيظهر لما يكون فوق، وبيرجّعه لآخر رسالة
+function monJumpCheck(){
+  var box=$('monScrollBox'), b=$('monJump'); if(!box||!b) return;
+  var away=(box.scrollHeight||0)-(box.scrollTop||0)-(box.clientHeight||0);
+  var show=away>140;
+  b.style.display = show ? 'flex' : 'none';
+}
+function monJumpLatest(){
+  var box=$('monScrollBox'); if(!box) return;
+  try{ box.scrollTo({top:box.scrollHeight,behavior:'smooth'}) }catch(e){ box.scrollTop=box.scrollHeight }
+  setTimeout(monJumpCheck,320);
+}
+// الخانة بتتفرّغ لحظة ما الإرسال ينجح بس — لو فشل، الكلام بيفضل مكانه
+function monClearDraft(){
+  var m=MON_ROOM; if(!m) return;
+  m.draft='';
+  var el=$('monChatText'); if(el){ try{ el.value='' }catch(e){} }
+  try{ composerSync() }catch(e){}
 }
 function monIntroRow(){
   // نص الغرفة بيظهر كرسالة من المراقب في أول الثريد — مش كارت مثبّت فوق الشريط
@@ -2686,7 +2706,9 @@ function viewMonitorRoom(){
   return '<div class="chatwrap">'+
       '<div class="chathead"><button class="cback" id="backBtn" type="button" title="رجوع">\u2039</button>'+
         '<div class="ctitle">غرفة المراقب</div></div>'+
-      '<div class="msgs" id="monScrollBox" style="overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column"><div id="monChatList" role="log" aria-live="polite" style="display:flex;flex-direction:column;gap:8px;margin-top:auto;padding-bottom:6px">'+monListInner(m)+'</div></div>'+
+      '<div class="msgs" id="monScrollBox" onscroll="monJumpCheck()" style="overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column"><div id="monChatList" role="log" aria-live="polite" style="display:flex;flex-direction:column;gap:8px;margin-top:auto;padding-bottom:6px">'+monListInner(m)+'</div>'+
+        '<button id="monJump" type="button" onclick="monJumpLatest()" aria-label="آخر الرسايل" title="آخر الرسايل" style="display:none;position:sticky;bottom:6px;align-self:flex-end;width:38px;height:38px;border-radius:50%;background:#fff;border:1px solid #cfe0d6;box-shadow:0 2px 8px rgba(13,79,60,.22);align-items:center;justify-content:center;z-index:5;color:#0d6b4d;font-size:17px;padding:0">\u25BE</button>'+
+      '</div>'+
       '<div class="chatfoot">'+status+migrate+composer+'</div>'+
     '</div>';
 }
@@ -2783,7 +2805,7 @@ function monSend(kind, payload, done){
       return !(p.err && (p.kind||'text')===kind && String(p.text||'')===String(local.text||'') && String(p.media||'')===String(local.media||''));
     });
     if (local.ts>(m.last||0)) m.last=local.ts;
-    if (kind==='text') m.draft='';
+    if (kind==='text') monClearDraft();
     // أي رسالة (نص أو ملف/صورة/فويس) بتفتح رد المراقب — الملف بيتحط في سياق الموديل وقتها.
     // الفويس اللي ما ا اتفهّمش بيتحفظ في الشات من غير سؤال، عشان المراقب ما يخمّنش.
     if (!payload.skipAsk) monAskMonitor(local.id);
