@@ -221,5 +221,11 @@ ok('all-missed child is not "completed the five"',!/كمّلوا الخمسة/.t
 ok('all-missed child shows as needing follow-up',/محتاجين متابعة/.test(scopeM.facts));
 ok('group settings never carry unknown keys',!/SECRET123/.test(scopeM.facts));
 ok('group settings keep the known keys',/سماح التأخير: 15/.test(scopeM.facts));
+// ---- العدّاد المقطوع بيتكتب بعلامة + ----
+const kids60=[]; for(let i=0;i<MAX_KIDS;i++) kids60.push({id:'k'+i,name:'طفل '+i,uid:'u'+i});
+const dbCap=mkDb({docs:{'groups/g1':{name:'جروب'}},cols:{[kidsCol]:kids60}});
+const scopeCap=await loadScope({db:dbCap,member:{role:'manager',groupIds:['g1']},today:'2026-12-17',plan:{kind:'data',days:['2026-12-17']}});
+ok('capped kid count is marked',/عدد الأطفال: 60\+/.test(scopeCap.facts), scopeCap.facts.slice(0,120));
+ok('capped facts warn the model',/مقصوصة عند حد القراءة/.test(scopeCap.facts));
 console.log(pass+' pass, '+fail+' fail');
 if(fail)process.exit(1);

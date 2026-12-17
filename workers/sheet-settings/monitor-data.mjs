@@ -166,14 +166,15 @@ export async function readDay(db, gid, day) {
 
 /* مدى أيام بضربة واحدة: استعلام واحد لكل مجموعة (date >= أقدم يوم)، بدل استعلام لكل يوم.
    الحقول نفسها المحدودة — من غير صوت ولا نص. */
-export async function readRange(db, gid, fromDay) {
-  const q = await db.collection('groups/' + gid + '/log')
-    .where('date', '>=', fromDay)
-    .orderBy('date', 'asc')
+export async function readRange(db, gid, fromDay, toDay) {
+  let q = db.collection('groups/' + gid + '/log')
+    .where('date', '>=', fromDay);
+  if (toDay) q = q.where('date', '<=', toDay);
+  const snap = await q.orderBy('date', 'asc')
     .select('date', 'childId', 'uid', 'prayer', 'time', 'status')
     .limit(MAX_ROWS_RANGE).get();
   const out = [];
-  eachDoc(q, d => {
+  eachDoc(snap, d => {
     const v = d.data() || {};
     out.push({
       gid: gid, date: String(v.date || ''),
@@ -257,10 +258,11 @@ export function settingsLine(raw) {
   return bits.slice(0, 6).join(' · ');
 }
 
-export function buildFacts({groups, kidsByGroup, peopleByGroup, rowsByDay, days, labels, truncated}) {
+export function buildFacts({groups, kidsByGroup, peopleByGroup, rowsByDay, days, labels, truncated, caps}) {
   const lines = [];
   if (!groups.length) return '';
-  lines.push('عدد المجموعات المسجّلة عند المدير اللي بيسأل: ' + groups.length + '.');
+  const gCount = (caps && caps.groups && groups.length >= OWNER_MAX_GROUPS) ? (groups.length + '+') : String(groups.length);
+  lines.push('عدد المجموعات المسجّلة عند المدير اللي بيسأل: ' + gCount + '.');
   lines.push('أسماء مجموعاته: ' + groups.map(g => '«' + g.name + '»').join('، ') + '.');
   // العدّاد بيتكتب صريح جوه سطر المجموعة، عشان سؤال «عدد المشرفين» يلاقي رقم يقراه
   // وميحتاجش الموديل يعدّ الأسماء بنفسه.
@@ -279,9 +281,13 @@ export function buildFacts({groups, kidsByGroup, peopleByGroup, rowsByDay, days,
     totKids += kids.length;
     if (ppl === undefined) anyUnloaded = true;
     else { totSup += sup.length; totMan += man.length; }
-    const counts = ['عدد الأطفال: ' + kids.length];
+    // العدّاد المقطوع بيتكتب بعلامة + عشان ما يتقالش كرقم نهائي
+    const kidsTxt = (caps && caps.kids && kids.length >= MAX_KIDS) ? (kids.length + '+') : String(kids.length);
+    const supTxt = (caps && caps.people && ppl !== undefined) ? (sup.length + '+') : String(sup.length);
+    const manTxt = (caps && caps.people && ppl !== undefined) ? (man.length + '+') : String(man.length);
+    const counts = ['عدد الأطفال: ' + kidsTxt];
     if (ppl === undefined) counts.push('عدد المشرفين: غير محمّلين', 'عدد المديرين: غير محمّلين');
-    else counts.push('عدد المشرفين: ' + sup.length, 'عدد المديرين: ' + man.length);
+    else counts.push('عدد المشرفين: ' + supTxt, 'عدد المديرين: ' + manTxt);
     lines.push('- مجموعة «' + g.name + '» — ' + counts.join(' · ') + '.');
     const set = settingsLine(g.raw);
     if (set) lines.push('  إعدادات المجموعة: ' + set + '.');
@@ -294,9 +300,11 @@ export function buildFacts({groups, kidsByGroup, peopleByGroup, rowsByDay, days,
     const kl = kids.map(k => labels.kids[k.id] || '').filter(Boolean);
     lines.push('  الأطفال (أسماؤهم عند المدير — استخدم العلامة زي ما هي): ' + (kl.length ? kl.join('، ') : 'مفيش'));
   });
+  const capped = !!(caps && (caps.kids || caps.people || caps.groups));
   lines.push(anyUnloaded
-    ? 'إجمالي مجموعاته: ' + groups.length + ' · إجمالي الأطفال: ' + totKids + ' · إجمالي المشرفين والمديرين: غير محمّلين.'
-    : 'إجمالي مجموعاته: ' + groups.length + ' · إجمالي الأطفال: ' + totKids + ' · إجمالي المشرفين: ' + totSup + ' · إجمالي المديرين: ' + totMan + '.');
+    ? 'إجمالي مجموعاته: ' + gCount + ' · إجمالي الأطفال: ' + totKids + ' · إجمالي المشرفين والمديرين: غير محمّلين.'
+    : 'إجمالي مجموعاته: ' + gCount + ' · إجمالي الأطفال: ' + totKids + ' · إجمالي المشرفين: ' + totSup + ' · إجمالي المديرين: ' + totMan + '.');
+  if (capped) lines.push('تنبيه: الأرقام اللي فيها + مقصوصة عند حد القراءة — قول إن الرقم ده حد أدنى مش نهائي.');
   const dayList = (days || []).slice().sort();
   // الفترة بتتقال صريح دايمًا — مفيش إجابة صامتة عن «النهاردة» والسؤال عن شهر.
   if (dayList.length) {
@@ -373,7 +381,7 @@ export function buildFacts({groups, kidsByGroup, peopleByGroup, rowsByDay, days,
     lines.push('  الإجمالي: ' + totalRows + ' تسجيل من ' + activeKids + ' طفل.');
   });
   }
-  if (truncated) lines.push('', 'ملاحظة: المدى اتقصّر — البيانات المعروضة لأيام: ' + dayList.join('، ') + ' بس (حد الاستعلامات).');
+  if (truncated) lines.push('', 'ملاحظة: المدى اتقصّر عند حد القراءة — الفترة المعروضة هي من ' + (dayList[0] || '') + ' إلى ' + (dayList[dayList.length - 1] || '') + ' بس، والأيام الأقدم منها مش اتقرأت خالص (متقولش إنها من غير تسجيل).');
   const out = lines.join('\n');
   if (out.length <= FACTS_MAX) return out;
   const cut = out.slice(0, FACTS_MAX);
@@ -477,11 +485,14 @@ export async function loadScope({db, member, today, plan, log}) {
   const kidsByGroup = {}, peopleByGroup = {};
   // بالتوازي بدل التتابع، بس بحد أقصى 6 قراءات في المرة (حد الـsubrequests)
   const lim = async (items, n, fn) => { const out = []; let i = 0; const run = async () => { while (i < items.length) { const k = i++; out[k] = await fn(items[k]) } }; await Promise.all(Array.from({length: Math.min(n, items.length)}, run)); return out };
+  const caps = {kids: false, people: false, groups: groups.length >= OWNER_MAX_GROUPS};
   await lim(groups, 6, async g => {
     const [kids, people] = await Promise.all([readKids(db, g.id), readPeople(db, g.id)]);
     kidsByGroup[g.id] = kids;
     // الأعضاء دايمًا: أسماءهم لازم تتنضّف من سؤال المدير ومن تاريخ الغرفة قبل أي موديل
     peopleByGroup[g.id] = people;
+    if (kids.length >= MAX_KIDS) caps.kids = true;
+    if (people.length >= 50) caps.people = true;
   });
   const labels = makeLabels(groups, kidsByGroup, peopleByGroup);
   let days = (plan && plan.kind === 'data' && plan.days && plan.days.length) ? plan.days : [];
@@ -501,24 +512,29 @@ export async function loadScope({db, member, today, plan, log}) {
     await lim(dayGroup, 6, async ([day, g]) => { rowsByDay[day][g.id] = await readDay(db, g.id, day); });
   } else if (days.length) {
     // مدى: استعلام واحد لكل مجموعة على أقدم يوم، والتقسيم بالأيام هنا
-    const from = days.slice().sort()[0]; // أقدم يوم في المدى، مهما كان ترتيب المصفوفة
-    const perGroup = await lim(groups, 6, async g => await readRange(db, g.id, from));
+    const sorted = days.slice().sort();
+    const from = sorted[0], to = sorted[sorted.length - 1]; // أقدم وأحدث يوم في المدى
+    const perGroup = await lim(groups, 6, async g => await readRange(db, g.id, from, to));
     const daySet = {};
     days.forEach(d => { daySet[d] = 1; });
+    let lastRead = '';
     groups.forEach((g, i) => {
       const rows = perGroup[i] || [];
-      if (rows.length >= MAX_ROWS_RANGE) rangeCut = true;
+      if (rows.length >= MAX_ROWS_RANGE) rangeCut = true; // الحد اتضرب: مش هنقول إن الأيام دي فاضية
       rows.forEach(r => {
         const day = String(r.date || '');
+        if (day > lastRead) lastRead = day;
         if (!daySet[day]) return;
         if (!rowsByDay[day][g.id]) rowsByDay[day][g.id] = [];
         rowsByDay[day][g.id].push(r);
       });
       days.forEach(d => { if (!rowsByDay[d][g.id]) rowsByDay[d][g.id] = []; });
     });
+    // لو اتقطع، بنقصّر الأيام لآخر يوم اتقرا فعلاً، فمفيش يوم بنقول عليه «مفيش تسجيل» وهو ما اتقراش
+    if (rangeCut && lastRead) days = days.filter(d => d <= lastRead);
   }
   if (rangeCut) truncated = true;
-  const facts = buildFacts({groups, kidsByGroup, peopleByGroup, rowsByDay, days, labels, truncated});
+  const facts = buildFacts({groups, kidsByGroup, peopleByGroup, rowsByDay, days, labels, truncated, caps});
   const reads = groups.map(g => ({
     path: 'groups/' + g.id,
     kids: (kidsByGroup[g.id] || []).length,

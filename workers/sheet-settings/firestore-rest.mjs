@@ -73,7 +73,9 @@ export function firestoreRest(project,token,send=fetch){
    if(q.tie)query.orderBy.push({field:{fieldPath:'__name__'},direction:q.desc?'DESCENDING':'ASCENDING'});
    // حقل اختيار (field mask): بيرجّع الحقول المطلوبة بس — مهم عشان سطور السجل فيها صوت base64
    if(Array.isArray(q.sel)&&q.sel.length)query.select={fields:q.sel.map(f=>({fieldPath:f}))};
-   if(q.filter)query.where={fieldFilter:{field:{fieldPath:q.filter[0]},op:OPS[q.filter[1]]||'EQUAL',value:value(q.filter[2])}};
+   const fs=(q.filters&&q.filters.length)?q.filters:(q.filter?[q.filter]:[]);
+   if(fs.length===1)query.where={fieldFilter:{field:{fieldPath:fs[0][0]},op:OPS[fs[0][1]]||'EQUAL',value:value(fs[0][2])}};
+   else if(fs.length>1)query.where={compositeFilter:{op:'AND',filters:fs.map(f=>({fieldFilter:{field:{fieldPath:f[0]},op:OPS[f[1]]||'EQUAL',value:value(f[2])}}))}};
    if(q.cursor){
      const ref=x=>({referenceValue:docName(q.group?x:q.path+'/'+x)});
      query.startAt={values:q.tie?[value(q.cursor.ts),ref(q.cursor.id)]:[q.sort==='__name__'?ref(q.cursor):value(q.cursor)],before:false};
@@ -88,7 +90,7 @@ export function firestoreRest(project,token,send=fetch){
     if(opt&&opt.merge)w.updateMask={fieldPaths:Object.keys(data)};
     return rest(':commit',{method:'POST',data:{writes:[w]}})}}}
  const OPS={'==':'EQUAL','<':'LESS_THAN','<=':'LESS_THAN_OR_EQUAL','>':'GREATER_THAN','>=':'GREATER_THAN_OR_EQUAL'};
- function collection(path){const q={path,type:'collection',n:100,limit(n){q.n=n;return q},orderBy(s,d){q.sort=s;q.desc=d==='desc';return q},where(k,o,v){if(!OPS[o])throw Error('operator');q.filter=[k,o,v];return q},select(){q.sel=Array.prototype.slice.call(arguments).filter(x=>typeof x==='string'&&/^[A-Za-z0-9_]{1,40}$/.test(x));return q},startAfter(v){q.cursor=v;return q},withDocumentTie(){q.tie=true;return q},get:()=>query(q),doc:()=>({id:crypto.randomUUID().replace(/-/g,'').slice(0,20)})};return q}
+ function collection(path){const q={path,type:'collection',n:100,limit(n){q.n=n;return q},orderBy(s,d){q.sort=s;q.desc=d==='desc';return q},where(k,o,v){if(!OPS[o])throw Error('operator');q.filters=q.filters||[];q.filters.push([k,o,v]);q.filter=q.filters[q.filters.length-1];return q},select(){q.sel=Array.prototype.slice.call(arguments).filter(x=>typeof x==='string'&&/^[A-Za-z0-9_]{1,40}$/.test(x));return q},startAfter(v){q.cursor=v;return q},withDocumentTie(){q.tie=true;return q},get:()=>query(q),doc:()=>({id:crypto.randomUUID().replace(/-/g,'').slice(0,20)})};return q}
  async function runTransaction(fn){
   const {transaction}=await rest(':beginTransaction',{method:'POST',data:{}});const writes=[];
   try{

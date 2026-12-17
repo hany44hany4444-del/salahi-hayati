@@ -174,7 +174,17 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
             const rFresh=!!(rpend&&Number(rpend.at||0)>0&&(Date.now()-Number(rpend.at))<PENDING_TTL&&rpend.action);
             const pickGroup=(txt)=>{
               const n=normPhrase(txt);
-              for(const g of labelled){ if(n&&n.includes(normPhrase(g.name))) return g }
+              if(!n) return labelled.length===1?labelled[0]:null;
+              // أطول اسم بيتطابق هو اللي يكسب، ولو أكتر من مجموعة اتطابقت نسأل بدل ما نخمّن
+              let best=null, bestLen=0, ties=0;
+              for(const g of labelled){
+                const gn=normPhrase(g.name);
+                if(!gn||gn.length<2) continue;
+                if(!n.includes(gn)) continue;
+                if(gn.length>bestLen){ best=g; bestLen=gn.length; ties=1 }
+                else if(gn.length===bestLen){ ties+=1 }
+              }
+              if(best&&ties===1) return best;
               return labelled.length===1?labelled[0]:null;
             };
             const logRule=async(obj)=>{ try{ await db.doc('monitorSettingsLog/'+sub+'/items/'+('rule_'+crypto.randomUUID().replace(/-/g,'').slice(0,16))).set(Object.assign({at:Date.now(),by:sub,messageId:p.messageId},obj)) }catch(_){} };
@@ -239,7 +249,8 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
             }
             if(labelled.length&&isRuleDelete(rtext)){
               const target=ruleDeleteTarget(rtext);
-              const g=pickGroup(rtext)||labelled[0];
+              const g=pickGroup(rtext);
+              if(!g)return response(await postMonitor('قول لي القاعدة في أنهي مجموعة بالاسم، وأنا أمسحها.'));
               let found=null;
               try{
                 const q=await db.collection('groups/'+g.id+'/rules').limit(RULE_MAX_PER_GROUP).get();
@@ -399,7 +410,10 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
             return response(await postMonitor(renderAudit(items)));
           }
           plan=planQuestion(String(row.text||''),cairo.day);
-          const scope=await loadScope({db:db,member:m,today:cairo.day,plan:plan});
+          // سؤال مش بيانات ما بيدفعش تمن قراءة كاملة: مفيش scope خالص
+          const scope=(plan&&plan.kind==='data')
+            ? await loadScope({db:db,member:m,today:cairo.day,plan:plan})
+            : {groups:[],kids:[],labels:{kids:{}},days:[],rowsByDay:{},kidsByGroup:{},peopleByGroup:{},facts:'',reads:[],truncated:false};
           kids=scope.kids||[];
           wscopeGroups=scope.groups||[];
           // تشخيص: بنسجّل ملخص الحقائق في Workers Logs (من غير أسماء أطفال)
@@ -436,7 +450,7 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
         const out=await chatFn({facts:fullFacts,history:askHistory,text:askText,file,key:env.GEMINI_API_KEY});
         if(!out||!out.ok)return response({ok:false,error:(out&&out.error)||'model-failed'},502);
         let replyText=(kids.length||wscopeGroups.length)?restoreNames(out.text,kids,wscopeGroups):out.text;
-        try{ const guarded=guardGroupNames(replyText, wscopeGroups); if(guarded!==replyText){ console.log('monitorBogusNames'); replyText=guarded } }catch(_){}
+        try{ if(wscopeGroups.length){ const guarded=guardGroupNames(replyText, wscopeGroups); if(guarded!==replyText){ console.log('monitorBogusNames'); replyText=guarded } } }catch(_){}
         try{ if(env.MONITOR_DEBUG==='true')console.log('monitorReply', String(replyText).slice(0,600)) }catch(_){}
         const id='mon_'+crypto.randomUUID().replace(/-/g,'').slice(0,20);
         const now=Date.now();
