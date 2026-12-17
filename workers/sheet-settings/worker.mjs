@@ -508,29 +508,35 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
             }catch(_){ ttsText='' }
             if(ttsText&&ttsText.trim()){
               const qPath='monitorVoiceQuota/'+sub+'_'+cairo.day;
-              let gotSlot=false,qTold=false;
+              let slot='err', tellNow=false;
               try{
                 await db.runTransaction(async tx=>{
+                  slot='err'; tellNow=false;
                   const snap=await tx.get(db.doc(qPath));
                   const q=(snap.exists&&(snap.data()||{}))||{};
                   const n=Number(q.n||0)||0;
-                  qTold=q.told===true;
-                  if(n>=VOICE_DAY_CAP) throw new Error('voice-cap');
+                  if(n>=VOICE_DAY_CAP){
+                    if(q.told!==true){ tx.set(db.doc(qPath),{n:n,told:true,day:cairo.day}); tellNow=true }
+                    slot='cap';
+                    return;
+                  }
                   tx.set(db.doc(qPath),{n:n+1,told:q.told===true,day:cairo.day});
+                  slot='ok';
                 });
-                gotSlot=true;
-              }catch(e){ gotSlot=false }
-              if(!gotSlot){
-                // خلص السقف: بنقولها مرة واحدة في اليوم. told الأول، والرسالة بعده،
-                // عشان لو الكتابة التانية فشلت ما تتكررش مع كل رسالة.
-                if(!qTold){
-                  try{ await db.doc(qPath).set({n:VOICE_DAY_CAP,told:true,day:cairo.day}) }catch(_){}
+              }catch(e){
+                // خطأ عابر (شبكة/تعارض) مش معناه إن السقف خلص: منقولهاش للمدير
+                slot='err';
+                try{console.log('monitorVoiceQuotaErr', String((e&&e.message)||e).slice(0,60))}catch(_){}
+              }
+              if(slot==='cap'){
+                // «مش متاح» مرة واحدة في اليوم: الـtold بيتكتب جوه نفس الـtransaction
+                if(tellNow){
                   try{
                     const nid='mon_'+crypto.randomUUID().replace(/-/g,'').slice(0,20); const nts=Date.now();
                     await db.doc('monitorChat/'+nid).set({uid:'monitor',role:'monitor',bot:true,verified:true,source:'worker',name:'المراقب',kind:'text',text:'الرد الصوتي مش متاح النهاردة (خلص حد الاستخدام المجاني). الردود هتيجي مكتوبة لحد بكره.',media:'',fname:'',ts:nts,createdAt:nts,seen:[],replyTo:p.messageId,forUid:sub,model:''});
                   }catch(_){}
                 }
-              }else{
+              }else if(slot==='ok'){
                 const sp=await ttsFn({text:ttsText,key:env.GEMINI_API_KEY});
                 if(sp&&sp.ok){
                   const vid='mon_'+crypto.randomUUID().replace(/-/g,'').slice(0,20);

@@ -325,5 +325,29 @@ ok('tts text has no real child name',ttsIn.indexOf('أحمد')<0,ttsIn);
 ok('tts text keeps the label',/#1/.test(ttsIn),ttsIn);
 ok('bubble text has the real name',[...vs8.m.entries()].some(([k,v])=>v.kind==='voice'&&/أحمد/.test(v.text||'')));
 
+// ---- v269: خطأ عابر في السقف مش معناه «خلص السقف» ----
+const vs9=mkStore({'members/m1':{role:'manager',groupIds:['g1']},'groups/g1':{name:'جروب'},'monitorVoicePref/m1':{on:true}});
+vs9.db.runTransaction=async()=>{ throw new Error('network') };
+seedRow(vs9,'vv9',{uid:'m1',role:'manager',kind:'text',text:'رد صوتي'});
+const w9=createWorker({token:async()=>'t',connect:()=>vs9.db,uid:async()=>'m1',
+  chatFn:async()=>({ok:true,text:'رد',model:'m'}),ttsFn:async()=>({ok:true,dataUrl:'data:audio/wav;base64,QUJD',sec:2})}).fetch;
+await w9(new Request('https://w.example'+PATH,{method:'POST',headers:{Origin:'https://localhost','content-type':'application/json'},body:JSON.stringify({data:{messageId:'vv9'}})}),envW);
+ok('transient quota error writes no "not available" notice',![...vs9.m.entries()].some(([k,v])=>v.kind==='text'&&/مش متاح النهاردة/.test(v.text||'')));
+const rows9=[...vs9.m.entries()].filter(([k,v])=>v.kind==='text').map(([k,v])=>v.text);
+ok('transient quota error leaves the text reply',rows9.some(x=>String(x).includes('رد')),JSON.stringify(rows9).slice(0,120));
+
+// ---- v269: مسار التقرير الجاهز بيتقنّع كمان ----
+const vs10=mkStore({'members/m1':{role:'manager',groupIds:['g1']},'groups/g1':{name:'جروب ١١ سنة'},
+  'groups/g1/children/c1':{name:'أحمد',uid:'u1'},
+  'groups/g1/log/r1':{date:'2026-12-17',childId:'c1',uid:'u1',prayer:'fajr',time:'05:20',status:'ontime'},
+  'monitorVoicePref/m1':{on:true}});
+seedRow(vs10,'vv10',{uid:'m1',role:'manager',kind:'text',text:'مين صلى؟ رد صوتي'});
+let ttsIn10='';
+const w10=createWorker({token:async()=>'t',connect:()=>vs10.db,uid:async()=>'m1',
+  chatFn:async()=>({ok:true,text:'البيانات دي مش عندي',model:'m'}),
+  ttsFn:async({text})=>{ ttsIn10=text; return {ok:true,dataUrl:'data:audio/wav;base64,QUJD',sec:2} } }).fetch;
+await w10(new Request('https://w.example'+PATH,{method:'POST',headers:{Origin:'https://localhost','content-type':'application/json'},body:JSON.stringify({data:{messageId:'vv10'}})}),envW);
+ok('report path tts has no real child name',ttsIn10.length>0 && ttsIn10.indexOf('أحمد')<0,ttsIn10.slice(0,120));
+
 console.log(`monitor chat worker: ${pass} passed, ${fail} failed`);
 if(fail)process.exitCode=1;

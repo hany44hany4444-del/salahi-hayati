@@ -432,14 +432,27 @@ export function restoreNames(text, kids, groups) {
   return s;
 }
 
-/* العكس: بنستبدل أسماء الأطفال الحقيقية بعلاماتهم قبل ما النص يطلع لأي خدمة برّه
-   (زي TTS عند جوجل). الأسماء الحقيقية بتفضل في الفقاعة اللي بتتعرض بس. */
-export function maskNames(text, kids) {
+/* العكس: بنستبدل أسماء الأطفال (وأسماء المجموعات لو اتبعتت) بعلاماتهم قبل ما النص
+   يطلع لأي خدمة برّه (زي TTS عند جوجل). الأسماء الحقيقية بتفضل في الفقاعة اللي بتتعرض بس.
+   - الأطول الأول عشان «محمد أحمد» ما يتقنّعش جزئي.
+   - الاسم القصير (٣ حروف أو أقل) بيتقنّع بحدود كلمة، عشان «علي» ما تتحوّلش في «على».
+     وبنسمح ببادئة واحدة (و/ف/ب/ل/ك/ال) زي «ومحمد». */
+export function maskNames(text, kids, groups) {
   let s = String(text || '');
-  (kids || []).forEach(k => {
-    const nm = String(k.name || '').trim();
-    if (nm.length > 1) s = s.split(nm).join(String(k.label || ''));
-  });
+  const items = [...(kids || []), ...(groups || [])]
+    .map(k => ({ nm: String(k.name || '').trim(), lb: String(k.label || '') }))
+    .filter(x => x.nm.length > 1 && x.lb)
+    .sort((a, b) => b.nm.length - a.nm.length);
+  const B = '[\\s،.:؛!؟()-]';   // حدود الكلمة اللي بنقبلها حوالين الاسم القصير
+  for (const it of items) {
+    if (it.nm.length <= 3) {
+      const esc = it.nm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const re = new RegExp('(^|' + B + ')((?:ال|و|ف|ب|ل|ك)?)' + esc + '(?=$|' + B + ')', 'g');
+      s = s.replace(re, function (m, pre, p2) { return pre + p2 + it.lb });
+    } else {
+      s = s.split(it.nm).join(it.lb);
+    }
+  }
   return s;
 }
 
