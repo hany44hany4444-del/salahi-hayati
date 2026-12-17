@@ -70,7 +70,7 @@ function cairoParts(ms){
 
 export const VOICE_DAY_CAP=20;
 export function createWorker({token=googleToken,connect=firestoreRest,uid=verifiedFirebaseUid,convertFn=convert,understandFn=understandChild,fileFn=convertFile,chatFn=chatReplyDefault,ttsFn=speak}={}){
-  const fetchHandler=async(req,env)=>{
+  const fetchHandler=async(req,env,ctx)=>{
     const adr=new URL(req.url),origin=req.headers.get('Origin');
     const allow=(env.CLIENT_ORIGINS||'').split(',').map(x=>x.trim()).filter(Boolean);
     const headers={'Cache-Control':'no-store','Vary':'Origin'};
@@ -427,7 +427,10 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
               const txt=exp.totals.rows
                 ? ('سجل '+label+': '+exp.totals.groups+' مجموعة · '+exp.totals.rows+' تسجيل.')
                 : ('سجل '+label+' — مفيش أي تسجيل في الفترة دي.');
-              return response({ok:true,text:txt,export:exp});
+              // زي المسار القديم بالظبط: بنكتب صف في الغرفة ونرجّع الـid،
+              // عشان النسخة القديمة تعرض الرد من Firestore زي أي رد تاني.
+              const mid=await postMonitor(txt);
+              return response({ok:true,text:txt,id:(mid&&mid.id)||'',export:exp});
             }
             return response({ok:true,text:'',export:exp});
           }
@@ -500,75 +503,88 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
           replyTo:p.messageId,model:out.model||''
         });
         // ---- رد صوتي (v269): بعد النص، وبأسماء بديلة ----
-        try{
-          const prefPath='monitorVoicePref/'+sub;
-          const said=String(row.text||'');
-          if(wantsVoice(said)){ try{ await db.doc(prefPath).set({on:true,at:Date.now()}) }catch(_){} }
-          else if(voiceOff(said)){ try{ await db.doc(prefPath).set({on:false,at:Date.now()}) }catch(_){} }
-          let pref=null;
-          try{ const pd=await db.doc(prefPath).get(); pref=(pd&&pd.exists)?(pd.data()||{}):null }catch(_){}
-          if(pref&&pref.on===true){
-            // (v269) النص اللي بيروح لجوجل: نسخة الرد قبل ما الأسماء الحقيقية ترجع —
-            // يعني بالعلامات (#1، #2). لو الرد اتبدّل بتقرير جاهز، بنقنّع أسماءه.
+        // الشغل ده بيتم في الخلفية (waitUntil) عشان رد الـHTTP ما يتأخرش،
+        // وما يحصلش retry من التطبيق يطلع رد مكرر ويحرق سقف الصوت.
+        const runVoice=async()=>{
+          try{
+            const prefPath='monitorVoicePref/'+sub;
+            const said=String(row.text||'');
+            if(wantsVoice(said)){ try{ await db.doc(prefPath).set({on:true,at:Date.now()}) }catch(_){} }
+            else if(voiceOff(said)){ try{ await db.doc(prefPath).set({on:false,at:Date.now()}) }catch(_){} }
+            let pref=null;
+            try{ const pd=await db.doc(prefPath).get(); pref=(pd&&pd.exists)?(pd.data()||{}):null }catch(_){}
+            if(!(pref&&pref.on===true)) return;
+            // النص اللي بيروح لجوجل: نسخة الرد قبل ما الأسماء الحقيقية ترجع —
+            // يعني بالعلامات (#1، #2). وبنقنّع أسماء المجموعات كمان.
             let ttsText='';
             try{
               const restored=(kids.length||wscopeGroups.length)?restoreNames(out.text,kids,wscopeGroups):out.text;
               const src=(String(replyText)===String(restored))?String(out.text||replyText):String(replyText);
-              ttsText=maskNames(src,kids);
+              ttsText=maskNames(src,kids,wscopeGroups);
             }catch(_){ ttsText='' }
-            if(ttsText&&ttsText.trim()){
-              const qPath='monitorVoiceQuota/'+sub+'_'+cairo.day;
-              let slot='err', tellNow=false;
+            if(!ttsText||!ttsText.trim()) return;
+            const qPath='monitorVoiceQuota/'+sub+'_'+cairo.day;
+            let slot='err', tellNow=false;
+            try{
+              await db.runTransaction(async tx=>{
+                slot='err'; tellNow=false;
+                const snap=await tx.get(db.doc(qPath));
+                const q=(snap.exists&&(snap.data()||{}))||{};
+                const n=Number(q.n||0)||0;
+                if(n>=VOICE_DAY_CAP){
+                  if(q.told!==true){ tx.set(db.doc(qPath),{n:n,told:true,day:cairo.day}); tellNow=true }
+                  slot='cap';
+                  return;
+                }
+                tx.set(db.doc(qPath),{n:n+1,told:q.told===true,day:cairo.day});
+                slot='ok';
+              });
+            }catch(e){
+              slot='err';
+              try{console.log('monitorVoiceQuotaErr', String((e&&e.message)||e).slice(0,60))}catch(_){}
+            }
+            if(slot==='cap'){
+              if(tellNow){
+                try{
+                  const nid='mon_'+crypto.randomUUID().replace(/-/g,'').slice(0,20); const nts=Date.now();
+                  await db.doc('monitorChat/'+nid).set({uid:'monitor',role:'monitor',bot:true,verified:true,source:'worker',name:'المراقب',kind:'text',text:'الرد الصوتي مش متاح النهاردة (خلص حد الاستخدام المجاني). الردود هتيجي مكتوبة لحد بكره.',media:'',fname:'',ts:nts,createdAt:nts,seen:[],replyTo:p.messageId,forUid:sub,model:''});
+                }catch(_){}
+              }
+              return;
+            }
+            if(slot!=='ok') return;
+            let delivered=false;
+            try{
+              const sp=await ttsFn({text:ttsText,key:env.GEMINI_API_KEY});
+              if(sp&&sp.ok){
+                const vid='mon_'+crypto.randomUUID().replace(/-/g,'').slice(0,20);
+                const vts=Date.now();
+                // الفقاعة المعروضة فيها الاسم الحقيقي؛ اللي اتبعت لجوجل كان بالعلامات
+                await db.doc('monitorChat/'+vid).set({uid:'monitor',role:'monitor',bot:true,verified:true,source:'worker',name:'المراقب',kind:'voice',text:String(replyText).slice(0,2000),media:sp.dataUrl,fname:'',dur:Number(sp.sec)||0,ts:vts,createdAt:vts,seen:[],replyTo:p.messageId,forUid:sub,model:TTS_MODEL});
+                delivered=true;
+              }else{
+                try{console.log('monitorTtsFail', String((sp&&sp.error)||'unknown'))}catch(_){}
+              }
+            }catch(e){
+              try{console.log('monitorTtsErr', String((e&&e.message)||e).slice(0,80))}catch(_){}
+            }
+            if(!delivered){
+              // فشل النداء أو كتابة الصف مش استهلاك: بنرجّع الحجز
               try{
                 await db.runTransaction(async tx=>{
-                  slot='err'; tellNow=false;
                   const snap=await tx.get(db.doc(qPath));
                   const q=(snap.exists&&(snap.data()||{}))||{};
-                  const n=Number(q.n||0)||0;
-                  if(n>=VOICE_DAY_CAP){
-                    if(q.told!==true){ tx.set(db.doc(qPath),{n:n,told:true,day:cairo.day}); tellNow=true }
-                    slot='cap';
-                    return;
-                  }
-                  tx.set(db.doc(qPath),{n:n+1,told:q.told===true,day:cairo.day});
-                  slot='ok';
+                  const n=Math.max(0,(Number(q.n||0)||0)-1);
+                  tx.set(db.doc(qPath),{n:n,told:q.told===true,day:cairo.day});
                 });
-              }catch(e){
-                // خطأ عابر (شبكة/تعارض) مش معناه إن السقف خلص: منقولهاش للمدير
-                slot='err';
-                try{console.log('monitorVoiceQuotaErr', String((e&&e.message)||e).slice(0,60))}catch(_){}
-              }
-              if(slot==='cap'){
-                // «مش متاح» مرة واحدة في اليوم: الـtold بيتكتب جوه نفس الـtransaction
-                if(tellNow){
-                  try{
-                    const nid='mon_'+crypto.randomUUID().replace(/-/g,'').slice(0,20); const nts=Date.now();
-                    await db.doc('monitorChat/'+nid).set({uid:'monitor',role:'monitor',bot:true,verified:true,source:'worker',name:'المراقب',kind:'text',text:'الرد الصوتي مش متاح النهاردة (خلص حد الاستخدام المجاني). الردود هتيجي مكتوبة لحد بكره.',media:'',fname:'',ts:nts,createdAt:nts,seen:[],replyTo:p.messageId,forUid:sub,model:''});
-                  }catch(_){}
-                }
-              }else if(slot==='ok'){
-                const sp=await ttsFn({text:ttsText,key:env.GEMINI_API_KEY});
-                if(sp&&sp.ok){
-                  const vid='mon_'+crypto.randomUUID().replace(/-/g,'').slice(0,20);
-                  const vts=Date.now();
-                  // الفقاعة المعروضة فيها الاسم الحقيقي؛ اللي اتبعت لجوجل كان بالعلامات
-                  await db.doc('monitorChat/'+vid).set({uid:'monitor',role:'monitor',bot:true,verified:true,source:'worker',name:'المراقب',kind:'voice',text:String(replyText).slice(0,2000),media:sp.dataUrl,fname:'',dur:Number(sp.sec)||0,ts:vts,createdAt:vts,seen:[],replyTo:p.messageId,forUid:sub,model:TTS_MODEL});
-                }else{
-                  // فشل النداء مش استهلاك: بنرجّع الحجز
-                  try{
-                    await db.runTransaction(async tx=>{
-                      const snap=await tx.get(db.doc(qPath));
-                      const q=(snap.exists&&(snap.data()||{}))||{};
-                      const n=Math.max(0,(Number(q.n||0)||0)-1);
-                      tx.set(db.doc(qPath),{n:n,told:q.told===true,day:cairo.day});
-                    });
-                  }catch(_){}
-                  try{console.log('monitorTtsFail', String((sp&&sp.error)||'unknown'))}catch(_){}
-                }
-              }
+              }catch(_){}
             }
-          }
-        }catch(e){ try{console.log('monitorTtsErr', String((e&&e.message)||e).slice(0,80))}catch(_){} }
+          }catch(e){ try{console.log('monitorTtsErr', String((e&&e.message)||e).slice(0,80))}catch(_){} }
+        };
+        try{
+          if(ctx&&typeof ctx.waitUntil==='function') ctx.waitUntil(runVoice());
+          else await runVoice();
+        }catch(_){}
         return response({ok:true,text:replyText,id});
       }
       if(isChild){

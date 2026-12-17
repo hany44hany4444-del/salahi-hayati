@@ -1,5 +1,6 @@
 // اختبارات الرد الصوتي: WAV، حدود النص، وطلب الصوت، والفشل اللي مايضيّعش النص.
 import {wavFromPcm,base64ToBytes,bytesToBase64,speechText,wantsVoice,voiceOff,speak,TTS_MAX_CHARS} from './monitor-tts.mjs';
+import {maskNames} from './monitor-data.mjs';
 let pass=0,fail=0;
 const ok=(n,c,x)=>{if(c){pass++;return}fail++;console.log('FAIL',n,x===undefined?'':JSON.stringify(x).slice(0,200))};
 const eq=(n,a,b)=>ok(n,JSON.stringify(a)===JSON.stringify(b),{got:a,want:b});
@@ -45,6 +46,12 @@ eq('duration computed',r3.sec,0);
 const badFetch=async()=>({ok:false,status:429,json:async()=>({})});
 const r4=await speak({text:'اهلا',key:'k',fetchFn:badFetch});
 eq('http failure reported',r4.error,'http-429');
+
+// v269: «بلال» مش «بلا» — الاسم ما يقفلش الصوت
+ok('belal name does not turn voice off',voiceOff('بلال صلى؟ رد بصوت')===false);
+ok('بلاش still turns it off',voiceOff('بلاش رد صوتي')===true);
+ok('mask keeps a 3-letter name next to a preposition',/و#2|و #2/.test(maskNames('أحمد وبلال',[{label:'#1',name:'أحمد'},{label:'#2',name:'بلال'}])),maskNames('أحمد وبلال',[{label:'#1',name:'أحمد'},{label:'#2',name:'بلال'}]));
+ok('mask does not touch على',maskNames('على فكرة',[{label:'#2',name:'علي'}])==='على فكرة');
 
 console.log(pass+' pass, '+fail+' fail');
 if(fail)process.exit(1);

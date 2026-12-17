@@ -357,10 +357,27 @@ ok('old client gets a text reply',!!(eo2.result&&String(eo2.result.text||'').len
 ok('old client text carries the real numbers',/1 مجموعة/.test(String((eo2.result||{}).text||'')),String((eo2.result||{}).text||'').slice(0,60));
 ok('old client never gets the false "I prepared a file" claim',!/جهزتلك/.test(String((eo2.result||{}).text||'')));
 ok('old client still gets the export payload',!!(eo2.result&&eo2.result.export));
+ok('old client gets a room row it can render',[...es2.m.keys()].some(k=>/^monitorChat\/mon_/.test(k))&&String((eo2.result||{}).id||'').length>3);
 const es3=mkExpStore();
 seedRow(es3,'e3',{uid:'m1',role:'manager',kind:'text',text:'عاوز السجل في ملف'});
 const eo3=await callW(mk(es3,{chat:async()=>({ok:true,text:'x'})}),{data:{messageId:'e3',ver:'268'}});
 ok('explicit v268 also gets text',String((eo3.result||{}).text||'').length>3);
+
+// ---- v269: الصوت بيتم في الخلفية، والرد بيرجع قبل ما يخلص ----
+const vs11=mkStore({'members/m1':{role:'manager',groupIds:['g1']},'groups/g1':{name:'جروب'},'monitorVoicePref/m1':{on:true}});
+seedRow(vs11,'vv11',{uid:'m1',role:'manager',kind:'text',text:'رد صوتي'});
+let voiceDone=false;
+const w11=createWorker({token:async()=>'t',connect:()=>vs11.db,uid:async()=>'m1',
+  chatFn:async()=>({ok:true,text:'رد',model:'m'}),
+  ttsFn:async()=>{ await new Promise(r=>setTimeout(r,150)); voiceDone=true; return {ok:true,dataUrl:'data:audio/wav;base64,QUJD',sec:2} } }).fetch;
+const pending=[];
+const ctx11={waitUntil:p=>{pending.push(p)}};
+const t0=Date.now();
+const res11=await w11(new Request('https://w.example'+PATH,{method:'POST',headers:{Origin:'https://localhost','content-type':'application/json'},body:JSON.stringify({data:{messageId:'vv11'}})}),envW,ctx11);
+const ms=Date.now()-t0;
+ok('response returns without waiting for the voice',ms<120&&pending.length===1,'ms='+ms+' pending='+pending.length);
+await Promise.all(pending);
+ok('voice ran in the background',voiceDone&&[...vs11.m.entries()].some(([k,v])=>v.kind==='voice'));
 
 console.log(`monitor chat worker: ${pass} passed, ${fail} failed`);
 if(fail)process.exitCode=1;

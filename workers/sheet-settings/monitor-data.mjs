@@ -443,12 +443,13 @@ export function maskNames(text, kids, groups) {
     .map(k => ({ nm: String(k.name || '').trim(), lb: String(k.label || '') }))
     .filter(x => x.nm.length > 1 && x.lb)
     .sort((a, b) => b.nm.length - a.nm.length);
-  const B = '[\\s،.:؛!؟()-]';   // حدود الكلمة اللي بنقبلها حوالين الاسم القصير
+  const AR = '\\u0621-\\u064A';
   for (const it of items) {
     if (it.nm.length <= 3) {
+      // اسم قصير: لازم يكون كلمة لوحده، ببادئة واحدة أو اتنين (و/ف/ب/ل/ك/ال/لل)
       const esc = it.nm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const re = new RegExp('(^|' + B + ')((?:ال|و|ف|ب|ل|ك)?)' + esc + '(?=$|' + B + ')', 'g');
-      s = s.replace(re, function (m, pre, p2) { return pre + p2 + it.lb });
+      const re = new RegExp('(?<![' + AR + '])((?:[وفبلك]|ال|لل){0,2})' + esc + '(?![' + AR + '])', 'g');
+      s = s.replace(re, function (m, p1) { return p1 + it.lb });
     } else {
       s = s.split(it.nm).join(it.lb);
     }
