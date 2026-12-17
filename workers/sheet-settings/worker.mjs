@@ -74,21 +74,6 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
     const headers={'Cache-Control':'no-store','Vary':'Origin'};
     if(origin&&allow.includes(origin))Object.assign(headers,{'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'authorization, content-type','Access-Control-Allow-Methods':'POST, OPTIONS'});
     const response=(result,status=200)=>Response.json({result},{status,headers});
-    if(adr.pathname==='/__export'){
-      if(req.method!=='POST')return response({ok:false},405);
-      if(!env.PROBE_KEY||String(req.headers.get('x-probe-key')||'')!==env.PROBE_KEY)return response({ok:false},404);
-      try{
-        const pdb=connect(env.FIRESTORE_PROJECT,await token(env));
-        const q=await pdb.collection('members').where('role','==','owner').limit(3).get();
-        const uids=[]; eachDoc(q,d=>uids.push(String(d.id)));
-        const uidp=uids[0]||'';
-        const pm=await pdb.doc('members/'+uidp).get();
-        const mm=pm.data()||{};
-        const day=new Date(Date.now()+3*3600*1000).toISOString().slice(0,10);
-        const exp=await buildExport({db:pdb,member:mm,today:day,plan:planQuestion('سجل اليوم',day)});
-        return response({ok:true,export:exp});
-      }catch(e){ return response({ok:false,error:String((e&&e.message)||e)},500) }
-    }
     if(![PATH,UNDERSTAND_PATH,FILE_PATH,REPLY_PATH,CHAT_PATH,CHILD_PATH].includes(adr.pathname)||(origin&&!allow.includes(origin)))return response({ok:false},404);
     if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
     if(req.method!=='POST')return response({ok:false},405);
