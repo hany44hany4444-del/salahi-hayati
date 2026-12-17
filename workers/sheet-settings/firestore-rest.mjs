@@ -51,7 +51,9 @@ export function firestoreRest(project,token,send=fetch){
    const dirs=q.path.split('/'), from=dirs.pop(); const query={from:[{collectionId:from,...(q.group?{allDescendants:true}:{})}],limit:q.n};
    if(q.sort)query.orderBy=[{field:{fieldPath:q.sort},direction:q.desc?'DESCENDING':'ASCENDING'}];
    if(q.tie)query.orderBy.push({field:{fieldPath:'__name__'},direction:q.desc?'DESCENDING':'ASCENDING'});
-   if(q.filter)query.where={fieldFilter:{field:{fieldPath:q.filter[0]},op:'EQUAL',value:value(q.filter[1])}};
+   // حقل اختيار (field mask): بيرجّع الحقول المطلوبة بس — مهم عشان سطور السجل فيها صوت base64
+   if(Array.isArray(q.sel)&&q.sel.length)query.select={fields:q.sel.map(f=>({fieldPath:f}))};
+   if(q.filter)query.where={fieldFilter:{field:{fieldPath:q.filter[0]},op:OPS[q.filter[1]]||'EQUAL',value:value(q.filter[2])}};
    if(q.cursor){
      const ref=x=>({referenceValue:docName(q.group?x:q.path+'/'+x)});
      query.startAt={values:q.tie?[value(q.cursor.ts),ref(q.cursor.id)]:[q.sort==='__name__'?ref(q.cursor):value(q.cursor)],before:false};
@@ -59,8 +61,14 @@ export function firestoreRest(project,token,send=fetch){
    const rows=await rest((dirs.length?'/'+dirs.map(enc).join('/'):'')+':runQuery',{method:'POST',data:{structuredQuery:query,...(tx?{transaction:tx}:{})}});
    const docs=rows.filter(x=>x.document).map(x=>snap(x.document)); return {docs,size:docs.length};
  }
- function doc(path){return {path,get:async()=>snap(await rest('/'+clean(path),{},true)),set:async data=>rest(':commit',{method:'POST',data:{writes:[{update:{name:docName(path),fields:fields(data)}}]}})}}
- function collection(path){const q={path,type:'collection',n:100,limit(n){q.n=n;return q},orderBy(s,d){q.sort=s;q.desc=d==='desc';return q},where(k,o,v){if(o!=='==')throw Error('operator');q.filter=[k,v];return q},startAfter(v){q.cursor=v;return q},withDocumentTie(){q.tie=true;return q},get:()=>query(q),doc:()=>({id:crypto.randomUUID().replace(/-/g,'').slice(0,20)})};return q}
+ function doc(path){return {path,get:async()=>snap(await rest('/'+clean(path),{},true)),
+  // merge: بنبعت updateMask بالحقول المطلوبة بس. من غيرها Firestore بيستبدل المستند كله
+  // (وبيمسح باقي الحقول) — وده كان هيضيّع اسم المجموعة وعدّاد الأطفال عند تعديل القوالب.
+  set:async (data,opt)=>{const w={update:{name:docName(path),fields:fields(data)}};
+    if(opt&&opt.merge)w.updateMask={fieldPaths:Object.keys(data)};
+    return rest(':commit',{method:'POST',data:{writes:[w]}})}}}
+ const OPS={'==':'EQUAL','<':'LESS_THAN','<=':'LESS_THAN_OR_EQUAL','>':'GREATER_THAN','>=':'GREATER_THAN_OR_EQUAL'};
+ function collection(path){const q={path,type:'collection',n:100,limit(n){q.n=n;return q},orderBy(s,d){q.sort=s;q.desc=d==='desc';return q},where(k,o,v){if(!OPS[o])throw Error('operator');q.filter=[k,o,v];return q},select(){q.sel=Array.prototype.slice.call(arguments).filter(x=>typeof x==='string'&&/^[A-Za-z0-9_]{1,40}$/.test(x));return q},startAfter(v){q.cursor=v;return q},withDocumentTie(){q.tie=true;return q},get:()=>query(q),doc:()=>({id:crypto.randomUUID().replace(/-/g,'').slice(0,20)})};return q}
  async function runTransaction(fn){
   const {transaction}=await rest(':beginTransaction',{method:'POST',data:{}});const writes=[];
   try{
@@ -74,12 +82,24 @@ export function firestoreRest(project,token,send=fetch){
  return {doc,collection,collectionGroup:path=>Object.assign(collection(path),{group:true}),runTransaction};
 }
 // Identity Toolkit verifies the signed Firebase token and supplies the bound UID.
+// سبب رفض التوكن — بيتسجل في اللوج كود بس، من غير أي توكن أو بيانات شخصية
+function authReject(why){ try{ console.log(JSON.stringify({ev:'auth-reject',why:why})) }catch{} }
 export async function verifiedFirebaseUid(project,webKey,req,send=fetch){
- const token=/^Bearer (\S+)$/.exec(req.headers.get('authorization')||'')?.[1];
- if(!token||token.length>8000||!webKey)return null;
- let claims;try{claims=JSON.parse(atob(token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')))}catch{return null}
- if(claims.aud!==project||claims.iss!=='https://securetoken.google.com/'+project||typeof claims.sub!=='string'||!(/^[-_a-zA-Z0-9]{1,128}$/.test(claims.sub)))return null;
+ const auth=req.headers.get('authorization')||'';
+ const token=/^Bearer (\S+)$/.exec(auth)?.[1];
+ if(!token||token.length>8000||!webKey){
+   authReject(!auth?'no-header':(!token?'bad-header-format':(token.length>8000?'token-too-long':'no-web-key')));
+   return null;
+ }
+ let claims;try{claims=JSON.parse(atob(token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')))}catch{ authReject('payload-undecodable'); return null }
+ if(claims.aud!==project||claims.iss!=='https://securetoken.google.com/'+project||typeof claims.sub!=='string'||!(/^[-_a-zA-Z0-9]{1,128}$/.test(claims.sub))){
+   authReject(claims.aud!==project?'aud-mismatch':(claims.iss!=='https://securetoken.google.com/'+project?'iss-mismatch':'bad-sub'));
+   return null;
+ }
  const check=await send('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key='+enc(webKey),{method:'POST',redirect:'manual',headers:{'Content-Type':'application/json'},body:JSON.stringify({idToken:token})});
- if(!check.ok)return null;
- const j=await check.json();return j.users?.[0]?.localId===claims.sub?claims.sub:null;
+ if(!check.ok){ authReject('lookup-http-'+check.status); return null }
+ const j=await check.json();
+ if(j.users?.[0]?.localId===claims.sub)return claims.sub;
+ authReject('lookup-uid-mismatch');
+ return null;
 }

@@ -165,8 +165,10 @@ import {compose} from './monitor-reply.mjs';
     'members/u_kid':{role:'child',name:'يوسف',groupId:'g1',childId:'c1'},
     'groups/g1/children/c1':{name:'يوسف',uid:'u_kid'},
     'groups/g1':{name:'جروب',bless:{texts:['تقبل الله منك يا {name}']}},
-    'groups/g1/log/u_kid_2026-12-14_dhuhr':{prayer:'dhuhr'}
   };
+  // اليوم بيتحسب من ساعة القاهرة وقت التشغيل — التاريخ الثابت كان بيخلي الاختبار ينفع يوم واحد بس
+  const dayNow=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  store['groups/g1/log/u_kid_'+dayNow+'_dhuhr']={prayer:'dhuhr'};
   const kids={docs:[{data:()=>({uid:'u_kid',name:'يوسف'})}]};
   const fakeConnect=()=>({
     doc:(path)=>({
@@ -188,7 +190,12 @@ import {compose} from './monitor-reply.mjs';
   };
   const cairoHM=new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Cairo',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date());
   const cairoDay=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-  const FEED_TIME='11:47';
+  // وقت ماضي دايمًا: بنحسبه من ساعة القاهرة وقت التشغيل (دقيقتين قبل دلوقتي، وبأقل حد 00:00).
+  // التاريخ الثابت كان بيخلي الاختبار ينفع في ساعة واحدة بس من اليوم.
+  const _nowMin = Number(cairoHM.slice(0,2))*60 + Number(cairoHM.slice(3,5));
+  const _pastMin = _nowMin >= 5 ? _nowMin - 2 : 0;
+  const _hm = (m) => String(Math.floor(m/60)).padStart(2,'0') + ':' + String(m%60).padStart(2,'0');
+  const FEED_TIME=_hm(_pastMin);
   let feedUp=true;
   globalThis.fetch=async()=>{ if(!feedUp) throw new Error('feed-down'); return {ok:true,json:async()=>({days:{[cairoDay]:{fajr:'05:06',dhuhr:FEED_TIME,asr:'14:37',maghrib:'16:55',isha:'18:18'}}})} };
   const ok=await call({groupId:'g1',mode:'confirm',prayer:'dhuhr'});
@@ -216,8 +223,11 @@ import {compose} from './monitor-reply.mjs';
   if(adhanRow.path.indexOf('groups/g1/chat/adhan_dhuhr_')!==0) throw Error('adhan path: '+adhanRow.path);
   if(adhanRow.data.kind!=='adhan'||adhanRow.data.name!=='صلاتي حياتي') throw Error('adhan fields: '+JSON.stringify(adhanRow.data));
   if(adhanRow.data.time!==FEED_TIME) throw Error('adhan time must match the official feed: '+adhanRow.data.time);
-  const mismatch=await call({groupId:'g1',mode:'adhan',prayer:'asr',at:'12:00'});
-  if(mismatch.status!==409) throw Error('must refuse a time that does not match the feed: '+JSON.stringify(mismatch));
+  // وقت مخالف للجدول لكنه ماضي: دقيقة قبل FEED_TIME (بنخطيه لو إحنا في أول دقيقة في اليوم)
+  if (_pastMin > 0){
+    const mismatch=await call({groupId:'g1',mode:'adhan',prayer:'asr',at:_hm(_pastMin-1)});
+    if(mismatch.status!==409) throw Error('must refuse a time that does not match the feed: '+JSON.stringify(mismatch));
+  }
   feedUp=false;
   clearFeedCache();
   const fallbackOk=await call({groupId:'g1',mode:'adhan',prayer:'asr',at:cairoHM});

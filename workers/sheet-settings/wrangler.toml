@@ -4,8 +4,14 @@ compatibility_date = "2026-08-01"
 workers_dev = true
 
 # الأسرار (GEMINI_API_KEY و FIRESTORE_SA_JSON) بتتحط بأمر wrangler secret put، مش هنا.
+[observability]
+enabled = true
+head_sampling_rate = 1
+
 [vars]
 ENABLE_SHEET_SETTINGS = "true"
+# النصف الكتابي لغرفة المراقب — مقفول لحد ما هاني يوافق بعد ما يشوف العيّنة وخريطة الإعدادات
+ENABLE_MONITOR_WRITE = "false"
 FIRESTORE_PROJECT = "salahi-hayati-321e7"
 FIREBASE_WEB_KEY = "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis"
 CLIENT_ORIGINS = "https://localhost,http://localhost,capacitor://localhost"
