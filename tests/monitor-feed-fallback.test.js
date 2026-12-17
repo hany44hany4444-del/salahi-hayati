@@ -12,8 +12,9 @@ const CACHED = { fajr: '05:11', sunrise: '06:43', dhuhr: '11:59', asr: '14:41', 
 
 const store = new Map([
   ['members/m1', { role: 'manager' }],
-  ['monitorChat/msg1', { uid: 'm1', role: 'manager', kind: 'text', text: 'مواعيد الصلاة النهارده؟' }],
-  ['feedLastGood/' + month, { days: { [day]: CACHED }, at: 1 }]
+  ['monitorChat/msg1', { uid: 'm1', role: 'manager', kind: 'text', text: 'قولي حاجة عن التطبيق' }],
+  ['feedLastGood/' + month, { days: { [day]: CACHED }, at: 1 }],
+  ['monitorChat/msg2', { uid: 'm1', role: 'manager', kind: 'text', text: 'مواقيت الصلاة النهارده؟' }]
 ]);
 const doc = p => ({ path: p, get: async () => ({ exists: store.has(p), data: () => store.get(p) }), set: async v => { store.set(p, v); } });
 const col = p => ({ orderBy() { return this }, limit() { return this }, get: async () => ({ forEach() {}, size: 0 }) });
@@ -50,4 +51,20 @@ assert.equal(feedCalls, 2, 'الفيد بيتجرّب مرتين قبل ما ي�
 assert.ok(factsSeen.includes('مواقيت النهارده:'), 'المفروض الفاكتس فيها مواقيت: ' + factsSeen);
 assert.ok(factsSeen.includes(CACHED.dhuhr), 'المفروض الظهر من آخر نسخة محفوظة (' + CACHED.dhuhr + ')');
 assert.equal(factsSeen.includes('مش متاحة دلوقتي'), false, 'مايقولش إن المواقيت مش متاحة وفيها نسخة محفوظة');
+// v271: سؤال المواقيت بقى بيتجاوب من مصدر المواقيت نفسه (Aladhan) مش من الموديل
+let prayerHitModel = false;
+const w2 = createWorker({
+  token: async () => 't',
+  connect: () => db,
+  uid: async () => 'm1',
+  chatFn: async () => { prayerHitModel = true; return { ok: true, text: 'x', model: 'x' } }
+});
+clearFeedCache();
+const res2 = await w2.fetch(new Request('https://w.example/monitorChatReply', {
+  method: 'POST',
+  headers: { Origin: 'https://localhost', 'content-type': 'application/json' },
+  body: JSON.stringify({ data: { messageId: 'msg2' } })
+}), env);
+assert.equal(res2.status, 200);
+assert.equal(prayerHitModel, false, 'سؤال المواقيت مايروحش للموديل');
 console.log('monitor feed fallback: ok');
