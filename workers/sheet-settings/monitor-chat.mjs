@@ -61,7 +61,8 @@ export function buildRequest({facts, history, text, file, key}) {
     url: ENDPOINT + MODEL + ':generateContent',
     body: {
       contents: [{role: 'user', parts}],
-      generationConfig: {temperature: 0.6, maxOutputTokens: 900}
+      // 3.8 Flash: مالوش temperature — بنبعت الحد بس
+      generationConfig: {maxOutputTokens: 900}
     },
     headers: {'Content-Type': 'application/json', 'x-goog-api-key': String(key || '')}
   };

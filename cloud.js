@@ -3821,7 +3821,11 @@
         current();
         return fetch(String(ep)+'/monitorChatReply',{method:'POST',credentials:'omit',redirect:'error',
           headers:{'Content-Type':'application/json','Authorization':'Bearer '+tk},
-          body:JSON.stringify({data:{messageId:messageId,ver:(typeof window!=='undefined'&&window.APP_VERSION)?String(window.APP_VERSION):''}})});
+          body:JSON.stringify({data:{messageId:messageId,ver:(function(){try{
+            var v=(typeof window!=='undefined'&&window.APP_VERSION)?String(window.APP_VERSION):'';
+            if(!v&&typeof document!=='undefined'){ var m=document.querySelector('meta[name="app-version"]'); if(m) v=String(m.getAttribute('content')||'') }
+            return /^[0-9]{1,6}$/.test(v)?v:'0';
+          }catch(e){ return '0' }})()}})});
       }).then(function(r){ current(); if(!r||!r.ok) throw new Error('monitor-unavailable'); return r.json() }).then(function(j){
         current();
         var out=(j&&j.result)||{};

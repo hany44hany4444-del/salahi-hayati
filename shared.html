@@ -559,7 +559,7 @@
 <div class="sheet" id="sheet"><div class="sheet-in" id="sheetIn"></div></div>
 <div class="toast" id="toast"></div>
 
-<meta name="app-source" content="sha256-6c9c7572a036013f74e6e1a39175f8a7eabe9d2cf7d9087aaba1a5c6fbd4f9aa">
+<meta name="app-source" content="sha256-25734d5ff1e650d3a16226a3df40fa9762a7ce06cfc54c1ea581558900773982">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -1190,7 +1190,11 @@ function render(){
   else if (S.view==='pmsgs') app.innerHTML = viewPMsgs();
   else if (S.view==='proom') app.innerHTML = viewPRoom();
   else if (S.view==='monitorRoom'){
+    // لو المستخدم مفرّد لفوق، الرسم الكامل كان بيرميه لأول الشات — بنحفظ المسافة من الآخر ونرجّعها
+    var _ob=$('monScrollBox'), _off=0, _stick=(MON_ROOM&&MON_ROOM.stick!==false);
+    if (_ob && !_stick) _off=(_ob.scrollHeight||0)-(_ob.scrollTop||0);
     app.innerHTML = viewMonitorRoom();
+    if (_ob && !_stick){ var _nb=$('monScrollBox'); if(_nb) _nb.scrollTop=Math.max(0,( _nb.scrollHeight||0)-_off); }
     // الرسم بيعمل DOM جديد، فمكان التمرير بيرجع لفوق — بنرجّعه لآخر رسالة فورًا
     // لو المستخدم كان في الآخر (أو لسه ما لمسش الشاشة).
     setTimeout(monScrollTail, 0);
@@ -2875,6 +2879,13 @@ function monOlder(){
     monCacheSave(m); if(!monPaint()) render();
   }).catch(function(e){ m.loading=false; m.err=(e&&e.message)||'مش قادر أجيب الأقدم'; render() });
 }
+// الرسالة اتعالجت محليًا (زي «فين الملف») — الخانة بتتفضى لأن مفيش إرسال هيحصل
+function monLocalConsume(input){
+  var m=MON_ROOM; if(!m) return;
+  if(input){ try{ input.value='' }catch(e){} }
+  m.draft='';
+  try{ composerSync() }catch(e){}
+}
 function monSend(kind, payload, done){
   var m=MON_ROOM, token=liveTok(); if(!m) return;
   payload=payload||{};
@@ -2980,10 +2991,11 @@ function sendMonitorText(){
   var text=String(input.value||'').trimEnd(); if(!text.trim()) return;
   if (m.busy) return;
   // «فين الملف» بعد طلب تصدير: بنعيد تجهيز نفس الملف، مش بنسأل الموديل عن حاجة مش عنده
-  if (/^(فين|فىن)\s*(ال)?ملف|الملف\s*(فين|فىن)|مفيش\s*ملف|مفيش\s*حاجه\s*وصلت/i.test(text.trim())){
+  if (/^\s*(?:(?:فين|فىن)\s*(?:ال)?ملف|(?:ال)?ملف\s*(?:فين|فىن)|مفيش\s*ملف|مفيش\s*حاجه\s*وصلت)\s*[؟?!.\u061F]*\s*$/i.test(text.trim())){
     var last=m.lastExport;
-    if (last) { monExportFile(last); return }
+    if (last) { monLocalConsume(input); monExportFile(last); return }
     monNote('مفيش ملف جاهز دلوقتي. اطلب «هات سجل اليوم في ملف» وأنا أجهزه.');
+    monLocalConsume(input);
     return;
   }
   // الخانة بتتفضى بعد نجاح الإرسال بس: قبل كده النص بيفضل مكانه لو الإرسال فشل
