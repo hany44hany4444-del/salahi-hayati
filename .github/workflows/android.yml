@@ -90,11 +90,15 @@ jobs:
         if: github.ref == 'refs/heads/feat-sup-report'
         run: |
           set -e
+          # اسم الملف من رقم النسخة الحقيقي، مش رقم ثابت: كل نسخة ليها لينك وهاش لوحدها
+          # وممنوع نكتب فوق نسخة قديمة مدير جرّبها بالفعل.
+          VER=$(python3 -c "import json;print(json.load(open('version.json'))['v'])")
+          test -n "$VER"
           mkdir -p dist
-          cp android-app/android/app/build/outputs/apk/release/app-release.apk dist/salahi-hayati-v271-signed.apk
-          (cd dist && sha256sum salahi-hayati-v271-signed.apk > salahi-hayati-v271-signed.apk.sha256)
+          cp android-app/android/app/build/outputs/apk/release/app-release.apk "dist/salahi-hayati-v${VER}-signed.apk"
+          (cd dist && sha256sum "salahi-hayati-v${VER}-signed.apk" > "salahi-hayati-v${VER}-signed.apk.sha256")
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -f dist
-          git commit -m "ci: publish signed APK v268 in dist/ for direct download" || true
+          git commit -m "ci: publish signed APK v${VER} in dist/ for direct download" || true
           git push origin HEAD:feat-sup-report
