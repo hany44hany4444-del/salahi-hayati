@@ -559,7 +559,7 @@
 <div class="sheet" id="sheet"><div class="sheet-in" id="sheetIn"></div></div>
 <div class="toast" id="toast"></div>
 
-<meta name="app-source" content="sha256-51f2d0467852daa19065efd82cb048b4fd7bdfe52c436d501dd7a3e4b9633682">
+<meta name="app-source" content="sha256-6c9c7572a036013f74e6e1a39175f8a7eabe9d2cf7d9087aaba1a5c6fbd4f9aa">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -2608,7 +2608,7 @@ function monCacheLoad(){
     var o=JSON.parse(raw); return (o&&Array.isArray(o.rows)&&o.rows.length)?o:null }catch(e){ return null }
 }
 function monCacheSave(m){
-  try{ localStorage.setItem(monCacheKey(), JSON.stringify({rows:(m.rows||[]).slice(-80), last:m.last||0, target:m.target||'', hidden:(m.hidden||[]).slice(-200), clearedAt:Number(m.clearedAt||0)})) }catch(e){}
+  try{ localStorage.setItem(monCacheKey(), JSON.stringify({rows:(m.rows||[]).slice(-80), last:m.last||0, target:m.target||'', hidden:(m.hidden||[]).slice(-500), clearedAt:Number(m.clearedAt||0)})) }catch(e){}
 }
 function stopMonPoll(){ if(MON_POLL){ clearInterval(MON_POLL); MON_POLL=null } }
 function startMonPoll(){
@@ -2669,7 +2669,7 @@ function monAskDelete(id){
   if(!id) return;
   if(!window.confirm('تشيل الرسالة دي من عندك؟\nهتختفي من شاشتك بس، والسجل عند المشرف ما بيتغيرش.')) return;
   var m=MON_ROOM; if(!m) return;
-  m.hidden=(m.hidden||[]).concat([String(id)]).slice(-200);
+  m.hidden=(m.hidden||[]).concat([String(id)]).slice(-500);
   if(!monPaint()) render();
   API.call('monitorChatHide',{token:liveTok(), id:id}).then(function(r){
     if(!r || !r.ok) monNote('مش قادر أخفي الرسالة دلوقتي — هترجع لما تحدّث الغرفة.');
@@ -2678,7 +2678,9 @@ function monAskDelete(id){
 function monAskClear(){
   if(!window.confirm('تمسح كل رسايل الغرفة من عندك؟\nالسجلات وتسجيلات الصلاة ما بتتمسحش — بس المحادثة اللي هتشوفها تبدأ من هنا.')) return;
   var m=MON_ROOM; if(!m) return;
-  var now=Date.now();
+  // وقت المسح = آخر وقت رسالة محمّلة عندنا (وقت السيرفر)، مش ساعة الموبايل
+  var now=0; (m.rows||[]).forEach(function(r){ var t=Number(r.ts)||0; if(t>now) now=t });
+  if(!now) now=Date.now();
   m.clearedAt=now; m.hidden=[]; m.rows=[]; m.notes=[]; m.last=0;
   if(!monPaint()) render();
   API.call('monitorChatClear',{token:liveTok()}).then(function(r){
@@ -2805,7 +2807,10 @@ function openMonitorRoom(){
   // تفضيلات العرض بتاعته (المخفي + وقت المسح) — لو فشلت، الغرفة بتشتغل عادي
   API.call('monitorChatPrefs',{token:liveTok()}).then(function(r){
     if(!r || !r.ok || MON_ROOM!==state) return;
-    state.hidden=r.hidden||[]; state.clearedAt=Number(r.clearedAt||0);
+    // دمج مش استبدال: أي إخفاء/مسح حصل قبل ما الرد يوصل ما يضيعش
+    var u=(state.hidden||[]).slice();
+    (r.hidden||[]).forEach(function(id){ if(u.indexOf(id)<0) u.push(id) });
+    state.hidden=u; state.clearedAt=Math.max(Number(state.clearedAt||0), Number(r.clearedAt||0));
     monCacheSave(state); if(!monPaint()) render();
   }).catch(function(){});
   monLoad(true);

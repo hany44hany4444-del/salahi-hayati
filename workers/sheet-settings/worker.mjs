@@ -7,7 +7,7 @@ import {understandChild} from './understand.mjs';
 import {convertFile} from './fileconvert.mjs';
 import {compose,PRAYER_AR,PRAYER_KEYS} from './monitor-reply.mjs';
 import {chatReply as chatReplyDefault, MODEL} from './monitor-chat.mjs';
-import {cityFromText,isPrayerQuestion,isCitySaveRequest,fetchTimes,geocode,renderTimes} from './monitor-prayer.mjs';
+import {cityFromText,isPrayerQuestion,isCitySaveRequest,isCityStatement,fetchTimes,geocode,renderTimes} from './monitor-prayer.mjs';
 import {planQuestion,loadScope,sanitizeNames,maskNames,restoreNames,scrubGroupLabels,guardGroupNames,eachDoc,scopeGroups,isReportRequest,renderReport,readPeople,isAuditQuestion,readAudit,renderAudit,isExportRequest,isExportFollowUp,buildExport} from './monitor-data.mjs';
 import {buildChangeRequest,readChange,validateChange,applyChange,renderProposal,renderApplied,looksLikeChange,looksLikeNotify,isConfirm,isCancel,PENDING_TTL,logChange} from './monitor-write.mjs';
 import {parseRuleRequest,isRuleList,isRuleDelete,ruleDeleteTarget,checkRuleReply,renderRulesList,renderRuleProposal,renderRuleSaved,renderRuleDeleted,normPhrase,isRuleConfirm,matchRule,RULE_MAX_PER_GROUP} from './monitor-rules.mjs';
@@ -445,8 +445,10 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
             let saved=null;
             try{ const md=await db.doc('members/'+sub).get(); saved=(md&&md.exists)?(md.data()||{}):null }catch(_){}
             const savedCity=(saved&&saved.city)?{name:String(saved.city),lat:saved.lat,lon:saved.lon,tz:saved.tz}:null;
-            if(cityIn&&(isCitySaveRequest(ptext)||isPrayerQuestion(ptext)||!savedCity)){
-              try{ await db.doc('members/'+sub).set({city:cityIn.name,lat:cityIn.lat,lon:cityIn.lon,tz:cityIn.tz},{merge:true}) }catch(_){}
+            // الحفظ لما يكون بيدّي مدينته بجد (رسالة قصيرة صريحة) أو بيسأل عن مواقيت ومفيش مدينة محفوظة
+            let savedOk=false;
+            if(cityIn&&(isCityStatement(ptext)||(isPrayerQuestion(ptext)&&!savedCity))){
+              try{ await db.doc('members/'+sub).set({city:cityIn.name,lat:cityIn.lat,lon:cityIn.lon,tz:cityIn.tz},{merge:true}); savedOk=true }catch(_){ savedOk=false }
             }
             const useCity=cityIn||savedCity;
             if(isPrayerQuestion(ptext)){
@@ -468,13 +470,13 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
             }
             // «القاهرة لو سمحت» / «أنا في الجيزة» = بيدّي مدينته، مش بيسأل سؤال:
             // بنحفظها ونرد بالمواقيت على طول، من غير سؤال راجع.
-            if(cityIn&&!isPrayerQuestion(ptext)){
+            if(cityIn&&!isPrayerQuestion(ptext)&&isCityStatement(ptext)){
               let co={name:cityIn.name,lat:cityIn.lat,lon:cityIn.lon,tz:cityIn.tz};
               if(!Number.isFinite(Number(co.lat))){ const g=await geocode(cityIn.name); if(g) co={name:g.name,lat:g.lat,lon:g.lon,tz:g.tz} }
               const got=await fetchTimes({lat:co.lat,lon:co.lon,tz:co.tz,date:cairo.day});
-              const txt=got.ok
-                ? ('تمام، سجلت '+cityIn.name+'. '+renderTimes({city:cityIn,date:cairo.day,times:got.times}))
-                : ('تمام، سجلت '+cityIn.name+'.');
+              // «سجلت» بتتقال بس لو الحفظ نجح فعلاً
+              const head=savedOk?('تمام، سجلت '+cityIn.name+'.'):('مدينتك '+cityIn.name+'.');
+              const txt=got.ok ? (head+' '+renderTimes({city:cityIn,date:cairo.day,times:got.times})) : head;
               const mid=await postMonitor(txt);
               return response({ok:true,text:txt,id:(mid&&mid.id)||''});
             }

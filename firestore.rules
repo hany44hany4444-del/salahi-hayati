@@ -92,15 +92,16 @@ service cloud.firestore {
     // v271: تفضيلات الغرفة لكل مستخدم (رسايل مخفية عنده + وقت «مسح الغرفة»).
     // دي تفضيلات عرض شخصية — مش بتمسح أي بيانات، والسجلات القديمة تفضل زي ما هي.
     match /monitorChatPrefs/{uid} {
-      // المالك والمديرين بس (نفس شرط كتابة الغرفة)
-      allow read, write: if signedIn() && request.auth.uid == uid
+      // القراءة/الحذف مالهمش request.resource — لو حطينا الشروط في نفس السطر القراءة بتترفض
+      allow get, list, delete: if signedIn() && request.auth.uid == uid
+        && (role() == 'owner' || role() == 'manager');
+      allow create, update: if signedIn() && request.auth.uid == uid
         && (role() == 'owner' || role() == 'manager')
-        && (request.method == 'delete' || (
-             request.resource.data.keys().hasOnly(['hidden','clearedAt','at'])
-             && request.resource.data.get('hidden', []) is list
-             && request.resource.data.get('hidden', []).size() <= 200
-             && request.resource.data.get('clearedAt', 0) is int
-           ));
+        && request.resource.data.keys().hasOnly(['hidden','clearedAt','at'])
+        && request.resource.data.get('hidden', []) is list
+        && request.resource.data.get('hidden', []).size() <= 500
+        && request.resource.data.get('clearedAt', 0) is int
+        && request.resource.data.get('clearedAt', 0) <= request.time.toMillis() + 60000;
     }
 
     // إعدادات عامة للقراءة (زي إعدادات التفريغ)، والتعديل للإدارة بس

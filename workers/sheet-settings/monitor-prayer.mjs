@@ -25,7 +25,7 @@ export function norm(text) {
 /* مدن معروفة: الاسم العربي والإنجليزي والبديل → إحداثيات ومنطقة زمنية */
 export const CITIES = [
   {name: 'القاهرة', en: 'cairo', aliases: ['القاهره', 'كايرو', 'مصر الجديدة'], lat: 30.0444, lon: 31.2357, tz: 'Africa/Cairo', country: 'EG'},
-  {name: 'الجيزة', en: 'giza', aliases: ['الجيزه', 'جيزة', 'الهرم', 'فيصل', 'الدقي', 'المهندسين'], lat: 30.0131, lon: 31.2089, tz: 'Africa/Cairo', country: 'EG'},
+  {name: 'الجيزة', en: 'giza', aliases: ['الجيزه', 'جيزة'], lat: 30.0131, lon: 31.2089, tz: 'Africa/Cairo', country: 'EG'},
   {name: 'الإسكندرية', en: 'alexandria', aliases: ['اسكندريه', 'الاسكندريه', 'اسكندرية'], lat: 31.2001, lon: 29.9187, tz: 'Africa/Cairo', country: 'EG'},
   {name: 'المنصورة', en: 'mansoura', aliases: ['المنصوره'], lat: 31.0409, lon: 31.3785, tz: 'Africa/Cairo', country: 'EG'},
   {name: 'طنطا', en: 'tanta', aliases: [], lat: 30.7865, lon: 31.0004, tz: 'Africa/Cairo', country: 'EG'},
@@ -39,7 +39,7 @@ export const CITIES = [
   {name: 'الرياض', en: 'riyadh', aliases: [], lat: 24.7136, lon: 46.6753, tz: 'Asia/Riyadh', country: 'SA'},
   {name: 'جدة', en: 'jeddah', aliases: ['جده'], lat: 21.4858, lon: 39.1925, tz: 'Asia/Riyadh', country: 'SA'},
   {name: 'مكة', en: 'makkah', aliases: ['مكه', 'مكة المكرمة', 'مكه المكرمه'], lat: 21.3891, lon: 39.8579, tz: 'Asia/Riyadh', country: 'SA'},
-  {name: 'المدينة', en: 'madinah', aliases: ['المدينه', 'المدينة المنورة'], lat: 24.5247, lon: 39.5692, tz: 'Asia/Riyadh', country: 'SA'},
+  {name: 'المدينة المنورة', en: 'madinah', aliases: ['المدينة المنورة', 'المدينه المنوره'], lat: 24.5247, lon: 39.5692, tz: 'Asia/Riyadh', country: 'SA'},
   {name: 'دبي', en: 'dubai', aliases: [], lat: 25.2048, lon: 55.2708, tz: 'Asia/Dubai', country: 'AE'},
   {name: 'أبوظبي', en: 'abudhabi', aliases: ['ابو ظبي', 'ابوظبي'], lat: 24.4539, lon: 54.3773, tz: 'Asia/Dubai', country: 'AE'},
   {name: 'الدوحة', en: 'doha', aliases: ['الدوحه'], lat: 25.2854, lon: 51.531, tz: 'Asia/Qatar', country: 'QA'},
@@ -84,8 +84,23 @@ export function cityFromText(text) {
 export function isPrayerQuestion(text) {
   const t = norm(text);
   if (!t) return false;
-  return /(مواقيت|مواعيد|ميعاد|وقت|اوقات|توقيت)/.test(t) && /(صلاه|صلوات|فجر|ظهر|عصر|مغرب|عشاء|صلاة)/.test(t)
-    || /(فجر|ظهر|عصر|مغرب|عشاء)/.test(t) && /(امتي|امته|فين|كام|وقت)/.test(t);
+  // «كام طفل صلى الفجر» أو «مين صلى في وقته» دي أسئلة سجل مش مواقيت
+  if (/(صلي|صلى|صلوا|طفل|اطفال|جروب|مجموعه|متاخر|سجل|في وقته|فاتت|مسجل)/.test(t)) return false;
+  return /(مواقيت|مواعيد|ميعاد|اوقات|توقيت)/.test(t) && /(صلاه|صلوات|فجر|ظهر|عصر|مغرب|عشاء|صلاة)/.test(t)
+    || /(فجر|ظهر|عصر|مغرب|عشاء)/.test(t) && /(امتي|امته|الساعه كام|وقت)/.test(t);
+}
+
+/* رسالة قصيرة بيدّي فيها مدينته: «أنا في الجيزة» / «القاهرة لو سمحت» / «سجل القاهرة» */
+export function isCityStatement(text) {
+  const raw = String(text || '').trim();
+  if (!raw || raw.length > 40) return false;
+  const t = norm(raw);
+  if (/^(انا\s+في|انا\s+من|مدينتي|مدينتى|سجل|احفظ|خليها|خلي|اعتمد)/.test(t)) return true;
+  // أو الرسالة كلها اسم مدينة وبس (كلمتين كتير)
+  const c = cityFromText(raw);
+  if (!c) return false;
+  const words = t.split(' ').filter(Boolean);
+  return words.length <= 3;
 }
 
 /* «سجلها عندك» / «خليها القاهرة» — طلب حفظ المدينة */

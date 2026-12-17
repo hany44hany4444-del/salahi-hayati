@@ -100,9 +100,12 @@ export async function speak({text, key, fetchFn}) {
   const rate = Number((/(\d{4,6})/.exec(String(inline.mimeType || '')) || [])[1]) || TTS_RATE;
   const pcm = base64ToBytes(b64);
   if (!pcm.length) return {ok: false, error: 'empty-audio'};
-  const wav = wavFromPcm(pcm, rate);
+  // Gemini 3.8 بيرجع WAV جاهز (RIFF) — لو كده بنستخدمه زي ما هو بدل ما نلفه في هيدر تاني
+  const isRiff = pcm.length > 44 && pcm[0] === 82 && pcm[1] === 73 && pcm[2] === 70 && pcm[3] === 70;
+  const wav = isRiff ? pcm : wavFromPcm(pcm, rate);
+  const secs = isRiff ? Math.round(Math.max(0, pcm.length - 44) / ((Number(new DataView(pcm.buffer).getUint32(24, true)) || rate) * 2)) : null;
   const dataUrl = 'data:audio/wav;base64,' + bytesToBase64(wav);
   // حد مستند Firestore ~1 ميجا: لو أكبر، منبعتش صوت بدل ما الرسالة تفشل
   if (dataUrl.length > 780000) return {ok: false, error: 'too-big'};
-  return {ok: true, dataUrl: dataUrl, sec: Math.round(pcm.length / (rate * 2))};
+  return {ok: true, dataUrl: dataUrl, sec: secs === null ? Math.round(pcm.length / (rate * 2)) : secs};
 }
