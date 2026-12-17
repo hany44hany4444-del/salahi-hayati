@@ -3771,6 +3771,44 @@
     });
   };
   /* الرد بيتكتب من الوركر (حساب خدمة) — العميل بيطلب الرد بس، ومابيكتبش نص المراقب */
+  // v271: تفضيلات عرض شخصية للغرفة — إخفاء رسالة أو مسح الغرفة من غير ما نلمس أي سجل
+  function monPrefsDoc(){ return db.collection('monitorChatPrefs').doc(authUid()) }
+  Cloud.monitorChatPrefs = function(){
+    return monitorSession({token:authUid()},'manager',function(uid,current){
+      current();
+      return monPrefsDoc().get({source:'server'}).then(function(d){
+        var v=(d&&d.exists&&d.data())||{};
+        return {ok:true, hidden:Array.isArray(v.hidden)?v.hidden:[], clearedAt:Number(v.clearedAt||0)};
+      });
+    }).catch(function(e){ return {ok:false, error:(e&&e.message)||'مش قادر أجيب إعدادات الغرفة'} });
+  };
+  // إخفاء رسالة عند المستخدم ده بس (مش بتتمسح من قاعدة البيانات)
+  Cloud.monitorChatHide = function(arg){
+    var id=String((arg&&arg.id)||'');
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) return Promise.resolve({ok:false,error:'رسالة غير معروفة'});
+    return monitorSession({token:authUid()},'manager',function(uid,current){
+      current();
+      return db.runTransaction(function(tx){
+        return tx.get(monPrefsDoc()).then(function(snap){
+          var v=(snap&&snap.exists&&snap.data())||{};
+          var hidden=(Array.isArray(v.hidden)?v.hidden:[]).slice(-199);
+          if (hidden.indexOf(id)<0) hidden.push(id);
+          tx.set(monPrefsDoc(), {hidden:hidden, clearedAt:Number(v.clearedAt||0), at:Date.now()});
+          return {ok:true, hidden:hidden, clearedAt:Number(v.clearedAt||0)};
+        });
+      });
+    }).catch(function(e){ return {ok:false, error:(e&&e.message)||'مش قادر أخفي الرسالة'} });
+  };
+  // مسح الغرفة عند المستخدم ده: بنسجّل وقت، وكل اللي قبله بيتخفي عنده — السجلات زي ما هي
+  Cloud.monitorChatClear = function(){
+    return monitorSession({token:authUid()},'manager',function(uid,current){
+      current();
+      var now=Date.now();
+      return monPrefsDoc().set({hidden:[], clearedAt:now, at:now}, {merge:true}).then(function(){
+        return {ok:true, clearedAt:now};
+      });
+    }).catch(function(e){ return {ok:false, error:(e&&e.message)||'مش قادر أمسح الغرفة'} });
+  };
   Cloud.monitorChatAsk = function(arg){
     var messageId=String((arg&&arg.messageId)||'');
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(messageId)) return Promise.resolve({ok:false,error:'رسالة غير معروفة'});

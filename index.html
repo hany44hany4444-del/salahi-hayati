@@ -559,7 +559,7 @@
 <div class="sheet" id="sheet"><div class="sheet-in" id="sheetIn"></div></div>
 <div class="toast" id="toast"></div>
 
-<meta name="app-source" content="sha256-d53c5ff289ba8b9644a7d6f5c52a42c974b1b712d9e4e3283737e32220280488">
+<meta name="app-source" content="sha256-51f2d0467852daa19065efd82cb048b4fd7bdfe52c436d501dd7a3e4b9633682">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -2608,7 +2608,7 @@ function monCacheLoad(){
     var o=JSON.parse(raw); return (o&&Array.isArray(o.rows)&&o.rows.length)?o:null }catch(e){ return null }
 }
 function monCacheSave(m){
-  try{ localStorage.setItem(monCacheKey(), JSON.stringify({rows:(m.rows||[]).slice(-80), last:m.last||0, target:m.target||''})) }catch(e){}
+  try{ localStorage.setItem(monCacheKey(), JSON.stringify({rows:(m.rows||[]).slice(-80), last:m.last||0, target:m.target||'', hidden:(m.hidden||[]).slice(-200), clearedAt:Number(m.clearedAt||0)})) }catch(e){}
 }
 function stopMonPoll(){ if(MON_POLL){ clearInterval(MON_POLL); MON_POLL=null } }
 function startMonPoll(){
@@ -2647,17 +2647,56 @@ function monBubbleHtml(r, idx){
   var retry = r.err ? ' <button class="link-btn" data-mon-retry="'+idx+'" style="font-size:11px;font-weight:800;color:#a4362b">إرسال تاني</button>'
     + ' <button class="link-btn" data-mon-drop="'+idx+'" style="font-size:11px;font-weight:800;color:#6b7f6f">مسح</button>' : '';
   // نفس فقاعات الشات العادي: .msg/.bub/.at
-  return '<div class="msg'+(mine?' me':'')+'"'+(r.pending?' data-pending="1"':'')+'>'+
+  return '<div class="msg'+(mine?' me':'')+'"'+(r.pending?' data-pending="1"':'')+(r.id?' data-monid="'+esc(String(r.id))+'"':'')+'>'+
     '<div class="bub">'+
       (mine?'':'<div class="mname" style="font-size:11.5px;font-weight:800;color:#0b6b4f">'+esc(who)+'</div>')+
       '<div class="monbody">'+monBodyHtml(r)+'</div>' + retry +
       '<div class="at"><span class="mtime">'+esc(monTimeLabel(r.ts))+'</span>'+mark+'</div>'+
     '</div></div>';
 }
+// ---- حذف رسالة (عنده بس) ومسح الغرفة ----
+var MONPRESS={t:null,id:''};
+function monPressStart(ev){
+  var el=ev.target; while(el && el!==document.body && !(el.getAttribute && el.getAttribute('data-monid'))) el=el.parentNode;
+  if(!el || !el.getAttribute) return;
+  var id=el.getAttribute('data-monid'); if(!id || /^mon_intro$/.test(id)) return;
+  MONPRESS.id=id;
+  clearTimeout(MONPRESS.t);
+  MONPRESS.t=setTimeout(function(){ MONPRESS.id=''; monAskDelete(id) }, 550);
+}
+function monPressEnd(){ clearTimeout(MONPRESS.t) }
+function monAskDelete(id){
+  if(!id) return;
+  if(!window.confirm('تشيل الرسالة دي من عندك؟\nهتختفي من شاشتك بس، والسجل عند المشرف ما بيتغيرش.')) return;
+  var m=MON_ROOM; if(!m) return;
+  m.hidden=(m.hidden||[]).concat([String(id)]).slice(-200);
+  if(!monPaint()) render();
+  API.call('monitorChatHide',{token:liveTok(), id:id}).then(function(r){
+    if(!r || !r.ok) monNote('مش قادر أخفي الرسالة دلوقتي — هترجع لما تحدّث الغرفة.');
+  }).catch(function(){ monNote('مش قادر أخفي الرسالة دلوقتي — هترجع لما تحدّث الغرفة.') });
+}
+function monAskClear(){
+  if(!window.confirm('تمسح كل رسايل الغرفة من عندك؟\nالسجلات وتسجيلات الصلاة ما بتتمسحش — بس المحادثة اللي هتشوفها تبدأ من هنا.')) return;
+  var m=MON_ROOM; if(!m) return;
+  var now=Date.now();
+  m.clearedAt=now; m.hidden=[]; m.rows=[]; m.notes=[]; m.last=0;
+  if(!monPaint()) render();
+  API.call('monitorChatClear',{token:liveTok()}).then(function(r){
+    if(!r || !r.ok) monNote('مش قادر أمسح الغرفة دلوقتي — جرّب تاني.');
+    else { monNote('اتمسحت المحادثة من عندك. السجلات زي ما هي.'); monLoad(true) }
+  }).catch(function(){ monNote('مش قادر أمسح الغرفة دلوقتي — جرّب تاني.') });
+}
 function monListInner(m){
   var rows=(m.rows||[]).slice().sort(function(a,b){ return (Number(a.ts)||0)-(Number(b.ts)||0) });
   var pend=(m.pending||[]);
   var all=rows.concat(pend.map(function(p){ p.pending=true; return p }));
+  // v271: المخفي عنده + كل اللي قبل «مسح الغرفة» (السجلات في قاعدة البيانات زي ما هي)
+  var hid=(m.hidden||[]), cut=Number(m.clearedAt||0);
+  all=all.filter(function(r){
+    if(r.id && hid.indexOf(String(r.id))>-1) return false;
+    if(cut && (Number(r.ts)||0)<=cut && r.id!=='mon_intro') return false;
+    return true;
+  });
   var stale = m.stale ? '<div style="background:#fff6e6;border:1px solid #e6d5b2;border-radius:10px;padding:7px 10px;font-size:12px;font-weight:700;color:#8a6d1f;margin-bottom:8px">مش متزامن دلوقتي — اللي تحت آخر نسخة محفوظة عندك. '+esc(m.err||'')+'</div>' : '';
   var empty = (!all.length && !m.loading) ? '<div style="text-align:center;color:#8a8a8a;font-size:13px;padding:18px 0">'+(m.status||'مفيش رسايل لسه')+'</div>' : '';
   var older = m.hasOlder===false ? '' : '<div style="text-align:center;margin:8px 0"><button class="btn sm ghost" id="monOlder" style="width:auto;padding:7px 16px"'+(m.loading?' disabled':'')+'>رسايل أقدم</button></div>';
@@ -2747,8 +2786,9 @@ function viewMonitorRoom(){
     '<div role="status" id="monitorStatus" style="font-size:12px;color:#a4362b;padding:2px 10px">'+esc(m.askErr||m.err||'')+'</div>';
   return '<div class="chatwrap">'+
       '<div class="chathead"><button class="cback" id="backBtn" type="button" title="رجوع">\u2039</button>'+
-        '<div class="ctitle">غرفة المراقب</div></div>'+
-      '<div class="msgs" id="monScrollBox" onscroll="monUserScroll()" style="overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column"><div id="monChatList" role="log" aria-live="polite" style="display:flex;flex-direction:column;gap:8px;margin-top:auto;padding-bottom:6px">'+monListInner(m)+'</div>'+
+        '<div class="ctitle">غرفة المراقب</div>'+
+        '<button class="cback" id="monClearBtn" type="button" onclick="monAskClear()" title="مسح الغرفة" aria-label="مسح الغرفة" style="margin-inline-start:auto;font-size:15px">\u{1F5D1}</button></div>'+
+      '<div class="msgs" id="monScrollBox" onscroll="monUserScroll()" onpointerdown="monPressStart(event)" onpointerup="monPressEnd()" onpointercancel="monPressEnd()" onpointermove="monPressEnd()" style="overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column"><div id="monChatList" role="log" aria-live="polite" style="display:flex;flex-direction:column;gap:8px;margin-top:auto;padding-bottom:6px">'+monListInner(m)+'</div>'+
         '<button id="monJump" type="button" onclick="monJumpLatest()" aria-label="آخر الرسايل" title="آخر الرسايل" style="display:none;position:sticky;bottom:6px;align-self:flex-start;width:38px;height:38px;border-radius:50%;background:#fff;border:1px solid #cfe0d6;box-shadow:0 2px 8px rgba(13,79,60,.22);align-items:center;justify-content:center;z-index:5;color:#0d6b4d;font-size:17px;padding:0">\u25BE</button>'+
       '</div>'+
       '<div class="chatfoot">'+status+migrate+composer+'</div>'+
@@ -2759,8 +2799,15 @@ function openMonitorRoom(){
   var cached=monCacheLoad();
   // بنرسم فورًا من آخر نسخة محفوظة على الجهاز — الشاشة مش بتفضل فاضية ولا بتمسح اللي كان
   var state={status:'', rows:(cached&&cached.rows)?cached.rows:null, last:(cached&&cached.last)||0,
-    loading:false, pending:[], draft:'', busy:false, hasOlder:true, err:'', stale:false};
+    loading:false, pending:[], draft:'', busy:false, hasOlder:true, err:'', stale:false,
+    hidden:(cached&&cached.hidden)||[], clearedAt:(cached&&cached.clearedAt)||0, stick:true};
   MON_ROOM=state; S.view='monitorRoom'; render();
+  // تفضيلات العرض بتاعته (المخفي + وقت المسح) — لو فشلت، الغرفة بتشتغل عادي
+  API.call('monitorChatPrefs',{token:liveTok()}).then(function(r){
+    if(!r || !r.ok || MON_ROOM!==state) return;
+    state.hidden=r.hidden||[]; state.clearedAt=Number(r.clearedAt||0);
+    monCacheSave(state); if(!monPaint()) render();
+  }).catch(function(){});
   monLoad(true);
   startMonPoll();
 }

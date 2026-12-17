@@ -89,6 +89,20 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // v271: تفضيلات الغرفة لكل مستخدم (رسايل مخفية عنده + وقت «مسح الغرفة»).
+    // دي تفضيلات عرض شخصية — مش بتمسح أي بيانات، والسجلات القديمة تفضل زي ما هي.
+    match /monitorChatPrefs/{uid} {
+      // المالك والمديرين بس (نفس شرط كتابة الغرفة)
+      allow read, write: if signedIn() && request.auth.uid == uid
+        && (role() == 'owner' || role() == 'manager')
+        && (request.method == 'delete' || (
+             request.resource.data.keys().hasOnly(['hidden','clearedAt','at'])
+             && request.resource.data.get('hidden', []) is list
+             && request.resource.data.get('hidden', []).size() <= 200
+             && request.resource.data.get('clearedAt', 0) is int
+           ));
+    }
+
     // إعدادات عامة للقراءة (زي إعدادات التفريغ)، والتعديل للإدارة بس
     match /config/{docId} {
       // v252: أسرار الإعدادات (منها مفتاح Groq) للإدارة بس — أي حساب طالب/ولي أمر بياخد

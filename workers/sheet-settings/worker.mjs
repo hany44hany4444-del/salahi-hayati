@@ -403,9 +403,11 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
           history=rows.reverse().slice(-12);
         }catch{ history=[] }
         const times=await feedTimes(env,cairo.day,db);
+        // مفيش سطر مواقيت خالص لو المصدر رجع فاضي — عشان الموديل ما يكررش «مش متاحة»
+        // (أسئلة المواقيت نفسها بتتجاب من المصدر مباشرة قبل الموديل).
         const timesLine = times
           ? ('مواقيت النهارده: ' + PRAYER_KEYS.map(k => PRAYER_AR[k] + ' ' + String(times[k] || '')).join(' · '))
-          : 'مواقيت النهارده مش متاحة دلوقتي.';
+          : '';
         const facts = 'تطبيق تسجيل صلوات أطفال. الغرفة دي للمديرين والمراقب بس.' + String.fromCharCode(10)
           + 'اليوم ' + cairo.day + ' والساعة دلوقتي ' + cairo.hm + ' بتوقيت القاهرة.' + String.fromCharCode(10)
           + timesLine;
@@ -455,11 +457,9 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
               }
               let co={name:useCity.name,lat:useCity.lat,lon:useCity.lon,tz:useCity.tz};
               if(!Number.isFinite(Number(co.lat))){ const g=await geocode(useCity.name); if(g) co={name:g.name,lat:g.lat,lon:g.lon,tz:g.tz} }
-              let got={ok:false};
-              if(String(co.tz||'')==='Africa/Cairo'){
-                try{ const feed=await feedTimes(env,cairo.day,db); if(feed&&feed.fajr) got={ok:true,times:{fajr:feed.fajr,dhuhr:feed.dhuhr,asr:feed.asr,maghrib:feed.maghrib,isha:feed.isha}} }catch(_){}
-              }
-              if(!got.ok) got=await fetchTimes({lat:co.lat,lon:co.lon,tz:co.tz,date:cairo.day});
+              // المصدر: Aladhan (طريقة الهيئة المصرية) — الفيد القديم ما ينفعش من الوركر
+              // (Cloudflare بترفض نداء وركر لوركر على نفس الحساب: خطأ 1042).
+              const got=await fetchTimes({lat:co.lat,lon:co.lon,tz:co.tz,date:cairo.day});
               const txt=got.ok
                 ? renderTimes({city:{name:useCity.name},date:cairo.day,times:got.times})
                 : 'مش قادر أجيب المواقيت دلوقتي. جرّب تاني بعد شوية.';
