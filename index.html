@@ -559,7 +559,7 @@
 <div class="sheet" id="sheet"><div class="sheet-in" id="sheetIn"></div></div>
 <div class="toast" id="toast"></div>
 
-<meta name="app-source" content="sha256-bc08efbba4980ab4c3c6b539c98bc602bda4f09b2b4b88baebba2605e3e41448">
+<meta name="app-source" content="sha256-2ffc1b767a8fd0e76ae2a8c959541e2f9b7752d99120db855091d354a2cba596">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -3051,7 +3051,9 @@ function monExportPdf(p){
     wrap.innerHTML=monExportBodyHtml(p);
     document.body.appendChild(wrap);
     var kill=function(){ try{ if(wrap.parentNode) wrap.parentNode.removeChild(wrap) }catch(e){} };
-    return window.html2canvas(wrap,{scale:2,backgroundColor:'#ffffff',logging:false})
+    // سجل طويل جداً + scale 2 ممكن يعدّي حد الكانفس (ارتفاع ~65535) ويطلع صورة فاضية
+    var sc=(wrap.scrollHeight>15000)?1:2;
+    return window.html2canvas(wrap,{scale:sc,backgroundColor:'#ffffff',logging:false})
       .then(function(cv){
         var pdf=new window.jspdf.jsPDF('p','pt','a4');
         var pw=pdf.internal.pageSize.getWidth(), ph=pdf.internal.pageSize.getHeight();
@@ -3094,8 +3096,11 @@ function monExportFile(p){
     }catch(e){}
     return shareFile(blob, name, 'application/pdf').then(function(how){
       if (how==='shared') monNote('الملف جاهز — اختار واتساب أو إيميل أو احفظه.');
-      else if (how==='cancelled') monNote('اتلغى إرسال الملف.');
+      else if (how==='cancelled') monNote('اتلغى إرسال الملف — الملف لسه في الغرفة، اضغط عليه لو عايزه.');
       else monNote('الملف اتحفظ على الجهاز.');
+    }).catch(function(){
+      // الملف اتعمل فعلاً: بنقول الحقيقة، مش بنقول فشل
+      monNote('الملف جاهز في الغرفة — اضغط عليه وابعته.');
     });
   }).catch(function(e){
     // فشل حقيقي: بنقول إن مفيش ملف، ومش بنوعد بحاجة
