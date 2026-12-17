@@ -10,6 +10,7 @@ import {chatReply as chatReplyDefault} from './monitor-chat.mjs';
 import {planQuestion,loadScope,sanitizeNames,restoreNames,scrubGroupLabels,guardGroupNames,eachDoc,scopeGroups,isReportRequest,renderReport,readPeople,isAuditQuestion,readAudit,renderAudit,isExportRequest,buildExport} from './monitor-data.mjs';
 import {buildChangeRequest,readChange,validateChange,applyChange,renderProposal,renderApplied,looksLikeChange,looksLikeNotify,isConfirm,isCancel,PENDING_TTL,logChange} from './monitor-write.mjs';
 import {parseRuleRequest,isRuleList,isRuleDelete,ruleDeleteTarget,checkRuleReply,renderRulesList,renderRuleProposal,renderRuleSaved,renderRuleDeleted,normPhrase,isRuleConfirm,matchRule,RULE_MAX_PER_GROUP} from './monitor-rules.mjs';
+import {speak,wantsVoice,voiceOff,TTS_MODEL} from './monitor-tts.mjs';
 
 const PATH='/sheetSettingsFromCriteria';
 const UNDERSTAND_PATH='/understandChildMessage';
@@ -67,7 +68,7 @@ function cairoParts(ms){
   return {day,hm:get('hour')+':'+get('minute'),dayNum:Number(day.replace(/-/g,''))||0};
 }
 
-export function createWorker({token=googleToken,connect=firestoreRest,uid=verifiedFirebaseUid,convertFn=convert,understandFn=understandChild,fileFn=convertFile,chatFn=chatReplyDefault}={}){
+export function createWorker({token=googleToken,connect=firestoreRest,uid=verifiedFirebaseUid,convertFn=convert,understandFn=understandChild,fileFn=convertFile,chatFn=chatReplyDefault,ttsFn=speak}={}){
   const fetchHandler=async(req,env)=>{
     const adr=new URL(req.url),origin=req.headers.get('Origin');
     const allow=(env.CLIENT_ORIGINS||'').split(',').map(x=>x.trim()).filter(Boolean);
@@ -415,12 +416,9 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
           // طلب ملف (PDF/إكسل/سجل): بيتعمل من السجلات نفسها، مش من الموديل
           if(isExportRequest(String(row.text||''))){
             const exp=await buildExport({db:db,member:m,today:cairo.day,plan:planQuestion(String(row.text||''),cairo.day)});
-            const label=(exp.kind==='range')?('من '+exp.from+' إلى '+exp.to):('يوم '+exp.from);
-            const head=exp.totals.rows
-              ? ('جهزتلك ملف سجل '+label+': '+exp.totals.groups+' مجموعة · '+exp.totals.rows+' تسجيل.')
-              : ('جهزتلك ملف سجل '+label+' — مفيش أي تسجيل في الفترة دي، والملف فيه المجموعات والأطفال بالأصفار.');
-            const mid2=await postMonitor(head);
-            return response({ok:true,text:head,id:mid2.id,export:exp});
+            // ممنوع نعلن عن ملف قبل ما يتعمل: بنرجّع البيانات بس، والتطبيق هو اللي يعمل الملف
+            // ويقول للمدير نتيجته. الـworker ما بيكتبش أي كلام عن ملف هنا.
+            return response({ok:true,text:'',export:exp});
           }
           // سجل الإجراءات: إيه اللي اتبعت أو اتغير، لمين، وامتى
           if(isAuditQuestion(String(row.text||''))){
@@ -480,6 +478,26 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
 
         try{ if(wscopeGroups.length){ const guarded=guardGroupNames(replyText, wscopeGroups); if(guarded!==replyText){ console.log('monitorBogusNames'); replyText=guarded } } }catch(_){}
         try{ if(env.MONITOR_DEBUG==='true')console.log('monitorReply', String(replyText).slice(0,600)) }catch(_){}
+        // ---- رد صوتي (v268): نفس النص بيتحوّل WAV وبيتبعت رسالة صوتية جنبه ----
+        // النص بيتكتب الأول دايمًا، فلو الصوت فشل ما بيضيعش حاجة.
+        try{
+          const prefPath='monitorVoicePref/'+sub;
+          const said=String(row.text||'');
+          if(wantsVoice(said)){ try{ await db.doc(prefPath).set({on:true,at:Date.now()}) }catch(_){} }
+          else if(voiceOff(said)){ try{ await db.doc(prefPath).set({on:false,at:Date.now()}) }catch(_){} }
+          let pref=null;
+          try{ const pd=await db.doc(prefPath).get(); pref=(pd&&pd.exists)?(pd.data()||{}):null }catch(_){}
+          if(pref&&pref.on===true){
+            const sp=await ttsFn({text:replyText,key:env.GEMINI_API_KEY});
+            if(sp&&sp.ok){
+              const vid='mon_'+crypto.randomUUID().replace(/-/g,'').slice(0,20);
+              const vts=Date.now();
+              await db.doc('monitorChat/'+vid).set({uid:'monitor',role:'monitor',bot:true,verified:true,source:'worker',name:'المراقب',kind:'voice',text:String(replyText).slice(0,2000),media:sp.dataUrl,fname:'',dur:Number(sp.sec)||0,ts:vts,createdAt:vts,seen:[],replyTo:p.messageId,forUid:sub,model:TTS_MODEL});
+            }else{
+              try{console.log('monitorTtsFail', String((sp&&sp.error)||'unknown'))}catch(_){}
+            }
+          }
+        }catch(e){ try{console.log('monitorTtsErr', String((e&&e.message)||e).slice(0,80))}catch(_){} }
         const id='mon_'+crypto.randomUUID().replace(/-/g,'').slice(0,20);
         const now=Date.now();
         await db.doc('monitorChat/'+id).set({

@@ -3747,8 +3747,16 @@
         var row={uid:uid, role:(m&&m.role)||'', name:nm, kind:kind,
           text:text.slice(0,MON_TEXT_MAX),
           media:(kind==='text'?'':media), fname:(kind==='file'?fname.slice(0,60):''),
+          dur:(kind==='voice'?(Number(arg&&arg.dur)||0):0),
           ts:Date.now(), createdAt:firebase.firestore.FieldValue.serverTimestamp(), seen:[uid]};
-        return monChatCol().add(row).then(function(ref){ current(); return {ok:true,id:ref.id,ts:row.ts} });
+        // أوفلاين: Firestore بيخزّن الكتابة في الطابور ويسكت — فبنسيبها ١٥ ثانية وبعدها بنعلّمها فشل
+        var write=monChatCol().add(row).then(function(ref){ return {ok:true,id:ref.id,ts:row.ts} });
+        return new Promise(function(resolve){
+          var done=false;
+          var t=setTimeout(function(){ if(done) return; done=true; resolve({ok:false,error:'النت بطيء — الرسالة ما اتبعتتش، جرّب تاني'}) }, 15000);
+          write.then(function(v){ if(done) return; done=true; clearTimeout(t); current(); resolve(v) },
+                     function(e){ if(done) return; done=true; clearTimeout(t); resolve({ok:false,error:(e&&e.message)||'مبعتتش'}) });
+        });
       });
     });
   };

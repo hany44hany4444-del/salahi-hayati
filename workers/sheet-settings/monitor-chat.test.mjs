@@ -220,7 +220,8 @@ eq('export has the real group name',ex&&ex.groups[0].name,'جروب ١١ سنة'
 eq('export counts supervisors',ex&&ex.groups[0].counts.supervisors,1);
 eq('export carries the child row',ex&&ex.groups[0].kids[0].name,'أحمد');
 eq('export total rows',ex&&ex.totals.rows,1);
-ok('export reply states it made a file',/جهزتلك ملف/.test(String(eo.result&&eo.result.text)));
+eq('export never claims a file before it exists',String((eo.result&&eo.result.text)||''),'');
+ok('no monitor row written for a bare export',![...es.m.keys()].some(function(k){return /^monitorChat\/mon_/.test(k)}));
 
 // الرفض بيتصلّح: الحقائق موجودة والموديل قال «البيانات دي مش عندي»
 const rs3=mkExpStore();
@@ -235,6 +236,38 @@ seedRow(vs,'v1',{uid:'m1',role:'manager',kind:'voice',text:'',media:'data:audio/
 let vo=await callW(mk(vs,{chat:async()=>({ok:true,text:'رد الموديل'})}),{data:{messageId:'v1'}});
 ok('voice without transcript gets an honest line',/مش قادر أفرّغه/.test(String(vo.result&&vo.result.text)),vo.result&&vo.result.text);
 eq('no model call for an empty voice',String(vo.result&&vo.result.text).indexOf('رد الموديل'),-1);
+
+// ---- رد صوتي (v268) ----
+const mkVoice=(tts)=>({
+  ...{},
+});
+const vs2=mkStore({'members/m1':{role:'manager',groupIds:['g1']},'groups/g1':{name:'جروب'},'monitorVoicePref/m1':{on:true}});
+seedRow(vs2,'vv1',{uid:'m1',role:'manager',kind:'text',text:'رد عليا بصوت'});
+const w1=createWorker({token:async()=>'t',connect:()=>vs2.db,uid:async()=>'m1',
+  chatFn:async()=>({ok:true,text:'عندك ٣ مجموعات',model:'m'}),
+  ttsFn:async()=>({ok:true,dataUrl:'data:audio/wav;base64,QUJD',sec:3})}).fetch;
+let vo1=await w1(new Request('https://w.example'+PATH,{method:'POST',headers:{Origin:'https://localhost','content-type':'application/json'},body:JSON.stringify({data:{messageId:'vv1'}})}),envW);
+ok('voice reply written',[...vs2.m.entries()].some(([k,v])=>k.startsWith('monitorChat/mon_')&&v.kind==='voice'&&/^data:audio\/wav/.test(v.media||'')));
+ok('voice reply keeps the text',[...vs2.m.entries()].some(([k,v])=>v.kind==='voice'&&/عندك ٣ مجموعات/.test(v.text||'')));
+ok('text reply still written',[...vs2.m.entries()].some(([k,v])=>v.kind==='text'&&/عندك ٣ مجموعات/.test(v.text||'')));
+
+// فشل الصوت: النص بس، من غير رسالة صوتية فاضية
+const vs3=mkStore({'members/m1':{role:'manager',groupIds:['g1']},'groups/g1':{name:'جروب'},'monitorVoicePref/m1':{on:true}});
+seedRow(vs3,'vv2',{uid:'m1',role:'manager',kind:'text',text:'رد صوتي'});
+const w2=createWorker({token:async()=>'t',connect:()=>vs3.db,uid:async()=>'m1',
+  chatFn:async()=>({ok:true,text:'رد نصي',model:'m'}),
+  ttsFn:async()=>({ok:false,error:'http-429'})}).fetch;
+await w2(new Request('https://w.example'+PATH,{method:'POST',headers:{Origin:'https://localhost','content-type':'application/json'},body:JSON.stringify({data:{messageId:'vv2'}})}),envW);
+ok('failed tts writes no voice row',![...vs3.m.entries()].some(([k,v])=>v.kind==='voice'));
+ok('failed tts still leaves the text',[...vs3.m.entries()].some(([k,v])=>v.kind==='text'&&/رد نصي/.test(v.text||'')));
+
+// طلب الصوت بيتخزن كتفضيل
+const vs4=mkStore({'members/m1':{role:'manager',groupIds:['g1']},'groups/g1':{name:'جروب'}});
+seedRow(vs4,'vv3',{uid:'m1',role:'manager',kind:'text',text:'من دلوقتي رد عليا بصوت'});
+const w3=createWorker({token:async()=>'t',connect:()=>vs4.db,uid:async()=>'m1',
+  chatFn:async()=>({ok:true,text:'تمام',model:'m'}),ttsFn:async()=>({ok:true,dataUrl:'data:audio/wav;base64,QUJD',sec:2})}).fetch;
+await w3(new Request('https://w.example'+PATH,{method:'POST',headers:{Origin:'https://localhost','content-type':'application/json'},body:JSON.stringify({data:{messageId:'vv3'}})}),envW);
+eq('voice pref switched on',(vs4.m.get('monitorVoicePref/m1')||{}).on,true);
 
 console.log(`monitor chat worker: ${pass} passed, ${fail} failed`);
 if(fail)process.exitCode=1;

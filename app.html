@@ -2605,7 +2605,7 @@ function monBodyHtml(r){
   if (kind==='photo') return /^data:image\/(?!svg)/i.test(String(r.media||''))
     ? '<img src="'+esc(r.media)+'" alt="صورة" style="max-width:100%;border-radius:10px;display:block">'
     : '<span>صورة مش مدعومة</span>';
-  if (kind==='voice') return r.media ? '<audio controls src="'+esc(r.media)+'" style="width:100%;min-width:180px"></audio>' : '<span>فويس</span>';
+  if (kind==='voice') return r.media ? ('<audio controls src="'+esc(r.media)+'" style="width:100%;min-width:180px"></audio>'+(r.dur?('<div style="font-size:11px;color:#667781;margin-top:2px">'+esc(r.dur)+' ثانية</div>'):'')) : '<span>فويس</span>';
   if (kind==='file') return (r.media && mediaOk && mediaOk(r.media))
     ? '<a href="'+esc(String(r.media).replace(/[\u0000-\u0020]/g,''))+'" download="'+esc(r.fname||'ملف')+'" style="color:inherit;font-weight:700">\u{1F4CE} '+esc(r.fname||'ملف')+'</a>'
     : '<span>\u{1F4CE} '+esc(r.fname||'ملف')+(r.media?' — نوع مش مدعوم':'')+'</span>';
@@ -2636,9 +2636,18 @@ function monListInner(m){
   var stale = m.stale ? '<div style="background:#fff6e6;border:1px solid #e6d5b2;border-radius:10px;padding:7px 10px;font-size:12px;font-weight:700;color:#8a6d1f;margin-bottom:8px">مش متزامن دلوقتي — اللي تحت آخر نسخة محفوظة عندك. '+esc(m.err||'')+'</div>' : '';
   var empty = (!all.length && !m.loading) ? '<div style="text-align:center;color:#8a8a8a;font-size:13px;padding:18px 0">'+(m.status||'مفيش رسايل لسه')+'</div>' : '';
   var older = m.hasOlder===false ? '' : '<div style="text-align:center;margin:8px 0"><button class="btn sm ghost" id="monOlder" style="width:auto;padding:7px 16px"'+(m.loading?' disabled':'')+'>رسايل أقدم</button></div>';
+  // ملاحظات محلية (زي «بجهّز الملف…»): مش رسالة من المراقب، وبتختفي مع إعادة التحميل
+  var files = (m.files||[]).map(function(f, i){
+    return '<div class="mon-file" data-monfile="'+i+'" style="align-self:flex-end;max-width:86%;background:#dcf8c6;border-radius:14px;padding:8px 12px;box-shadow:0 1px 2px rgba(13,79,60,.10);cursor:pointer">'+
+      '<div style="font-size:13px;font-weight:800;color:#0b6b4f">📄 '+esc(f.name)+'</div>'+
+      '<div style="font-size:11.5px;color:#5d6f66;margin-top:2px">'+esc(f.size)+' · اضغط للحفظ أو الإرسال</div></div>';
+  }).join('');
+  var notes = (m.notes||[]).map(function(n){
+    return '<div class="mon-note" style="align-self:center;font-size:11.5px;color:#5d6f66;background:#eef3ef;border:1px solid #dbe6df;border-radius:10px;padding:4px 10px;max-width:90%;text-align:center">'+esc(n.t)+'</div>';
+  }).join('');
   return stale+
     (m.loading&&!all.length?'<div style="text-align:center;color:#8a8a8a;font-size:13px;padding:18px 0">بيحمّل…</div>':'')+
-    older + empty + [monIntroRow()].concat(all).map(monBubbleHtml).join('');
+    older + empty + [monIntroRow()].concat(all).map(monBubbleHtml).join('') + files + notes;
 }
 // رسم الرسايل بس — الشريط وخانة الكتابة مايتبنوش من جديد، فالكتابة والكيبورد مايتقطعوش
 function monPaint(){
@@ -2677,7 +2686,7 @@ function viewMonitorRoom(){
   return '<div class="chatwrap">'+
       '<div class="chathead"><button class="cback" id="backBtn" type="button" title="رجوع">\u2039</button>'+
         '<div class="ctitle">غرفة المراقب</div></div>'+
-      '<div class="msgs" id="monScrollBox" style="display:flex;flex-direction:column;justify-content:flex-end"><div id="monChatList" role="log" aria-live="polite" style="display:flex;flex-direction:column;gap:8px;justify-content:flex-end;min-height:100%">'+monListInner(m)+'</div></div>'+
+      '<div class="msgs" id="monScrollBox" style="overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column"><div id="monChatList" role="log" aria-live="polite" style="display:flex;flex-direction:column;gap:8px;margin-top:auto;padding-bottom:6px">'+monListInner(m)+'</div></div>'+
       '<div class="chatfoot">'+status+migrate+composer+'</div>'+
     '</div>';
 }
@@ -2767,7 +2776,7 @@ function monSend(kind, payload, done){
     }
     local.err=''; local.id=r.id||('local-'+local.ts); local.ts=Number(r.ts)||local.ts;
     m.rows=(m.rows||[]).concat([{id:local.id, uid:local.uid, role:S.role, name:'', kind:kind,
-      text:local.text, media:local.media, fname:local.fname, ts:local.ts, seen:[local.uid]}]);
+      text:local.text, media:local.media, fname:local.fname, dur:local.dur, ts:local.ts, seen:[local.uid]}]);
     m.pending=(m.pending||[]).filter(function(p){
       if (p===local) return false;
       // فقاعة فاشلة بنفس النص/الملف؟ خلاص، الرسالة وصلت — مش منطقي تفضل معلّمة «مبعتتش»
@@ -2823,16 +2832,21 @@ function monMic(){
           MONREC.rec=null; MONREC.chunks=[];
           var dataUrl='data:'+mime+';base64,'+b64;
           monSend('voice',{media:dataUrl, dur:sec, text:String(txt||''), skipAsk:!heard}, function(ok){
-            if (!ok) return;
+            if (!ok){ toast('الصوت ما اتبعتش — الفقاعة فيها «إرسال تاني»'); return }
             if (!heard) toast('الصوت اتحفظ بس مش قادر أفرّغه — اكتب اللي قلته وأنا أرد');
           });
         };
+        // حارس زمني: لو التفريغ علّق، المقطع بيتبعت زي ما هو (صوت من غير نص) بدل ما يعلق للأبد
+        var sent=false;
+        var once=function(txt, heard){ if(sent) return; sent=true; send(txt, heard) };
+        var wd=setTimeout(function(){ once('', false) }, 20000);
         try{
           transcribeBlob(blob, function(txt){
+            clearTimeout(wd);
             var t=String(txt||'').trim();
-            send(t, !!t);
-          }, function(){ send('', false) });
-        }catch(e){ send('', false) }
+            once(t, !!t);
+          }, function(){ clearTimeout(wd); once('', false) });
+        }catch(e){ clearTimeout(wd); once('', false) }
       };
       fr.onerror=function(){ toast('مش قادر أقرا التسجيل'); if(m){m.thinking=false;render()} };
       fr.readAsDataURL(blob);
@@ -2844,6 +2858,13 @@ function sendMonitorText(){
   var m=MON_ROOM, input=$('monChatText'); if(!m||!input) return;
   var text=String(input.value||'').trimEnd(); if(!text.trim()) return;
   if (m.busy) return;
+  // «فين الملف» بعد طلب تصدير: بنعيد تجهيز نفس الملف، مش بنسأل الموديل عن حاجة مش عنده
+  if (/^(فين|فىن)\s*(ال)?ملف|الملف\s*(فين|فىن)|مفيش\s*ملف|مفيش\s*حاجه\s*وصلت/i.test(text.trim())){
+    var last=m.lastExport;
+    if (last) { monExportFile(last); return }
+    monNote('مفيش ملف جاهز دلوقتي. اطلب «هات سجل اليوم في ملف» وأنا أجهزه.');
+    return;
+  }
   // الخانة بتتفضى بعد نجاح الإرسال بس: قبل كده النص بيفضل مكانه لو الإرسال فشل
   monSend('text',{text:text},function(ok){
     if (!ok || MON_ROOM!==m || S.view!=='monitorRoom') return;
@@ -2957,39 +2978,110 @@ function monExportHtml(p){
   out.push('</body></html>');
   return out.join('');
 }
-/* بيفتح ورقة الطباعة (منها «حفظ كـ PDF»)، ولو مش متاح بيشارك الملف زي ما هو */
-function monExportFile(p){
-  var html = monExportHtml(p);
-  var name = 'سجل-'+String((p&&p.from)||'')+((p&&p.to&&p.to!==p.from)?('-'+p.to):'')+'.pdf';
-  var frame = null;
-  try{
-    frame = document.createElement('iframe');
-    frame.style.position='fixed'; frame.style.right='-10000px'; frame.style.width='800px'; frame.style.height='1000px';
-    document.body.appendChild(frame);
-    var d = frame.contentWindow.document;
-    d.open(); d.write(html); d.close();
-    setTimeout(function(){
-      var ok = false;
-      try{ frame.contentWindow.focus(); frame.contentWindow.print(); ok = true }catch(e){}
-      setTimeout(function(){ try{ frame.parentNode.removeChild(frame) }catch(e){} }, 1500);
-      if (!ok) monExportShare(html, name);
-    }, 400);
-    return 'print';
-  }catch(e){
-    try{ if (frame && frame.parentNode) frame.parentNode.removeChild(frame) }catch(_){}
-    monExportShare(html, name);
-    return 'share';
-  }
+/* ملف السجل: بيتعمل PDF حقيقي في الجهاز من الحمولة اللي رجعت من السجلات.
+   html2canvas + jsPDF (الاتنين محليين جوه التطبيق) — من غير نت.
+   مفيش ملف = مفيش كلام بيقول إن فيه ملف. */
+function monExportLabel(p){
+  if (!p) return '';
+  return (p.kind==='range') ? ('من '+p.from+' إلى '+p.to) : ('يوم '+p.from);
 }
-function monExportShare(html, name){
-  // لو ورقة الطباعة مش متاحة، بنقول له صريح إن اللي بياخده صفحة مش PDF — مش بنسمّيه PDF وهو مش PDF
-  try{
-    toast('الطباعة مش متاحة على الجهاز ده — بعتلك الملف كصفحة HTML، مش PDF. افتحه واطبعه PDF من المتصفح.');
-  }catch(e){}
-  try{
-    var blob = new Blob([html], {type:'text/html;charset=utf-8'});
-    shareFile(blob, name.replace(/\.pdf$/,'.html'), 'text/html');
-  }catch(e){}
+function monExportBodyHtml(p){
+  var days=(p.days||[]).slice().sort(), one=days.length===1;
+  var esc2=function(x){ return String(x==null?'':x).replace(/[&<>"']/g,function(c){return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]}) };
+  var st=function(s){ return s==='ontime'?'في الوقت':(s==='late'?'متأخر':'—') };
+  var h=[];
+  h.push('<div style="direction:rtl;font-family:Tahoma,Arial,sans-serif;color:#22302a;background:#fff;padding:18px;width:794px">');
+  h.push('<div style="font-size:20px;font-weight:800;color:#1b6b4a">سجل تسجيل الصلوات — '+esc2(monExportLabel(p))+'</div>');
+  h.push('<div style="font-size:12px;color:#6b7d74;margin:4px 0 12px">عدد المجموعات: '+((p.totals&&p.totals.groups)||0)+' · الأطفال: '+((p.totals&&p.totals.kids)||0)+' · المشرفين: '+((p.totals&&p.totals.supervisors)||0)+' · إجمالي التسجيلات: '+((p.totals&&p.totals.rows)||0)+'</div>');
+  (p.groups||[]).forEach(function(g){
+    h.push('<div style="border:1px solid #dfe7e2;border-radius:10px;padding:10px;margin-bottom:12px">');
+    h.push('<div style="font-size:15px;font-weight:800;color:#1b6b4a">'+esc2(g.name)+'</div>');
+    h.push('<div style="font-size:11.5px;color:#6b7d74;margin:2px 0 8px">أطفال: '+((g.counts&&g.counts.kids)||0)+' · مشرفين: '+((g.counts&&g.counts.supervisors)||0)+' · مديرين: '+((g.counts&&g.counts.managers)||0)+((g.supervisors&&g.supervisors.length)?(' · المشرفين: '+esc2(g.supervisors.join('، '))):'')+'</div>');
+    if (!g.kids||!g.kids.length){ h.push('<div style="font-size:12px;color:#6b7d74">مفيش أطفال في المجموعة.</div></div>'); return }
+    h.push('<table style="width:100%;border-collapse:collapse;font-size:11.5px"><tr>');
+    h.push('<th style="border:1px solid #e6ece9;background:#f3f7f5;padding:5px">الطفل</th>');
+    if (one){ MON_PRAYERS.forEach(function(pp){ h.push('<th style="border:1px solid #e6ece9;background:#f3f7f5;padding:5px">'+pp[1]+'</th>') }); h.push('<th style="border:1px solid #e6ece9;background:#f3f7f5;padding:5px">المجموع</th>') }
+    else { h.push('<th style="border:1px solid #e6ece9;background:#f3f7f5;padding:5px">عدد التسجيلات</th>') }
+    h.push('</tr>');
+    (g.kids||[]).forEach(function(k){
+      h.push('<tr><td style="border:1px solid #e6ece9;padding:5px;text-align:right;font-weight:700">'+esc2(k.name)+'</td>');
+      if (one){
+        var cells=(k.perDay&&k.perDay[days[0]])||{};
+        MON_PRAYERS.forEach(function(pp){
+          var c=cells[pp[0]];
+          if (!c){ h.push('<td style="border:1px solid #e6ece9;padding:5px;text-align:center;color:#9aa8a1">—</td>'); return }
+          h.push('<td style="border:1px solid #e6ece9;padding:5px;text-align:center;color:'+(c.status==='late'?'#b8860b':'#1b6b4a')+'">'+st(c.status)+(c.time?('<br><span style="font-size:10px">'+esc2(c.time)+'</span>'):'')+'</td>');
+        });
+        h.push('<td style="border:1px solid #e6ece9;padding:5px;text-align:center;font-weight:800">'+esc2(k.total)+'/5</td>');
+      } else {
+        h.push('<td style="border:1px solid #e6ece9;padding:5px;text-align:center;font-weight:800">'+esc2(k.total)+'</td>');
+      }
+      h.push('</tr>');
+    });
+    h.push('</table><div style="font-size:12px;margin-top:6px">إجمالي المجموعة: '+esc2(g.total)+' تسجيل من '+esc2(g.activeKids)+' طفل.</div></div>');
+  });
+  h.push('<div style="font-size:11px;color:#6b7d74;margin-top:8px">اتعمل من بيانات التطبيق مباشرة — '+esc2(new Date().toLocaleString('ar-EG'))+'</div>');
+  h.push('</div>');
+  return h.join('');
+}
+function monExportPdf(p){
+  return ensurePdfLibs().then(function(){
+    var wrap=document.createElement('div');
+    wrap.setAttribute('dir','rtl');
+    wrap.style.cssText='position:fixed;left:-20000px;top:0;background:#fff';
+    wrap.innerHTML=monExportBodyHtml(p);
+    document.body.appendChild(wrap);
+    var kill=function(){ try{ if(wrap.parentNode) wrap.parentNode.removeChild(wrap) }catch(e){} };
+    return window.html2canvas(wrap,{scale:2,backgroundColor:'#ffffff',logging:false})
+      .then(function(cv){
+        var pdf=new window.jspdf.jsPDF('p','pt','a4');
+        var pw=pdf.internal.pageSize.getWidth(), ph=pdf.internal.pageSize.getHeight();
+        var imgH=cv.height*pw/cv.width, data=cv.toDataURL('image/jpeg',0.92);
+        var y=0, left=imgH;
+        while (left>0){
+          if (y) pdf.addPage();
+          pdf.addImage(data,'JPEG',0,-y,pw,imgH);
+          y+=ph; left-=ph;
+        }
+        kill();
+        return pdf.output('blob');
+      },function(e){ kill(); throw e });
+  });
+}
+/* ملاحظة محلية في الغرفة: مش رسالة من المراقب، ومش بتتبعت للسيرفر */
+function monNote(text){
+  var m=MON_ROOM; if(!m) return;
+  m.notes=(m.notes||[]).concat([{t:String(text||''), ts:Date.now()}]).slice(-4);
+  if(!monPaint()) render();
+}
+function monExportFile(p){
+  if (!p) { monNote('مفيش ملف جاهز. اطلب «هات سجل اليوم في ملف» وأنا أجهزه.'); return }
+  var label=monExportLabel(p);
+  var rows=(p.totals&&p.totals.rows)||0;
+  if (!rows){
+    // مفيش تسجيلات: مفيش ملف، والكلام بيقول الحقيقة
+    monNote('مفيش أي تسجيل في '+label+'، فمفيش ملف أعمله. لو عايز ملف فاضي بالمجموعات قول «ملف فاضي».');
+    MON_ROOM.lastExport=p; MON_ROOM.lastExportEmpty=true;
+    return;
+  }
+  MON_ROOM.lastExport=p; MON_ROOM.lastExportEmpty=false;
+  monNote('بجهّز ملف '+label+'…');
+  monExportPdf(p).then(function(blob){
+    var name='سجل-'+String(p.from||'')+((p.to&&p.to!==p.from)?('-'+p.to):'')+'.pdf';
+    // الملف بيظهر في الغرفة كفقاعة ملف، ومنها يفتحه أو يبعته — مش بيضيع لو المشاركة اتلغت
+    try{
+      MON_ROOM.files=(MON_ROOM.files||[]).concat([{name:name, size:Math.round(blob.size/1024)+' كيلو', blob:blob, ts:Date.now()}]).slice(-5);
+      if(!monPaint()) render();
+    }catch(e){}
+    return shareFile(blob, name, 'application/pdf').then(function(how){
+      if (how==='shared') monNote('الملف جاهز — اختار واتساب أو إيميل أو احفظه.');
+      else if (how==='cancelled') monNote('اتلغى إرسال الملف.');
+      else monNote('الملف اتحفظ على الجهاز.');
+    });
+  }).catch(function(e){
+    // فشل حقيقي: بنقول إن مفيش ملف، ومش بنوعد بحاجة
+    monNote('مقدرتش أجهّز الملف، ومفيش ملف اتبعت. جرّب تاني.');
+  });
 }
 function monAskMonitor(messageId){
   if (!messageId || !/^[A-Za-z0-9_-]{1,128}$/.test(String(messageId))) return;
@@ -3876,6 +3968,11 @@ document.addEventListener('click', function(e){
   if (t.id==='monOlder'){ monOlder(); return }
   if (t.id==='monMigrate'){ monMigrate(); return }
   if (t.dataset && t.dataset.monRetry){ monRetry(t.dataset.monRetry); return }
+  if (t.dataset && t.dataset.monfile!=null){
+    var mf=(MON_ROOM&&MON_ROOM.files||[])[Number(t.dataset.monfile)];
+    if (mf&&mf.blob){ try{ shareFile(mf.blob, mf.name, 'application/pdf') }catch(e){} }
+    return;
+  }
   if (t.id==='openGroups'){ S.view='groups'; render(); return }
   if (t.id==='openTeam'){ S.view='team'; render(); return }
   if (t.id==='openManagers'){ openManagers(); return }
@@ -6145,9 +6242,9 @@ function loadScriptOnce(src){
 }
 function ensurePdfLibs(){
   var a = window.html2canvas ? Promise.resolve(true)
-        : loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
+        : loadScriptOnce('html2canvas.min.js').catch(function(){ return loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js') });
   var b = (window.jspdf && window.jspdf.jsPDF) ? Promise.resolve(true)
-        : loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+        : loadScriptOnce('jspdf.umd.min.js').catch(function(){ return loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js') });
   return Promise.all([a, b]);
 }
 var PDF_W = 794, PDF_H = 1123, PDF_ROWS = 26;

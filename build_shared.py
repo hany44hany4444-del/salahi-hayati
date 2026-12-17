@@ -13,7 +13,9 @@ head = (
  '<script src="localdb.js?v=' + VER + '"></script>\n'
  '<script src="sheet-file.js?v=' + VER + '"></script>\n'
  '<script src="sheet-settings.js?v=' + VER + '"></script>\n'
- '<script src="monitor-replies.js?v=' + VER + '"></script>\n' '<script src="cloud.js?v=' + VER + '"></script>\n'
+ '<script src="monitor-replies.js?v=' + VER + '"></script>\n' '<script src="html2canvas.min.js?v=' + VER + '"></script>\n'
+ '<script src="jspdf.umd.min.js?v=' + VER + '"></script>\n'
+ '<script src="cloud.js?v=' + VER + '"></script>\n'
  '<script src="notify.js?v=' + VER + '"></script>\n'
 )
 # روابط الخدمات الحيّة: بتتحقن قبل cloud.js من ملفات نصية واحدة لكل خدمة.
