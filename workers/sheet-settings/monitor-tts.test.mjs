@@ -53,5 +53,11 @@ ok('بلاش still turns it off',voiceOff('بلاش رد صوتي')===true);
 ok('mask keeps a 3-letter name next to a preposition',/و#2|و #2/.test(maskNames('أحمد وبلال',[{label:'#1',name:'أحمد'},{label:'#2',name:'بلال'}])),maskNames('أحمد وبلال',[{label:'#1',name:'أحمد'},{label:'#2',name:'بلال'}]));
 ok('mask does not touch على',maskNames('على فكرة',[{label:'#2',name:'علي'}])==='على فكرة');
 
+ok('glued و before بلاش still turns it off',voiceOff('وبلاش رد صوتي')===true);
+ok('glued ف before بطّل still turns it off',voiceOff('فبطّل صوت')===true);
+ok('3-letter name with a prefix is masked',maskNames('وعلي وللعلي',[{label:'#2',name:'علي'}])==='و#2 ولل#2',maskNames('وعلي وللعلي',[{label:'#2',name:'علي'}]));
+ok('group names are masked too',maskNames('جروب ١١ سنة فيها أحمد',[{label:'#1',name:'أحمد'}],[{label:'G1',name:'جروب ١١ سنة'}])==='G1 فيها #1',maskNames('جروب ١١ سنة فيها أحمد',[{label:'#1',name:'أحمد'}],[{label:'G1',name:'جروب ١١ سنة'}]));
+ok('short group name masked',maskNames('فريق النور صلى',[],[{label:'G2',name:'النور'}])==='فريق G2 صلى',maskNames('فريق النور صلى',[],[{label:'G2',name:'النور'}]));
+
 console.log(pass+' pass, '+fail+' fail');
 if(fail)process.exit(1);

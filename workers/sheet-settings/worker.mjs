@@ -524,27 +524,13 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
             }catch(_){ ttsText='' }
             if(!ttsText||!ttsText.trim()) return;
             const qPath='monitorVoiceQuota/'+sub+'_'+cairo.day;
-            let slot='err', tellNow=false;
-            try{
-              await db.runTransaction(async tx=>{
-                slot='err'; tellNow=false;
-                const snap=await tx.get(db.doc(qPath));
-                const q=(snap.exists&&(snap.data()||{}))||{};
-                const n=Number(q.n||0)||0;
-                if(n>=VOICE_DAY_CAP){
-                  if(q.told!==true){ tx.set(db.doc(qPath),{n:n,told:true,day:cairo.day}); tellNow=true }
-                  slot='cap';
-                  return;
-                }
-                tx.set(db.doc(qPath),{n:n+1,told:q.told===true,day:cairo.day});
-                slot='ok';
-              });
-            }catch(e){
-              slot='err';
-              try{console.log('monitorVoiceQuotaErr', String((e&&e.message)||e).slice(0,60))}catch(_){}
-            }
-            if(slot==='cap'){
-              if(tellNow){
+            // السقف: بنقرأ ونقارن، والزيادة بتحصل **بعد** ما الصف الصوتي يتكتب.
+            // كده لو الـworker اتقتل وسط النداء، مفيش حصة بتتحرق على صوت ما اتبعتش.
+            let qn=0, qTold=false;
+            try{ const qd=await db.doc(qPath).get(); const q=(qd&&qd.exists)?(qd.data()||{}):{}; qn=Number(q.n||0)||0; qTold=q.told===true }catch(_){}
+            if(qn>=VOICE_DAY_CAP){
+              if(!qTold){
+                try{ await db.doc(qPath).set({n:qn,told:true,day:cairo.day}) }catch(_){}
                 try{
                   const nid='mon_'+crypto.randomUUID().replace(/-/g,'').slice(0,20); const nts=Date.now();
                   await db.doc('monitorChat/'+nid).set({uid:'monitor',role:'monitor',bot:true,verified:true,source:'worker',name:'المراقب',kind:'text',text:'الرد الصوتي مش متاح النهاردة (خلص حد الاستخدام المجاني). الردود هتيجي مكتوبة لحد بكره.',media:'',fname:'',ts:nts,createdAt:nts,seen:[],replyTo:p.messageId,forUid:sub,model:''});
@@ -552,7 +538,6 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
               }
               return;
             }
-            if(slot!=='ok') return;
             let delivered=false;
             try{
               const sp=await ttsFn({text:ttsText,key:env.GEMINI_API_KEY});
@@ -568,14 +553,14 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
             }catch(e){
               try{console.log('monitorTtsErr', String((e&&e.message)||e).slice(0,80))}catch(_){}
             }
-            if(!delivered){
-              // فشل النداء أو كتابة الصف مش استهلاك: بنرجّع الحجز
+            if(delivered){
+              // بنزوّد بعد التسليم بس
               try{
                 await db.runTransaction(async tx=>{
                   const snap=await tx.get(db.doc(qPath));
                   const q=(snap.exists&&(snap.data()||{}))||{};
-                  const n=Math.max(0,(Number(q.n||0)||0)-1);
-                  tx.set(db.doc(qPath),{n:n,told:q.told===true,day:cairo.day});
+                  const n=Number(q.n||0)||0;
+                  tx.set(db.doc(qPath),{n:n+1,told:q.told===true,day:cairo.day});
                 });
               }catch(_){}
             }
