@@ -285,7 +285,8 @@ ok('tts got the reply text',/أحمد سجل/.test(sentToTts));
 
 // السقف اليومي: بعد ما يخلص، مفيش صوت ورسالة واحدة بتقول ليه
 const vs6=mkStore({'members/m1':{role:'manager',groupIds:['g1']},'groups/g1':{name:'جروب'},'monitorVoicePref/m1':{on:true}});
-const qk='monitorVoiceQuota/m1_'+new Date().toISOString().slice(0,10);
+const cairoDay=(()=>{const p=new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const g=t=>p.find(x=>x.type===t).value;return g('year')+'-'+g('month')+'-'+g('day')})();
+const qk='monitorVoiceQuota/m1_'+cairoDay;
 vs6.m.set(qk,{n:20,told:false});
 seedRow(vs6,'vv5',{uid:'m1',role:'manager',kind:'text',text:'رد صوتي'});
 let ttsCalled=false;
@@ -295,6 +296,34 @@ const w5=createWorker({token:async()=>'t',connect:()=>vs6.db,uid:async()=>'m1',
 await w5(new Request('https://w.example'+PATH,{method:'POST',headers:{Origin:'https://localhost','content-type':'application/json'},body:JSON.stringify({data:{messageId:'vv5'}})}),envW);
 ok('no tts when cap is used up',!ttsCalled);
 ok('one plain message about the cap',[...vs6.m.entries()].some(([k,v])=>v.kind==='text'&&/مش متاح النهاردة/.test(v.text||'')));
+// رسالة تانية والسقف خلص: مفيش رسالة تنبيه تانية
+seedRow(vs6,'vv6',{uid:'m1',role:'manager',kind:'text',text:'رد صوتي تاني'});
+await w5(new Request('https://w.example'+PATH,{method:'POST',headers:{Origin:'https://localhost','content-type':'application/json'},body:JSON.stringify({data:{messageId:'vv6'}})}),envW);
+eq('cap notice only once',[...vs6.m.entries()].filter(([k,v])=>v.kind==='text'&&/مش متاح النهاردة/.test(v.text||'')).length,1);
+
+// فشل الصوت ما بيحرقش السقف
+const vs7=mkStore({'members/m1':{role:'manager',groupIds:['g1']},'groups/g1':{name:'جروب'},'monitorVoicePref/m1':{on:true}});
+seedRow(vs7,'vv7',{uid:'m1',role:'manager',kind:'text',text:'رد صوتي'});
+const w6=createWorker({token:async()=>'t',connect:()=>vs7.db,uid:async()=>'m1',
+  chatFn:async()=>({ok:true,text:'رد',model:'m'}),ttsFn:async()=>({ok:false,error:'http-429'})}).fetch;
+await w6(new Request('https://w.example'+PATH,{method:'POST',headers:{Origin:'https://localhost','content-type':'application/json'},body:JSON.stringify({data:{messageId:'vv7'}})}),envW);
+const q7=vs7.m.get('monitorVoiceQuota/m1_'+cairoDay)||{};
+eq('failed tts refunds the quota',Number(q7.n||0),0);
+
+// ---- v269: الاسم الحقيقي ما بيروحش لجوجل في مسار الصوت ----
+const vs8=mkStore({'members/m1':{role:'manager',groupIds:['g1']},'groups/g1':{name:'جروب ١١ سنة'},
+  'groups/g1/children/c1':{name:'أحمد',uid:'u1'},
+  'groups/g1/log/r1':{date:'2026-12-17',childId:'c1',uid:'u1',prayer:'fajr',time:'05:20',status:'ontime'},
+  'monitorVoicePref/m1':{on:true}});
+seedRow(vs8,'vv8',{uid:'m1',role:'manager',kind:'text',text:'مين صلى النهاردة؟ رد صوتي'});
+let ttsIn='';
+const w8=createWorker({token:async()=>'t',connect:()=>vs8.db,uid:async()=>'m1',
+  chatFn:async()=>({ok:true,text:'#1 صلى الفجر في الوقت',model:'m'}),
+  ttsFn:async({text})=>{ ttsIn=text; return {ok:true,dataUrl:'data:audio/wav;base64,QUJD',sec:2} } }).fetch;
+await w8(new Request('https://w.example'+PATH,{method:'POST',headers:{Origin:'https://localhost','content-type':'application/json'},body:JSON.stringify({data:{messageId:'vv8'}})}),envW);
+ok('tts text has no real child name',ttsIn.indexOf('أحمد')<0,ttsIn);
+ok('tts text keeps the label',/#1/.test(ttsIn),ttsIn);
+ok('bubble text has the real name',[...vs8.m.entries()].some(([k,v])=>v.kind==='voice'&&/أحمد/.test(v.text||'')));
 
 console.log(`monitor chat worker: ${pass} passed, ${fail} failed`);
 if(fail)process.exitCode=1;
