@@ -3705,7 +3705,7 @@
 
   /* ===== شات غرفة المراقب ===== */
   var MON_CHAT_LIMIT = 100, MON_TEXT_MAX = 2000, MON_MEDIA_MAX = 900000;
-  var MON_KINDS = {text:1, photo:1, file:1};
+  var MON_KINDS = {text:1, photo:1, file:1, voice:1};
   function monChatCol(){ return db.collection('monitorChat') }
   function monRow(d){
     var v=d.data()||{};
@@ -3780,7 +3780,8 @@
         current();
         var out=(j&&j.result)||{};
         if (!out.ok) return {ok:false,error:out.error==='rate-limited'?'المراقب رد على الرسالة دي كفاية':'المراقب مش قادر يرد دلوقتي'};
-        return {ok:true,text:out.text||''};
+        // v268: طلب ملف بيرجع حمولة جاهزة من السجلات، والتطبيق هو اللي بيعمل الملف
+        return {ok:true,text:out.text||'',export:(out&&out.export)||null};
       });
     }).catch(function(e){ return {ok:false,error:(e&&e.message==='monitor-unavailable')?'خدمة المراقب مش متاحة دلوقتي':'المراقب مش قادر يرد دلوقتي'} });
   };

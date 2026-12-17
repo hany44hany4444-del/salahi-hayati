@@ -544,6 +544,68 @@ export async function loadScope({db, member, today, plan, log}) {
   return {groups, kids: labels.list, labels, days, rowsByDay, kidsByGroup, peopleByGroup, facts, reads, truncated};
 }
 
+/* طلب ملف: «هات سجل اليوم في ملف بي دي اف» — ده طلب قراءة/تصدير، مش سؤال للموديل. */
+export function isExportRequest(text) {
+  const t = normAr(text);
+  if (!t) return false;
+  const fileWord = /(ملف|فايل|بي\s*دي\s*اف|pdf|اكسل|excel|csv|شيت)/i.test(t);
+  const verb = /(هات|عاوز|عايز|ابعت|نزل|نزل|حمل|حمل|اعمل|طلع|صدّر|صدر|شارك)/.test(t);
+  return fileWord && (verb || /(سجل|تقرير|بيان|كشف)/.test(t));
+}
+
+/* حمولة التصدير: نفس القراءة المحصورة، بس بشكل جاهز للعرض في ملف.
+   الأسماء هنا أسماء حقيقية لأن الملف للمدير نفسه (مش للموديل). */
+export async function buildExport({db, member, today, plan}) {
+  const scope = await loadScope({db:db, member:member, today:today, plan:plan});
+  const days = (scope.days || []).slice().sort();
+  const groups = (scope.groups || []).map(g => {
+    const kids = (scope.kidsByGroup || {})[g.id] || [];
+    const people = (scope.peopleByGroup || {})[g.id] || [];
+    const sup = people.filter(p => p.role === 'supervisor');
+    const man = people.filter(p => p.role === 'manager');
+    const rows = [];
+    let groupTotal = 0, groupKids = 0;
+    kids.forEach(k => {
+      const per = {};
+      let total = 0;
+      days.forEach(day => {
+        const dayRows = (((scope.rowsByDay || {})[day] || {})[g.id] || [])
+          .filter(r => (r.childId && r.childId === k.id) || (!r.childId && k.uid && r.uid === k.uid));
+        const cells = {};
+        dayRows.forEach(r => { if (String(r.status || '') === 'missed') return; cells[r.prayer] = {status: String(r.status || ''), time: String(r.time || '')}; total += 1; });
+        per[day] = cells;
+      });
+      if (total) groupKids += 1;
+      groupTotal += total;
+      rows.push({name: String(k.name || ''), total: total, perDay: per});
+    });
+    return {
+      name: String(g.name || ''),
+      counts: {kids: kids.length, supervisors: sup.length, managers: man.length},
+      supervisors: sup.map(p => String(p.name || '')),
+      managers: man.map(p => String(p.name || '')),
+      kids: rows,
+      total: groupTotal,
+      activeKids: groupKids
+    };
+  });
+  return {
+    kind: days.length > 1 ? 'range' : 'day',
+    from: days[0] || today,
+    to: days[days.length - 1] || today,
+    days: days,
+    prayers: PKEYS.slice(),
+    groups: groups,
+    totals: {
+      groups: groups.length,
+      kids: groups.reduce((n, g) => n + g.counts.kids, 0),
+      supervisors: groups.reduce((n, g) => n + g.counts.supervisors, 0),
+      managers: groups.reduce((n, g) => n + g.counts.managers, 0),
+      rows: groups.reduce((n, g) => n + g.total, 0)
+    }
+  };
+}
+
 /* أسئلة السجل: إيه اللي اتبعت أو اتغير، لمين، وامتى. */
 export function isAuditQuestion(text) {
   return /ايه\s+اللي\s+اتبعت|إيه\s+اللي\s+اتبعت|اتبعت\s+ايه|اتبعت\s+إيه|السجل|اللوج|آخر\s+تعديل|اخر\s+تعديل|عملت\s+ايه|عملت\s+إيه/i.test(String(text || ''));
@@ -557,7 +619,7 @@ export async function readAudit(db, uid) {
 }
 
 export function renderAudit(items) {
-  if (!items || !items.length) return 'مفيش أي تعديل أو إرسال مسجل من هنا لسه.';
+  if (!items || !items.length) return 'مفيش إجراءات مسجلة من الغرفة لحد دلوقتي (تعديلات وإشعارات). لو قصدك سجل تسجيل الصلوات، قول «سجل اليوم» وأنا أعمله ملف.';
   const lines = ['آخر اللي اتعمل من الغرفة:'];
   items.forEach(it => {
     const when = new Date(Number(it.at || 0)).toLocaleString('ar-EG', {timeZone: 'Africa/Cairo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false});

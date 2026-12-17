@@ -205,5 +205,36 @@ co=await callC(mk(cs,{uidv:'c1'}),{data:{groupId:'g1',messageId:'msgA'}});
 eq('unsafe rule never reaches the child',[co.status,co.result&&co.result.skipped],[200,'rule-refused']);
 eq('nothing written for unsafe rule',[...cs.m.keys()].filter(k=>k.startsWith('groups/g1/chat/chr_')).length,0);
 
+// ---- طلب ملف (v268): الملف بيتعمل من السجلات، والرفض بيتصلّح ----
+const mkExpStore=()=>mkStore({'members/m1':{role:'manager',groupIds:['g1']},'groups/g1':{name:'جروب ١١ سنة'},
+  'groups/g1/children/c1':{name:'أحمد',uid:'u1'},
+  'groups/g1/people/p1':{name:'هاني',role:'supervisor'},
+  'groups/g1/log/r1':{date:'2026-12-17',childId:'c1',uid:'u1',prayer:'fajr',time:'05:20',status:'ontime'}});
+let es=mkExpStore();
+seedRow(es,'e1',{uid:'m1',role:'manager',kind:'text',text:'عاوز السجل في ملف بي دي اف'});
+let eo=await callW(mk(es,{chat:async()=>({ok:true,text:'x'})}),{data:{messageId:'e1'}});
+ok('export request answers with a file payload',!!(eo.result&&eo.result.export),eo.result&&eo.result.text);
+const ex=eo.result&&eo.result.export;
+eq('export day',ex&&ex.from,'2026-12-17');
+eq('export has the real group name',ex&&ex.groups[0].name,'جروب ١١ سنة');
+eq('export counts supervisors',ex&&ex.groups[0].counts.supervisors,1);
+eq('export carries the child row',ex&&ex.groups[0].kids[0].name,'أحمد');
+eq('export total rows',ex&&ex.totals.rows,1);
+ok('export reply states it made a file',/جهزتلك ملف/.test(String(eo.result&&eo.result.text)));
+
+// الرفض بيتصلّح: الحقائق موجودة والموديل قال «البيانات دي مش عندي»
+const rs3=mkExpStore();
+seedRow(rs3,'r9',{uid:'m1',role:'manager',kind:'text',text:'مين سجل النهاردة'});
+let ro9=await callW(mk(rs3,{chat:async()=>({ok:true,text:'البيانات دي مش عندي'})}),{data:{messageId:'r9'}});
+ok('refusal replaced with the real report',!/البيانات دي مش عندي/.test(String(ro9.result&&ro9.result.text)),ro9.result&&ro9.result.text);
+ok('report names the group',/جروب ١١ سنة/.test(String(ro9.result&&ro9.result.text)));
+
+// ---- فويس من غير تفريغ: الحقيقة بدل سؤال فاضي ----
+const vs=mkStore({'members/m1':{role:'manager',groupIds:['g1']},'groups/g1':{name:'جروب'}});
+seedRow(vs,'v1',{uid:'m1',role:'manager',kind:'voice',text:'',media:'data:audio/webm;base64,AAA'});
+let vo=await callW(mk(vs,{chat:async()=>({ok:true,text:'رد الموديل'})}),{data:{messageId:'v1'}});
+ok('voice without transcript gets an honest line',/مش قادر أفرّغه/.test(String(vo.result&&vo.result.text)),vo.result&&vo.result.text);
+eq('no model call for an empty voice',String(vo.result&&vo.result.text).indexOf('رد الموديل'),-1);
+
 console.log(`monitor chat worker: ${pass} passed, ${fail} failed`);
 if(fail)process.exitCode=1;

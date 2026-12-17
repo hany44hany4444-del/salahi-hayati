@@ -559,23 +559,23 @@
 <div class="sheet" id="sheet"><div class="sheet-in" id="sheetIn"></div></div>
 <div class="toast" id="toast"></div>
 
-<meta name="app-source" content="sha256-84d3519e745e28ea22f8f35cd62d1b72d311482d6d3ce6f5cc8e9d0a37ffdce1">
+<meta name="app-source" content="sha256-1dd0c3bbf83c90247a69132919a77b6193b09856496207ee5ab1b4372c864987">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="267">
-<script>window.APP_VERSION="267";</script>
-<script src="fb-sdk-10.12.2.min.js?v=267"></script>
+<meta name="app-version" content="268">
+<script>window.APP_VERSION="268";</script>
+<script src="fb-sdk-10.12.2.min.js?v=268"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=267"></script>
-<script src="sheet-file.js?v=267"></script>
-<script src="sheet-settings.js?v=267"></script>
-<script src="monitor-replies.js?v=267"></script>
+<script src="localdb.js?v=268"></script>
+<script src="sheet-file.js?v=268"></script>
+<script src="sheet-settings.js?v=268"></script>
+<script src="monitor-replies.js?v=268"></script>
 <script>window.ESA_FEED_URL="https://salahi-prayer-feed.hany44hany4444.workers.dev/esa-prayer-times.json";</script>
 <script>window.MONITOR_ROOM_ENDPOINT="https://salahi-monitor-room.hany44hany4444.workers.dev";</script>
 <script>window.SHEET_SETTINGS_ENDPOINT="https://salahi-sheet-settings.hany44hany4444.workers.dev";</script>
-<script src="cloud.js?v=267"></script>
-<script src="notify.js?v=267"></script>
+<script src="cloud.js?v=268"></script>
+<script src="notify.js?v=268"></script>
 <script>
 /* المعالج الوحيد لـ unhandledrejection تحت — كان فيه اتنين بيرسموا حاجتين مختلفين */
 
@@ -2683,6 +2683,7 @@ function viewMonitorRoom(){
       '<label class="wa-attach" title="ملف" aria-label="ملف">'+WA_SVG.clip+'<input id="monFile" type="file" style="display:none"></label>'+
       '<div class="wa-pill">'+
         '<button class="wa-in" id="monEmojiBtn" type="button" title="إيموجي" aria-label="إيموجي">'+WA_SVG.smile+'</button>'+
+        '<button class="wa-in" id="monMicBtn" type="button" title="تسجيل صوتي" aria-label="تسجيل صوتي">'+WA_SVG.mic+'</button>'+
         '<textarea id="monChatText" rows="1" maxlength="2000" aria-label="رسالة" placeholder="اكتب رسالتك…">'+esc(m.draft||'')+'</textarea>'+
       '</div>'+
       '<button class="wa-round" id="monChatSend" type="button" title="إرسال" aria-label="إرسال"'+((m.busy||!String(m.draft||'').trim())?' disabled':'')+'>'+WA_SVG.send+'</button>'+
@@ -2791,12 +2792,70 @@ function monSend(kind, payload, done){
     });
     if (local.ts>(m.last||0)) m.last=local.ts;
     if (kind==='text') m.draft='';
-    // أي رسالة (نص أو ملف/صورة) بتفتح رد المراقب — الملف بيتحط في سياق الموديل وقتها
-    monAskMonitor(local.id);
+    // أي رسالة (نص أو ملف/صورة/فويس) بتفتح رد المراقب — الملف بيتحط في سياق الموديل وقتها.
+    // الفويس اللي ما ا اتفهّمش بيتحفظ في الشات من غير سؤال، عشان المراقب ما يخمّنش.
+    if (!payload.skipAsk) monAskMonitor(local.id);
     monCacheSave(m); if(!monPaint()) render(); monLoad(false); doneFn(true);
   }).catch(function(e){
     m.busy=false; local.err=(e&&e.message)||'مبعتتش'; m.err=local.err; if(!monPaint()) render(); doneFn(false);
   });
+}
+/* v268: فويس في غرفة المراقب. التسجيل محلي، الصوت بيتحفظ كرسالة صوتية في الغرفة،
+   والتفريغ بيتم على الجهاز/الخدمة قبل الإرسال، والنص هو اللي بيروح للموديل.
+   لو التفريغ فشل: الرسالة بتتحفظ صوت بس وبتتعلم إنها مش مفهومة — مش بتختفي. */
+var MONREC = {rec:null, chunks:[], t0:0, stream:null, stopT:null};
+function monMicUI(on){
+  var b=$('monMicBtn'); if(!b) return;
+  b.className='wa-in'+(on?' rec':'');
+  b.innerHTML = on ? WA_SVG.stop : WA_SVG.mic;
+  b.title = on ? 'إيقاف التسجيل' : 'تسجيل صوتي';
+}
+function monMic(){
+  if (MONREC.rec && MONREC.rec.state==='recording'){ try{ MONREC.rec.stop() }catch(e){} return }
+  if (!navigator.mediaDevices || !window.MediaRecorder){ toast('التسجيل مش متاح على الجهاز ده'); return }
+  navigator.mediaDevices.getUserMedia({audio:true}).catch(function(e){ toast(micErr(e)); throw e }).then(function(stream){
+    var rec;
+    try{ rec=new MediaRecorder(stream, {audioBitsPerSecond:24000}) }catch(e){ rec=new MediaRecorder(stream) }
+    MONREC.rec=rec; MONREC.chunks=[]; MONREC.t0=Date.now(); MONREC.stream=stream;
+    monMicUI(true);
+    rec.ondataavailable=function(e){ if (e.data && e.data.size) MONREC.chunks.push(e.data) };
+    MONREC.stopT=setTimeout(function(){ try{ if (rec.state==='recording') rec.stop() }catch(e){} }, 60000);
+    rec.onstop=function(){
+      clearTimeout(MONREC.stopT);
+      monMicUI(false);
+      try{ stream.getTracks().forEach(function(t){ t.stop() }) }catch(e){}
+      var sec=Math.max(1, Math.round((Date.now()-MONREC.t0)/1000));
+      var mime=rec.mimeType || (MONREC.chunks[0]&&MONREC.chunks[0].type) || 'audio/webm';
+      var blob=new Blob(MONREC.chunks,{type:mime});
+      if (!blob.size){ toast('مفيش صوت اتسجل'); return }
+      if (blob.size > 420000){ toast('التسجيل طويل — جرّب مقطع أقصر'); return }
+      var m=MON_ROOM; if (m){ m.thinking=true; render(); }
+      var fr=new FileReader();
+      fr.onload=function(){
+        var b64=String(fr.result||'').split(',')[1]||'';
+        if (!b64){ toast('مش قادر أقرا التسجيل'); if(m){m.thinking=false;render()} return }
+        // التفريغ الأول: الموديل لازم يشوف الكلام، والصوت بيتحفظ زي ما هو
+        var send=function(txt, heard){
+          if (m){ m.thinking=false }
+          MONREC.rec=null; MONREC.chunks=[];
+          var dataUrl='data:'+mime+';base64,'+b64;
+          monSend('voice',{media:dataUrl, dur:sec, text:String(txt||''), skipAsk:!heard}, function(ok){
+            if (!ok) return;
+            if (!heard) toast('الصوت اتحفظ بس مش قادر أفرّغه — اكتب اللي قلته وأنا أرد');
+          });
+        };
+        try{
+          transcribeBlob(blob, function(txt){
+            var t=String(txt||'').trim();
+            send(t, !!t);
+          }, function(){ send('', false) });
+        }catch(e){ send('', false) }
+      };
+      fr.onerror=function(){ toast('مش قادر أقرا التسجيل'); if(m){m.thinking=false;render()} };
+      fr.readAsDataURL(blob);
+    };
+    try{ rec.start() }catch(e){ monMicUI(false); toast('التسجيل مابدأش') }
+  }).catch(function(){ monMicUI(false) });
 }
 function sendMonitorText(){
   var m=MON_ROOM, input=$('monChatText'); if(!m||!input) return;
@@ -2863,6 +2922,88 @@ function monMigrate(){
   }).catch(function(e){ m.loading=false; m.err=(e&&e.message)||'الترحيل ماحصلش'; render() });
 }
 // بعد ما المدير يبعت رسالة، الرد بيتكتب من الوركر (مش من العميل) وبيرجع في الشات
+/* v268: ملف السجل بيتعمل هنا من السجلات اللي رجعت من الوركر — مش الموديل اللي بيكتب المحتوى.
+   العرض بتنسيق الغرفة نفسه (RTL، نفس الألوان)، والطباعة بتطلع PDF من نظام أندرويد. */
+var MON_PRAYERS = [['fajr','الفجر'],['dhuhr','الظهر'],['asr','العصر'],['maghrib','المغرب'],['isha','العشاء']];
+function monExportHtml(p){
+  p = p || {};
+  var days = (p.days||[]).slice().sort();
+  var one = days.length===1;
+  var esc2 = function(x){ return String(x==null?'':x).replace(/[&<>"']/g, function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c] }) };
+  var statusAr = function(s){ return s==='ontime'?'في الوقت':(s==='late'?'متأخر':'—') };
+  var out = [];
+  out.push('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">');
+  out.push('<title>سجل '+(one?('يوم '+esc2(p.from)):('من '+esc2(p.from)+' إلى '+esc2(p.to)))+'</title>');
+  out.push('<style>@page{size:A4;margin:12mm}body{font-family:"Noto Naskh Arabic","Segoe UI",Tahoma,sans-serif;color:#22302a;margin:0;padding:10px;background:#fff}');
+  out.push('h1{font-size:19px;color:#1b6b4a;margin:0 0 2px}.sub{font-size:12px;color:#6b7d74;margin-bottom:10px}');
+  out.push('.g{border:1px solid #dfe7e2;border-radius:10px;padding:8px 10px;margin:0 0 10px}');
+  out.push('.g h2{font-size:15px;color:#1b6b4a;margin:0 0 4px}.meta{font-size:11.5px;color:#6b7d74;margin-bottom:6px}');
+  out.push('table{width:100%;border-collapse:collapse;font-size:11.5px}th,td{border:1px solid #e6ece9;padding:4px 6px;text-align:center}');
+  out.push('th{background:#f3f7f5;font-weight:700}td.name{text-align:right;font-weight:700}');
+  out.push('.ok{color:#1b6b4a}.late{color:#b8860b}.none{color:#9aa8a1}.tot{font-size:12px;color:#22302a;margin-top:6px}');
+  out.push('</style></head><body>');
+  out.push('<h1>سجل تسجيل الصلوات — '+(one?('يوم '+esc2(p.from)):('من '+esc2(p.from)+' إلى '+esc2(p.to)))+'</h1>');
+  out.push('<div class="sub">عدد المجموعات: '+((p.totals&&p.totals.groups)||0)+' · الأطفال: '+((p.totals&&p.totals.kids)||0)+' · المشرفين: '+((p.totals&&p.totals.supervisors)||0)+' · إجمالي التسجيلات: '+((p.totals&&p.totals.rows)||0)+'</div>');
+  (p.groups||[]).forEach(function(g){
+    out.push('<div class="g"><h2>'+esc2(g.name)+'</h2>');
+    out.push('<div class="meta">أطفال: '+((g.counts&&g.counts.kids)||0)+' · مشرفين: '+((g.counts&&g.counts.supervisors)||0)+' · مديرين: '+((g.counts&&g.counts.managers)||0)+
+      ((g.supervisors&&g.supervisors.length)?(' · المشرفين: '+esc2(g.supervisors.join('، '))):'')+'</div>');
+    if (!g.kids || !g.kids.length){ out.push('<div class="meta">مفيش أطفال في المجموعة.</div></div>'); return }
+    out.push('<table><tr><th>الطفل</th>');
+    if (one){ MON_PRAYERS.forEach(function(pp){ out.push('<th>'+pp[1]+'</th>') }); out.push('<th>المجموع</th>') }
+    else { out.push('<th>عدد التسجيلات</th>') }
+    out.push('</tr>');
+    (g.kids||[]).forEach(function(k){
+      out.push('<tr><td class="name">'+esc2(k.name)+'</td>');
+      if (one){
+        var cells = (k.perDay&&k.perDay[days[0]])||{};
+        MON_PRAYERS.forEach(function(pp){
+          var c = cells[pp[0]];
+          if (!c){ out.push('<td class="none">—</td>'); return }
+          out.push('<td class="'+(c.status==='late'?'late':'ok')+'">'+statusAr(c.status)+(c.time?('<br><span style="font-size:10px">'+esc2(c.time)+'</span>'):'')+'</td>');
+        });
+        out.push('<td><b>'+esc2(k.total)+'/5</b></td>');
+      } else {
+        out.push('<td><b>'+esc2(k.total)+'</b></td>');
+      }
+      out.push('</tr>');
+    });
+    out.push('</table><div class="tot">إجمالي المجموعة: '+esc2(g.total)+' تسجيل من '+esc2(g.activeKids)+' طفل.</div></div>');
+  });
+  out.push('<div class="sub">اتعمل من بيانات التطبيق مباشرة — '+esc2(new Date().toLocaleString('ar-EG'))+'</div>');
+  out.push('</body></html>');
+  return out.join('');
+}
+/* بيفتح ورقة الطباعة (منها «حفظ كـ PDF»)، ولو مش متاح بيشارك الملف زي ما هو */
+function monExportFile(p){
+  var html = monExportHtml(p);
+  var name = 'سجل-'+String((p&&p.from)||'')+((p&&p.to&&p.to!==p.from)?('-'+p.to):'')+'.pdf';
+  var frame = null;
+  try{
+    frame = document.createElement('iframe');
+    frame.style.position='fixed'; frame.style.right='-10000px'; frame.style.width='800px'; frame.style.height='1000px';
+    document.body.appendChild(frame);
+    var d = frame.contentWindow.document;
+    d.open(); d.write(html); d.close();
+    setTimeout(function(){
+      var ok = false;
+      try{ frame.contentWindow.focus(); frame.contentWindow.print(); ok = true }catch(e){}
+      setTimeout(function(){ try{ frame.parentNode.removeChild(frame) }catch(e){} }, 1500);
+      if (!ok) monExportShare(html, name);
+    }, 400);
+    return 'print';
+  }catch(e){
+    try{ if (frame && frame.parentNode) frame.parentNode.removeChild(frame) }catch(_){}
+    monExportShare(html, name);
+    return 'share';
+  }
+}
+function monExportShare(html, name){
+  try{
+    var blob = new Blob([html], {type:'text/html;charset=utf-8'});
+    shareFile(blob, name.replace(/\.pdf$/,'.html'), 'text/html');
+  }catch(e){}
+}
 function monAskMonitor(messageId){
   if (!messageId || !/^[A-Za-z0-9_-]{1,128}$/.test(String(messageId))) return;
   var m=MON_ROOM, token=liveTok(); if(!m) return;
@@ -2871,6 +3012,7 @@ function monAskMonitor(messageId){
     if (MON_ROOM!==m || S.view!=='monitorRoom' || token!==liveTok()) return;
     m.thinking=false;
     m.askErr=(!r || !r.ok) ? ((r&&r.error)||'المراقب مش قادر يرد دلوقتي') : '';
+    if (r && r.ok && r.export) { try{ monExportFile(r.export) }catch(e){} }
     render(); monLoad(false);
   }).catch(function(e){
     m.thinking=false; m.askErr=(e&&e.message)||'المراقب مش قادر يرد دلوقتي'; render();
@@ -3742,6 +3884,7 @@ document.addEventListener('click', function(e){
   if (t.dataset && t.dataset.monitorLane){openMonitorGroup(t.dataset.monitorLane,t.dataset.monitorGid);return}
   if (t.id==='openMonitorRoom' || t.id==='monitorRefresh'){ openMonitorRoom(); return }
   if (t.id==='monEmojiBtn'){ monEmojiToggle(); return }
+  if (t.id==='monMicBtn'){ monMic(); return }
   if (t.id==='monitorSend'||t.id==='monChatSend'){ sendMonitorText(); return }
   if (t.id==='monOlder'){ monOlder(); return }
   if (t.id==='monMigrate'){ monMigrate(); return }

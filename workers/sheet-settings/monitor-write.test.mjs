@@ -203,7 +203,7 @@ eq('log names the recipient',nstore.m.get(logged[0]).targets[0].name,'محمد �
 // ---- سؤال السجل ----
 const auditText=renderAudit([{kind:'notify',scope:'people',targets:[{name:'محمد المشرف'}],text:'الاجتماع بكرة ٧',groupName:'جروب ١١ سنة',at:1796900000000}]);
 ok('audit names who and what',auditText.includes('محمد المشرف')&&auditText.includes('الاجتماع بكرة ٧'));
-eq('empty audit',renderAudit([]),'مفيش أي تعديل أو إرسال مسجل من هنا لسه.');
+ok('empty audit never sounds like the data is gone',/مفيش إجراءات مسجلة من الغرفة/.test(renderAudit([]))&&/سجل اليوم/.test(renderAudit([])));
 
 // ---- إصلاحات مراجعة Copilot ----
 eq('explicit confirm word only',isConfirm('نفّذ'),true);

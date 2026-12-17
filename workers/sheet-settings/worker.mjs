@@ -7,7 +7,7 @@ import {understandChild} from './understand.mjs';
 import {convertFile} from './fileconvert.mjs';
 import {compose,PRAYER_AR,PRAYER_KEYS} from './monitor-reply.mjs';
 import {chatReply as chatReplyDefault} from './monitor-chat.mjs';
-import {planQuestion,loadScope,sanitizeNames,restoreNames,scrubGroupLabels,guardGroupNames,eachDoc,scopeGroups,isReportRequest,renderReport,readPeople,isAuditQuestion,readAudit,renderAudit} from './monitor-data.mjs';
+import {planQuestion,loadScope,sanitizeNames,restoreNames,scrubGroupLabels,guardGroupNames,eachDoc,scopeGroups,isReportRequest,renderReport,readPeople,isAuditQuestion,readAudit,renderAudit,isExportRequest,buildExport} from './monitor-data.mjs';
 import {buildChangeRequest,readChange,validateChange,applyChange,renderProposal,renderApplied,looksLikeChange,looksLikeNotify,isConfirm,isCancel,PENDING_TTL,logChange} from './monitor-write.mjs';
 import {parseRuleRequest,isRuleList,isRuleDelete,ruleDeleteTarget,checkRuleReply,renderRulesList,renderRuleProposal,renderRuleSaved,renderRuleDeleted,normPhrase,isRuleConfirm,matchRule,RULE_MAX_PER_GROUP} from './monitor-rules.mjs';
 
@@ -74,6 +74,21 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
     const headers={'Cache-Control':'no-store','Vary':'Origin'};
     if(origin&&allow.includes(origin))Object.assign(headers,{'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'authorization, content-type','Access-Control-Allow-Methods':'POST, OPTIONS'});
     const response=(result,status=200)=>Response.json({result},{status,headers});
+    if(adr.pathname==='/__export'){
+      if(req.method!=='POST')return response({ok:false},405);
+      if(!env.PROBE_KEY||String(req.headers.get('x-probe-key')||'')!==env.PROBE_KEY)return response({ok:false},404);
+      try{
+        const pdb=connect(env.FIRESTORE_PROJECT,await token(env));
+        const q=await pdb.collection('members').where('role','==','owner').limit(3).get();
+        const uids=[]; eachDoc(q,d=>uids.push(String(d.id)));
+        const uidp=uids[0]||'';
+        const pm=await pdb.doc('members/'+uidp).get();
+        const mm=pm.data()||{};
+        const day=new Date(Date.now()+3*3600*1000).toISOString().slice(0,10);
+        const exp=await buildExport({db:pdb,member:mm,today:day,plan:planQuestion('سجل اليوم',day)});
+        return response({ok:true,export:exp});
+      }catch(e){ return response({ok:false,error:String((e&&e.message)||e)},500) }
+    }
     if(![PATH,UNDERSTAND_PATH,FILE_PATH,REPLY_PATH,CHAT_PATH,CHILD_PATH].includes(adr.pathname)||(origin&&!allow.includes(origin)))return response({ok:false},404);
     if(req.method==='OPTIONS')return new Response(null,{status:204,headers});
     if(req.method!=='POST')return response({ok:false},405);
@@ -122,6 +137,14 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
         if(String(row.uid||'')!==sub)return response({ok:false},403);
         if(row.role==='monitor'||row.bot===true)return response({ok:false},403);
         const cairo=cairoParts(Date.now());
+        // فويس من غير نص مفهوم: بنقول الحقيقة بدل ما نبعت سؤال فاضي للموديل
+        if(String(row.kind||'')==='voice'&&!String(row.text||'').trim()){
+          const midv='mon_'+crypto.randomUUID().replace(/-/g,'').slice(0,20);
+          const tv=Date.now();
+          const tmsg='وصلني الصوت بس مش قادر أفرّغه. اكتب اللي قلته وأنا أرد عليك.';
+          await db.doc('monitorChat/'+midv).set({uid:'monitor',role:'monitor',bot:true,verified:true,source:'worker',name:'المراقب',kind:'text',text:tmsg,media:'',fname:'',ts:tv,createdAt:tv,seen:[],replyTo:p.messageId,forUid:sub,model:''});
+          return response({ok:true,text:tmsg,id:midv});
+        }
         // حد الردود: ٣ على الرسالة الواحدة، و٤٠ في اليوم لكل مدير — في معاملة واحدة
         const limPath='monitorChatReplyLimit/'+p.messageId;
         const dayPath='monitorChatReplyDaily/'+sub+'_'+cairo.day;
@@ -401,8 +424,19 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
         // v265: بيانات التطبيق — قراءة ضيقة بمفتاح الخدمة، مقصورة على مجموعات المدير اللي بيسأل.
         // الأسماء بتفضل هنا: الموديل بياخد علامات، وبعد الرد بنرجّع الأسماء في مكانها.
         let dataFacts='', kids=[], wscopeGroups=[], plan=null;
+        let kidsByGroupRef={}, rowsByDayRef={}, daysRef=[];
         try{ plan=planQuestion(String(row.text||''),cairo.day) }catch(_){ plan=null }
         try{
+          // طلب ملف (PDF/إكسل/سجل): بيتعمل من السجلات نفسها، مش من الموديل
+          if(isExportRequest(String(row.text||''))){
+            const exp=await buildExport({db:db,member:m,today:cairo.day,plan:planQuestion(String(row.text||''),cairo.day)});
+            const label=(exp.kind==='range')?('من '+exp.from+' إلى '+exp.to):('يوم '+exp.from);
+            const head=exp.totals.rows
+              ? ('جهزتلك ملف سجل '+label+': '+exp.totals.groups+' مجموعة · '+exp.totals.rows+' تسجيل.')
+              : ('جهزتلك ملف سجل '+label+' — مفيش أي تسجيل في الفترة دي، والملف فيه المجموعات والأطفال بالأصفار.');
+            const mid2=await postMonitor(head);
+            return response({ok:true,text:head,id:mid2.id,export:exp});
+          }
           // سجل الإجراءات: إيه اللي اتبعت أو اتغير، لمين، وامتى
           if(isAuditQuestion(String(row.text||''))){
             let items=[];
@@ -415,6 +449,7 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
             ? await loadScope({db:db,member:m,today:cairo.day,plan:plan})
             : {groups:[],kids:[],labels:{kids:{}},days:[],rowsByDay:{},kidsByGroup:{},peopleByGroup:{},facts:'',reads:[],truncated:false};
           kids=scope.kids||[];
+          kidsByGroupRef=scope.kidsByGroup||{}; rowsByDayRef=scope.rowsByDay||{}; daysRef=scope.days||[];
           wscopeGroups=scope.groups||[];
           // تشخيص: بنسجّل ملخص الحقائق في Workers Logs (من غير أسماء أطفال)
           try{
@@ -450,6 +485,14 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
         const out=await chatFn({facts:fullFacts,history:askHistory,text:askText,file,key:env.GEMINI_API_KEY});
         if(!out||!out.ok)return response({ok:false,error:(out&&out.error)||'model-failed'},502);
         let replyText=(kids.length||wscopeGroups.length)?restoreNames(out.text,kids,wscopeGroups):out.text;
+        // v268: لو الحقائق موجودة والموديل رد «البيانات دي مش عندي»، بنرد من السجلات نفسها
+        // بدل رفض بيوهم إن البيانات ضايعة.
+        try{
+          if(/البيانات دي مش عندي|مفيش أي تعديل أو إرسال مسجل/.test(String(replyText)) && wscopeGroups.length && String(dataFacts||'').trim()){
+            replyText=renderReport({scope:{groups:wscopeGroups,kidsByGroup:kidsByGroupRef,rowsByDay:rowsByDayRef,days:daysRef},kind:(daysRef&&daysRef.length>1)?'week':'day'});
+          }
+        }catch(_){}
+
         try{ if(wscopeGroups.length){ const guarded=guardGroupNames(replyText, wscopeGroups); if(guarded!==replyText){ console.log('monitorBogusNames'); replyText=guarded } } }catch(_){}
         try{ if(env.MONITOR_DEBUG==='true')console.log('monitorReply', String(replyText).slice(0,600)) }catch(_){}
         const id='mon_'+crypto.randomUUID().replace(/-/g,'').slice(0,20);
