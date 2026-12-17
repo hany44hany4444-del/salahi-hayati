@@ -5,9 +5,12 @@
    حدود مقصودة: المقطع قصير (أول ~٢٥٠ حرف) عشان يفضل جوه حد مستند Firestore،
    وأي فشل بيرجع {ok:false} والنص بيتبعت لوحده — مفيش رسالة صوتية فاضية. */
 
-export const TTS_MODEL = 'gemini-2.5-flash-preview-tts';
+// 2.5-flash-preview-tts بيتقفل ١٨ ديسمبر ٢٠٢٦ (صفحة deprecations الرسمية) — البديل المعلن
+const TTS_MODEL_DEFAULT = 'gemini-3.8-flash-tts';
+export const TTS_MODEL = TTS_MODEL_DEFAULT;
 export const TTS_VOICE = 'Kore';
-export const TTS_MAX_CHARS = 250;
+// ١٥٠ حرف ≈ ١٠-١٢ ثانية ≈ ٦٠٠ كيلو WAV → data URL تحت حد الـ١ ميجا بأمان
+export const TTS_MAX_CHARS = 150;
 export const TTS_RATE = 24000; // PCM 16-bit mono
 
 /* WAV header + PCM — عشان المشغّل في التطبيق يشغّله من غير أي مكتبة */
@@ -54,11 +57,11 @@ export function speechText(reply) {
 /* هل المدير طلب رد صوتي؟ */
 export function wantsVoice(text) {
   const t = String(text || '');
-  if (/من\s*غير\s*صوت|بلا\s*صوت|ما\s*تبعتش\s*صوت|وقّف\s*الصوت|وقف\s*الصوت/i.test(t)) return false;
+  if (voiceOff(t) || /مش\s*عايز[^.]*صوت|ماتردش[^.]*صوت|مت\/?ردش[^.]*صوت/i.test(t)) return false;
   return /رد\s*(عليا\s*)?ب(ال)?صوت|بالفويس|بصوتك|صوت\s*يا\s*مراقب|رد\s*صوتي/i.test(t);
 }
 export function voiceOff(text) {
-  return /من\s*غير\s*صوت|بلا\s*صوت|وقّف\s*الصوت|وقف\s*الصوت|ما\s*تبعتش\s*صوت/i.test(String(text || ''));
+  return /(من\s*غير|بلا|بدون|بلاش|بطّل|بطل|كفاية|ايقاف|إيقاف)\s*(ال)?صوت|وقّف\s*الصوت|وقف\s*الصوت|ما\s*تبعتش\s*صوت/i.test(String(text || ''));
 }
 
 /* تحويل نص لصوت. بيرجع {ok:true, dataUrl, sec} أو {ok:false, error} */
@@ -67,6 +70,8 @@ export async function speak({text, key, fetchFn}) {
   if (!say) return {ok: false, error: 'empty'};
   if (!key) return {ok: false, error: 'no-key'};
   const f = fetchFn || fetch;
+  // مفيش انتظار مفتوح: لو Gemini اتأخر، النص بيتبعت لوحده
+  const tmo = (fetchFn ? null : AbortSignal.timeout(12000));
   let j = null;
   try {
     const r = await f('https://generativelanguage.googleapis.com/v1beta/models/' + TTS_MODEL + ':generateContent', {
@@ -75,7 +80,8 @@ export async function speak({text, key, fetchFn}) {
       body: JSON.stringify({
         contents: [{parts: [{text: say}]}],
         generationConfig: {responseModalities: ['AUDIO'], speechConfig: {voiceConfig: {prebuiltVoiceConfig: {voiceName: TTS_VOICE}}}}
-      })
+      }),
+      signal: tmo
     });
     if (!r || !r.ok) return {ok: false, error: 'http-' + ((r && r.status) || 0)};
     j = await r.json();
