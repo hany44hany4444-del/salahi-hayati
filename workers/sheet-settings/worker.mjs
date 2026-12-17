@@ -455,10 +455,26 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
               }
               let co={name:useCity.name,lat:useCity.lat,lon:useCity.lon,tz:useCity.tz};
               if(!Number.isFinite(Number(co.lat))){ const g=await geocode(useCity.name); if(g) co={name:g.name,lat:g.lat,lon:g.lon,tz:g.tz} }
-              const got=await fetchTimes({lat:co.lat,lon:co.lon,tz:co.tz,date:cairo.day});
+              let got={ok:false};
+              if(String(co.tz||'')==='Africa/Cairo'){
+                try{ const feed=await feedTimes(env,cairo.day,db); if(feed&&feed.fajr) got={ok:true,times:{fajr:feed.fajr,dhuhr:feed.dhuhr,asr:feed.asr,maghrib:feed.maghrib,isha:feed.isha}} }catch(_){}
+              }
+              if(!got.ok) got=await fetchTimes({lat:co.lat,lon:co.lon,tz:co.tz,date:cairo.day});
               const txt=got.ok
                 ? renderTimes({city:{name:useCity.name},date:cairo.day,times:got.times})
                 : 'مش قادر أجيب المواقيت دلوقتي. جرّب تاني بعد شوية.';
+              const mid=await postMonitor(txt);
+              return response({ok:true,text:txt,id:(mid&&mid.id)||''});
+            }
+            // «القاهرة لو سمحت» / «أنا في الجيزة» = بيدّي مدينته، مش بيسأل سؤال:
+            // بنحفظها ونرد بالمواقيت على طول، من غير سؤال راجع.
+            if(cityIn&&!isPrayerQuestion(ptext)){
+              let co={name:cityIn.name,lat:cityIn.lat,lon:cityIn.lon,tz:cityIn.tz};
+              if(!Number.isFinite(Number(co.lat))){ const g=await geocode(cityIn.name); if(g) co={name:g.name,lat:g.lat,lon:g.lon,tz:g.tz} }
+              const got=await fetchTimes({lat:co.lat,lon:co.lon,tz:co.tz,date:cairo.day});
+              const txt=got.ok
+                ? ('تمام، سجلت '+cityIn.name+'. '+renderTimes({city:cityIn,date:cairo.day,times:got.times}))
+                : ('تمام، سجلت '+cityIn.name+'.');
               const mid=await postMonitor(txt);
               return response({ok:true,text:txt,id:(mid&&mid.id)||''});
             }

@@ -559,7 +559,7 @@
 <div class="sheet" id="sheet"><div class="sheet-in" id="sheetIn"></div></div>
 <div class="toast" id="toast"></div>
 
-<meta name="app-source" content="sha256-43f34b74eb2fa9975611416e27ab7128ebf1e9884af57ce0dc4bf220cdb078d6">
+<meta name="app-source" content="sha256-d53c5ff289ba8b9644a7d6f5c52a42c974b1b712d9e4e3283737e32220280488">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
@@ -1189,7 +1189,13 @@ function render(){
   else if (S.view==='msgs')  app.innerHTML = viewMsgs();
   else if (S.view==='pmsgs') app.innerHTML = viewPMsgs();
   else if (S.view==='proom') app.innerHTML = viewPRoom();
-  else if (S.view==='monitorRoom') app.innerHTML = viewMonitorRoom();
+  else if (S.view==='monitorRoom'){
+    app.innerHTML = viewMonitorRoom();
+    // الرسم بيعمل DOM جديد، فمكان التمرير بيرجع لفوق — بنرجّعه لآخر رسالة فورًا
+    // لو المستخدم كان في الآخر (أو لسه ما لمسش الشاشة).
+    setTimeout(monScrollTail, 0);
+    setTimeout(monScrollTail, 60);
+  }
   else if (S.view==='adminHome') app.innerHTML = viewAdminHome();
   else if (S.view==='groups') app.innerHTML = viewGroups();
   else if (S.view==='team')  app.innerHTML = viewTeam();
@@ -2673,16 +2679,39 @@ function monPaint(){
   var m=MON_ROOM; if(!m || S.view!=='monitorRoom') return false;
   var list=$('monChatList'); if(!list) return false;
   var box=$('monScrollBox');
-  var atBottom = !box || (box.scrollTop + box.clientHeight >= box.scrollHeight - 40);
+  var atBottom = (m.stick!==false) && (!box || monNearBottom(box));
   list.innerHTML=monListInner(m);
   var st=$('monitorStatus'); if(st) st.textContent=(m.askErr||m.err||'');
   var th=$('monThinking'); if(th) th.style.display = m.thinking ? 'block' : 'none';
   try{ composerSync() }catch(e){}
   if (atBottom && box) box.scrollTop = box.scrollHeight;
+  else if (box && m.stick!==false) box.scrollTop = box.scrollHeight;
   try{ monJumpCheck() }catch(e){}
   return true;
 }
 // زر «آخر الرسايل»: بيظهر لما يكون فوق، وبيرجّعه لآخر رسالة
+// «ملزوق في الآخر»: بنحفظها من تمرير المستخدم نفسه، مش من مكان الفيو
+// الكيبورد بيفتح/يقفل = ارتفاع الفيو بيتغير: نلزق في الآخر لو كنا فيه
+if (typeof window!=='undefined' && window.visualViewport){
+  try{ window.visualViewport.addEventListener('resize', function(){ if(S.view==='monitorRoom') setTimeout(monScrollTail,80) }) }catch(e){}
+}
+function monNearBottom(box){
+  if(!box) return true;
+  return ((box.scrollHeight||0)-(box.scrollTop||0)-(box.clientHeight||0))<=140;
+}
+function monScrollTail(){
+  var m=MON_ROOM; if(!m || S.view!=='monitorRoom') return;
+  var box=$('monScrollBox'); if(!box) return;
+  if (m.stick===false) { monJumpCheck(); return }
+  try{ box.scrollTop = box.scrollHeight }catch(e){}
+  monJumpCheck();
+}
+// المستخدم بيمرّر بنفسه: لو بعد عن الآخر بنوقف اللزق ونظهر السهم
+function monUserScroll(){
+  var m=MON_ROOM, box=$('monScrollBox'); if(!m||!box) return;
+  m.stick = monNearBottom(box);
+  monJumpCheck();
+}
 function monJumpCheck(){
   var box=$('monScrollBox'), b=$('monJump'); if(!box||!b) return;
   var away=(box.scrollHeight||0)-(box.scrollTop||0)-(box.clientHeight||0);
@@ -2691,6 +2720,7 @@ function monJumpCheck(){
 }
 function monJumpLatest(){
   var box=$('monScrollBox'); if(!box) return;
+  if (MON_ROOM) MON_ROOM.stick=true;
   try{ box.scrollTo({top:box.scrollHeight,behavior:'smooth'}) }catch(e){ box.scrollTop=box.scrollHeight }
   setTimeout(monJumpCheck,320);
 }
@@ -2718,7 +2748,7 @@ function viewMonitorRoom(){
   return '<div class="chatwrap">'+
       '<div class="chathead"><button class="cback" id="backBtn" type="button" title="رجوع">\u2039</button>'+
         '<div class="ctitle">غرفة المراقب</div></div>'+
-      '<div class="msgs" id="monScrollBox" onscroll="monJumpCheck()" style="overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column"><div id="monChatList" role="log" aria-live="polite" style="display:flex;flex-direction:column;gap:8px;margin-top:auto;padding-bottom:6px">'+monListInner(m)+'</div>'+
+      '<div class="msgs" id="monScrollBox" onscroll="monUserScroll()" style="overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column"><div id="monChatList" role="log" aria-live="polite" style="display:flex;flex-direction:column;gap:8px;margin-top:auto;padding-bottom:6px">'+monListInner(m)+'</div>'+
         '<button id="monJump" type="button" onclick="monJumpLatest()" aria-label="آخر الرسايل" title="آخر الرسايل" style="display:none;position:sticky;bottom:6px;align-self:flex-start;width:38px;height:38px;border-radius:50%;background:#fff;border:1px solid #cfe0d6;box-shadow:0 2px 8px rgba(13,79,60,.22);align-items:center;justify-content:center;z-index:5;color:#0d6b4d;font-size:17px;padding:0">\u25BE</button>'+
       '</div>'+
       '<div class="chatfoot">'+status+migrate+composer+'</div>'+
