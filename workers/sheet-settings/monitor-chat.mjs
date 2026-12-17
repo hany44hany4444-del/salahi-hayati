@@ -3,7 +3,7 @@
    اللي بيتبعت للموديل: نص المدير + آخر رسايل الغرفة + حقائق التطبيق (مواقيت اليوم والساعة) + الملف
    اللي المدير رفعه (PDF/صورة) كـinline data. مفيش أسماء أطفال ولا بيانات طلبة هنا. */
 
-export const MODEL = 'gemini-3.5-flash-lite';
+export const MODEL = 'gemini-3.8-flash';
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models/';
 export const MAX_B64 = 1200000;
 const KINDS = {pdf: 'application/pdf', png: 'image/png', jpeg: 'image/jpeg', webp: 'image/webp'};

@@ -6,7 +6,8 @@ import {convert} from './convert.mjs';
 import {understandChild} from './understand.mjs';
 import {convertFile} from './fileconvert.mjs';
 import {compose,PRAYER_AR,PRAYER_KEYS} from './monitor-reply.mjs';
-import {chatReply as chatReplyDefault} from './monitor-chat.mjs';
+import {chatReply as chatReplyDefault, MODEL} from './monitor-chat.mjs';
+import {cityFromText,isPrayerQuestion,isCitySaveRequest,fetchTimes,geocode,renderTimes} from './monitor-prayer.mjs';
 import {planQuestion,loadScope,sanitizeNames,maskNames,restoreNames,scrubGroupLabels,guardGroupNames,eachDoc,scopeGroups,isReportRequest,renderReport,readPeople,isAuditQuestion,readAudit,renderAudit,isExportRequest,isExportFollowUp,buildExport} from './monitor-data.mjs';
 import {buildChangeRequest,readChange,validateChange,applyChange,renderProposal,renderApplied,looksLikeChange,looksLikeNotify,isConfirm,isCancel,PENDING_TTL,logChange} from './monitor-write.mjs';
 import {parseRuleRequest,isRuleList,isRuleDelete,ruleDeleteTarget,checkRuleReply,renderRulesList,renderRuleProposal,renderRuleSaved,renderRuleDeleted,normPhrase,isRuleConfirm,matchRule,RULE_MAX_PER_GROUP} from './monitor-rules.mjs';
@@ -434,6 +435,42 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
             }
             return response({ok:true,text:'',export:exp});
           }
+
+          // ---- مواقيت الصلاة (v270): مصدر حقيقي + المدينة محفوظة على العضو ----
+          try{
+            const ptext=String(row.text||'');
+            const cityIn=cityFromText(ptext);
+            let saved=null;
+            try{ const md=await db.doc('members/'+sub).get(); saved=(md&&md.exists)?(md.data()||{}):null }catch(_){}
+            const savedCity=(saved&&saved.city)?{name:String(saved.city),lat:saved.lat,lon:saved.lon,tz:saved.tz}:null;
+            if(cityIn&&(isCitySaveRequest(ptext)||isPrayerQuestion(ptext)||!savedCity)){
+              try{ await db.doc('members/'+sub).set({city:cityIn.name,lat:cityIn.lat,lon:cityIn.lon,tz:cityIn.tz},{merge:true}) }catch(_){}
+            }
+            const useCity=cityIn||savedCity;
+            if(isPrayerQuestion(ptext)){
+              if(!useCity){
+                const t0='مدينتك إيه؟ عشان أجيب مواقيت النهارده.';
+                const mid0=await postMonitor(t0);
+                return response({ok:true,text:t0,id:(mid0&&mid0.id)||''});
+              }
+              let co={name:useCity.name,lat:useCity.lat,lon:useCity.lon,tz:useCity.tz};
+              if(!Number.isFinite(Number(co.lat))){ const g=await geocode(useCity.name); if(g) co={name:g.name,lat:g.lat,lon:g.lon,tz:g.tz} }
+              const got=await fetchTimes({lat:co.lat,lon:co.lon,tz:co.tz,date:cairo.day});
+              const txt=got.ok
+                ? renderTimes({city:{name:useCity.name},date:cairo.day,times:got.times})
+                : 'مش قادر أجيب المواقيت دلوقتي. جرّب تاني بعد شوية.';
+              const mid=await postMonitor(txt);
+              return response({ok:true,text:txt,id:(mid&&mid.id)||''});
+            }
+            if(cityIn&&isCitySaveRequest(ptext)){
+              const got=await fetchTimes({lat:cityIn.lat,lon:cityIn.lon,tz:cityIn.tz,date:cairo.day});
+              const txt=got.ok
+                ? ('تمام، سجلت '+cityIn.name+'. '+renderTimes({city:cityIn,date:cairo.day,times:got.times}))
+                : ('تمام، سجلت '+cityIn.name+'.');
+              const mid=await postMonitor(txt);
+              return response({ok:true,text:txt,id:(mid&&mid.id)||''});
+            }
+          }catch(e){ try{console.log('monitorPrayerErr', String((e&&e.message)||e).slice(0,60))}catch(_){} }
           // سجل الإجراءات: إيه اللي اتبعت أو اتغير، لمين، وامتى
           if(isAuditQuestion(String(row.text||''))){
             let items=[];
