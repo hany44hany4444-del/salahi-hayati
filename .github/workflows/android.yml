@@ -80,3 +80,18 @@ jobs:
             نسخة أندرويد موقّعة (release) للتثبيت اليدوي.
             sha256: ${{ hashFiles('android-app/android/app/build/outputs/apk/release/app-release.apk') }}
           files: android-app/android/app/build/outputs/apk/release/app-release.apk
+
+      # خطوة مؤقتة على فرع المراجعة بس: تحط الـAPK المبني جوه الفرع نفسه
+      # عشان يبقى له لينك تحميل مباشر بدون تسجيل دخول. مش بتنشر release ومش بتلمس main.
+      - name: publish apk into branch (download link)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/feat-sup-report'
+        run: |
+          set -e
+          mkdir -p dist
+          cp android-app/android/app/build/outputs/apk/release/app-release.apk dist/salahi-hayati-v265-signed.apk
+          (cd dist && sha256sum salahi-hayati-v265-signed.apk > salahi-hayati-v265-signed.apk.sha256)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f dist
+          git commit -m "ci: publish signed APK v265 in dist/ for direct download" || true
+          git push origin HEAD:feat-sup-report
