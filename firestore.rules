@@ -65,7 +65,8 @@ service cloud.firestore {
       return !('bot' in d) && !('verified' in d) && !('source' in d)
         && d.get('role','') != 'monitor' && d.get('uid','') != 'monitor'
         && d.uid == request.auth.uid && d.role == role() && d.name == memberChatName()
-        && d.kind in ['text','photo','file']
+        && d.kind in ['text','photo','file','voice']
+        && d.get('dur', 0) is int && d.get('dur', 0) >= 0 && d.get('dur', 0) <= 600
         && d.text is string && d.text.size() <= 2000
         && d.media is string && d.media.size() <= 900000
         && d.fname is string && d.fname.size() <= 60
@@ -75,7 +76,7 @@ service cloud.firestore {
     match /monitorChat/{msgId} {
       allow read: if monitorChatWriter();
       allow create: if monitorChatWriter()
-        && request.resource.data.keys().hasOnly(['uid','role','name','kind','text','media','fname','ts','createdAt','seen','migrated','originUid'])
+        && request.resource.data.keys().hasOnly(['uid','role','name','kind','text','media','fname','dur','ts','createdAt','seen','migrated','originUid'])
         && monitorChatRowOk(request.resource.data)
         && (!request.resource.data.get('migrated', false)
             || (request.resource.data.migrated == true
