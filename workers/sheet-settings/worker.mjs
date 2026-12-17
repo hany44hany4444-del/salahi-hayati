@@ -7,7 +7,7 @@ import {understandChild} from './understand.mjs';
 import {convertFile} from './fileconvert.mjs';
 import {compose,PRAYER_AR,PRAYER_KEYS} from './monitor-reply.mjs';
 import {chatReply as chatReplyDefault} from './monitor-chat.mjs';
-import {planQuestion,loadScope,sanitizeNames,restoreNames,scrubGroupLabels,guardGroupNames,eachDoc,scopeGroups,isReportRequest,renderReport,readPeople,isAuditQuestion,readAudit,renderAudit,isExportRequest,buildExport} from './monitor-data.mjs';
+import {planQuestion,loadScope,sanitizeNames,maskNames,restoreNames,scrubGroupLabels,guardGroupNames,eachDoc,scopeGroups,isReportRequest,renderReport,readPeople,isAuditQuestion,readAudit,renderAudit,isExportRequest,buildExport} from './monitor-data.mjs';
 import {buildChangeRequest,readChange,validateChange,applyChange,renderProposal,renderApplied,looksLikeChange,looksLikeNotify,isConfirm,isCancel,PENDING_TTL,logChange} from './monitor-write.mjs';
 import {parseRuleRequest,isRuleList,isRuleDelete,ruleDeleteTarget,checkRuleReply,renderRulesList,renderRuleProposal,renderRuleSaved,renderRuleDeleted,normPhrase,isRuleConfirm,matchRule,RULE_MAX_PER_GROUP} from './monitor-rules.mjs';
 import {speak,wantsVoice,voiceOff,TTS_MODEL} from './monitor-tts.mjs';
@@ -68,6 +68,7 @@ function cairoParts(ms){
   return {day,hm:get('hour')+':'+get('minute'),dayNum:Number(day.replace(/-/g,''))||0};
 }
 
+export const VOICE_DAY_CAP=20;
 export function createWorker({token=googleToken,connect=firestoreRest,uid=verifiedFirebaseUid,convertFn=convert,understandFn=understandChild,fileFn=convertFile,chatFn=chatReplyDefault,ttsFn=speak}={}){
   const fetchHandler=async(req,env)=>{
     const adr=new URL(req.url),origin=req.headers.get('Origin');
@@ -478,8 +479,17 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
 
         try{ if(wscopeGroups.length){ const guarded=guardGroupNames(replyText, wscopeGroups); if(guarded!==replyText){ console.log('monitorBogusNames'); replyText=guarded } } }catch(_){}
         try{ if(env.MONITOR_DEBUG==='true')console.log('monitorReply', String(replyText).slice(0,600)) }catch(_){}
-        // ---- رد صوتي (v268): نفس النص بيتحوّل WAV وبيتبعت رسالة صوتية جنبه ----
-        // النص بيتكتب الأول دايمًا، فلو الصوت فشل ما بيضيعش حاجة.
+        // ---- الرد النصي بيتكتب الأول (v269) ----
+        // الترتيب مهم: لو الـTTS اتأخر أو فشل، النص بيوصل للمدير على طول،
+        // والفقاعة ما تفضلش «بيفكّر» معلّقة.
+        const id='mon_'+crypto.randomUUID().replace(/-/g,'').slice(0,20);
+        const now=Date.now();
+        await db.doc('monitorChat/'+id).set({
+          uid:'monitor',role:'monitor',bot:true,verified:true,source:'worker',name:'المراقب',
+          kind:'text',text:replyText,media:'',fname:'',ts:now,createdAt:now,seen:[],
+          replyTo:p.messageId,model:out.model||''
+        });
+        // ---- رد صوتي (v269): بعد النص، وبأسماء بديلة ----
         try{
           const prefPath='monitorVoicePref/'+sub;
           const said=String(row.text||'');
@@ -488,23 +498,34 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
           let pref=null;
           try{ const pd=await db.doc(prefPath).get(); pref=(pd&&pd.exists)?(pd.data()||{}):null }catch(_){}
           if(pref&&pref.on===true){
-            const sp=await ttsFn({text:replyText,key:env.GEMINI_API_KEY});
-            if(sp&&sp.ok){
-              const vid='mon_'+crypto.randomUUID().replace(/-/g,'').slice(0,20);
-              const vts=Date.now();
-              await db.doc('monitorChat/'+vid).set({uid:'monitor',role:'monitor',bot:true,verified:true,source:'worker',name:'المراقب',kind:'voice',text:String(replyText).slice(0,2000),media:sp.dataUrl,fname:'',dur:Number(sp.sec)||0,ts:vts,createdAt:vts,seen:[],replyTo:p.messageId,forUid:sub,model:TTS_MODEL});
+            const dayKey=new Date().toISOString().slice(0,10);
+            const qPath='monitorVoiceQuota/'+sub+'_'+dayKey;
+            let qn=0,qTold=false;
+            try{ const qd=await db.doc(qPath).get(); const q=(qd&&qd.exists)?(qd.data()||{}):{}; qn=Number(q.n||0)||0; qTold=q.told===true }catch(_){}
+            if(qn>=VOICE_DAY_CAP){
+              // خلص السقف: بنقولها مرة واحدة في اليوم بدل ما الصوت يسكت من غير سبب
+              if(!qTold){
+                try{
+                  const nid='mon_'+crypto.randomUUID().replace(/-/g,'').slice(0,20); const nts=Date.now();
+                  await db.doc('monitorChat/'+nid).set({uid:'monitor',role:'monitor',bot:true,verified:true,source:'worker',name:'المراقب',kind:'text',text:'الرد الصوتي مش متاح النهاردة (خلص حد الاستخدام المجاني). الردود هتيجي مكتوبة لحد بكره.',media:'',fname:'',ts:nts,createdAt:nts,seen:[],replyTo:p.messageId,forUid:sub,model:''});
+                  await db.doc(qPath).set({n:qn,told:true,day:dayKey});
+                }catch(_){}
+              }
             }else{
-              try{console.log('monitorTtsFail', String((sp&&sp.error)||'unknown'))}catch(_){}
+              try{ await db.doc(qPath).set({n:qn+1,told:qTold,day:dayKey}) }catch(_){}
+              // النص اللي بيروح لجوجل فيه علامات (#1، #2) مش أسماء الأطفال الحقيقية
+              const sp=await ttsFn({text:maskNames(replyText,kids),key:env.GEMINI_API_KEY});
+              if(sp&&sp.ok){
+                const vid='mon_'+crypto.randomUUID().replace(/-/g,'').slice(0,20);
+                const vts=Date.now();
+                // الفقاعة المعروضة فيها الاسم الحقيقي؛ اللي اتبعت لجوجل كان بالعلامات
+                await db.doc('monitorChat/'+vid).set({uid:'monitor',role:'monitor',bot:true,verified:true,source:'worker',name:'المراقب',kind:'voice',text:String(replyText).slice(0,2000),media:sp.dataUrl,fname:'',dur:Number(sp.sec)||0,ts:vts,createdAt:vts,seen:[],replyTo:p.messageId,forUid:sub,model:TTS_MODEL});
+              }else{
+                try{console.log('monitorTtsFail', String((sp&&sp.error)||'unknown'))}catch(_){}
+              }
             }
           }
         }catch(e){ try{console.log('monitorTtsErr', String((e&&e.message)||e).slice(0,80))}catch(_){} }
-        const id='mon_'+crypto.randomUUID().replace(/-/g,'').slice(0,20);
-        const now=Date.now();
-        await db.doc('monitorChat/'+id).set({
-          uid:'monitor',role:'monitor',bot:true,verified:true,source:'worker',name:'المراقب',
-          kind:'text',text:replyText,media:'',fname:'',ts:now,createdAt:now,seen:[],
-          replyTo:p.messageId,model:out.model||''
-        });
         return response({ok:true,text:replyText,id});
       }
       if(isChild){

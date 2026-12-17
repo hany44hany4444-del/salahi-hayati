@@ -432,6 +432,17 @@ export function restoreNames(text, kids, groups) {
   return s;
 }
 
+/* العكس: بنستبدل أسماء الأطفال الحقيقية بعلاماتهم قبل ما النص يطلع لأي خدمة برّه
+   (زي TTS عند جوجل). الأسماء الحقيقية بتفضل في الفقاعة اللي بتتعرض بس. */
+export function maskNames(text, kids) {
+  let s = String(text || '');
+  (kids || []).forEach(k => {
+    const nm = String(k.name || '').trim();
+    if (nm.length > 1) s = s.split(nm).join(String(k.label || ''));
+  });
+  return s;
+}
+
 /* تقرير جاهز من غير موديل: الأرقام والأسماء من البيانات نفسها. */
 export function isReportRequest(text) {
   return /تقرير|ريبورت|ملخص|summary/i.test(String(text || ''));

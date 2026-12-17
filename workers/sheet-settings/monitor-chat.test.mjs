@@ -269,5 +269,32 @@ const w3=createWorker({token:async()=>'t',connect:()=>vs4.db,uid:async()=>'m1',
 await w3(new Request('https://w.example'+PATH,{method:'POST',headers:{Origin:'https://localhost','content-type':'application/json'},body:JSON.stringify({data:{messageId:'vv3'}})}),envW);
 eq('voice pref switched on',(vs4.m.get('monitorVoicePref/m1')||{}).on,true);
 
+// ---- v269: النص بيتكتب قبل الصوت، واللي بيروح لجوجل بالعلامات ----
+const vs5=mkStore({'members/m1':{role:'manager',groupIds:['g1']},'groups/g1':{name:'جروب',kids:[]},'monitorVoicePref/m1':{on:true}});
+seedRow(vs5,'vv4',{uid:'m1',role:'manager',kind:'text',text:'رد صوتي'});
+let sawTextFirst=false, sentToTts='';
+const w4=createWorker({token:async()=>'t',connect:()=>vs5.db,uid:async()=>'m1',
+  chatFn:async()=>({ok:true,text:'أحمد سجل 2/5',model:'m'}),
+  ttsFn:async({text})=>{ sentToTts=text;
+    sawTextFirst=[...vs5.m.entries()].some(([k,v])=>v.kind==='text'&&/أحمد سجل/.test(v.text||''));
+    return {ok:true,dataUrl:'data:audio/wav;base64,QUJD',sec:2} } }).fetch;
+await w4(new Request('https://w.example'+PATH,{method:'POST',headers:{Origin:'https://localhost','content-type':'application/json'},body:JSON.stringify({data:{messageId:'vv4'}})}),envW);
+ok('text row exists before tts is called',sawTextFirst);
+ok('voice row after text',[...vs5.m.entries()].some(([k,v])=>v.kind==='voice'));
+ok('tts got the reply text',/أحمد سجل/.test(sentToTts));
+
+// السقف اليومي: بعد ما يخلص، مفيش صوت ورسالة واحدة بتقول ليه
+const vs6=mkStore({'members/m1':{role:'manager',groupIds:['g1']},'groups/g1':{name:'جروب'},'monitorVoicePref/m1':{on:true}});
+const qk='monitorVoiceQuota/m1_'+new Date().toISOString().slice(0,10);
+vs6.m.set(qk,{n:20,told:false});
+seedRow(vs6,'vv5',{uid:'m1',role:'manager',kind:'text',text:'رد صوتي'});
+let ttsCalled=false;
+const w5=createWorker({token:async()=>'t',connect:()=>vs6.db,uid:async()=>'m1',
+  chatFn:async()=>({ok:true,text:'رد',model:'m'}),
+  ttsFn:async()=>{ ttsCalled=true; return {ok:true,dataUrl:'data:audio/wav;base64,QUJD',sec:2} } }).fetch;
+await w5(new Request('https://w.example'+PATH,{method:'POST',headers:{Origin:'https://localhost','content-type':'application/json'},body:JSON.stringify({data:{messageId:'vv5'}})}),envW);
+ok('no tts when cap is used up',!ttsCalled);
+ok('one plain message about the cap',[...vs6.m.entries()].some(([k,v])=>v.kind==='text'&&/مش متاح النهاردة/.test(v.text||'')));
+
 console.log(`monitor chat worker: ${pass} passed, ${fail} failed`);
 if(fail)process.exitCode=1;
