@@ -1,6 +1,8 @@
 // اختبارات مسار /monitorChatReply: مين بيطلب، ومين بيتكتب باسمه، والحدود.
 import {createWorker} from './worker.mjs';
 import {checkFile,buildRequest,readReply,SYSTEM,MODEL,fileTalkGuard,FILE_SAFE} from './monitor-chat.mjs';
+import {compose} from './monitor-reply.mjs';
+import {renderAudit,renderNames} from './monitor-data.mjs';
 let pass=0,fail=0;
 const ok=(n,c,x)=>{if(c){pass++;return}fail++;console.log('FAIL',n,x===undefined?'':JSON.stringify(x).slice(0,300))};
 const eq=(n,a,b)=>ok(n,JSON.stringify(a)===JSON.stringify(b),{got:a,want:b});
@@ -401,5 +403,21 @@ ok('names answered at all',namesOut.result && namesOut.result.ok, namesOut.resul
 ok('names come from the record',/يوسف/.test(namesOut.result.text)&&/مريم/.test(namesOut.result.text), namesOut.result&&namesOut.result.text);
 ok('supervisor name from the record',/أ\. سامي/.test(namesOut.result.text||''), namesOut.result&&namesOut.result.text);
 eq('model not called for names',chatCallsNames,0);
+// ---- نبرة المراقب (v277): صاحب المكان مالك، ومفيش صيغة أمر للمستخدم ----
+ok('system says the owner is the boss', /المالك/.test(SYSTEM) && /تحت أمرك/.test(SYSTEM));
+ok('politeness is for everyone, not only the owner', /مع أي حد/.test(SYSTEM) && /المديرين/.test(SYSTEM) && /المشرفين/.test(SYSTEM) && /الأطفال/.test(SYSTEM));
+ok('no dry tone and no commands to anyone', /من غير جفاف ولا أوامر/.test(SYSTEM));
+ok('system keeps the old insults out', /«يا باشا»/.test(SYSTEM) && !/ممنوع تمامًا: «تحت أمرك»/.test(SYSTEM));
+ok('system forbids telling the user what to say', /ممنوع تملي على المدير كلام/.test(SYSTEM));
+ok('file safe line has no instruction', !/اطلب|قول «/.test(FILE_SAFE), FILE_SAFE);
+// ---- نفس الأدب مع طفل ومشرف ومدير، ومن غير صيغة أمر (v277) ----
+const rudeRe=/يا باشا|سامعك|من عينيا|حاضر يا فندم|اطلب|قول «|اكتب «/;
+const toChild=compose({mode:'confirm',name:'أحمد',prayer:'fajr',texts:['تقبل الله منك يا {name}'],dayNum:1}).text;
+const toSupervisor=renderAudit([{kind:'notify',scope:'people',targets:[{name:'محمد المشرف'}],text:'الاجتماع بكرة',groupName:'جروب',at:1}]);
+const toManager=renderNames({scope:{groups:[{id:'g1',name:'جروب ١١ سنة'}],kidsByGroup:{g1:[{id:'k1',name:'يوسف'}]},peopleByGroup:{g1:[{role:'supervisor',name:'أ. سامي'},{role:'manager',name:'هاني'}]}}});
+[['child',toChild],['supervisor',toSupervisor],['manager',toManager]].forEach(function(pair){
+  ok('polite to '+pair[0]+' with no command form', !rudeRe.test(String(pair[1]||'')), pair[1]);
+});
+ok('child reply greets by name', /أحمد/.test(String(toChild||'')), toChild);
 console.log(`monitor chat worker: ${pass} passed, ${fail} failed`);
 if(fail)process.exitCode=1;

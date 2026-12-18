@@ -2675,9 +2675,51 @@ function monAskClear(){
   }).catch(function(){ monNote('مش قادر أمسح الغرفة دلوقتي — جرّب تاني.') });
 }
 function monFileBubble(i, f){
-  return '<div class="mon-file" data-monid="file-'+i+'" data-monfile="'+i+'" style="align-self:flex-end;max-width:86%;background:#dcf8c6;border-radius:14px;padding:8px 12px;box-shadow:0 1px 2px rgba(13,79,60,.10);cursor:pointer">'+
-    '<div style="font-size:13px;font-weight:800;color:#0b6b4f">📄 '+esc(f.name)+'</div>'+
-    '<div style="font-size:11.5px;color:#5d6f66;margin-top:2px">'+esc(f.size)+' · اضغط للحفظ أو الإرسال</div></div>';
+  // فقاعة ملف من ناحية المراقب (نفس ناحية رسايله)، والضغط بيفتح معاينة جوه التطبيق،
+  // والمشاركة/الحفظ زرار لوحده.
+  var when='';
+  try{ when=new Date(Number(f.ts)||Date.now()).toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'}) }catch(e){}
+  return '<div class="mon-file" data-monid="file-'+i+'" style="align-self:flex-start;max-width:86%;background:#fff;border-radius:16px 16px 16px 5px;padding:8px 12px 6px;box-shadow:0 1px 2px rgba(13,79,60,.10)">'+
+    '<div style="font-size:11.5px;font-weight:800;color:#0b6b4f;margin-bottom:3px">المراقب</div>'+
+    '<button type="button" data-monopen="'+i+'" style="display:block;width:100%;text-align:right;background:transparent;border:none;padding:0;font:inherit;cursor:pointer">'+
+      '<div style="font-size:13px;font-weight:800;color:#12332a">📄 '+esc(f.name)+'</div>'+
+      '<div style="font-size:11.5px;color:#5d6f66;margin-top:2px">'+esc(f.size)+' · اضغط للمعاينة</div>'+
+    '</button>'+
+    '<div style="display:flex;gap:6px;margin-top:7px">'+
+      '<button type="button" data-monopen="'+i+'" style="flex:1;border:1px solid #cfe0d6;background:#f4f9f6;color:#0b6b4f;border-radius:10px;padding:6px 8px;font:inherit;font-size:12px;font-weight:800">فتح</button>'+
+      '<button type="button" data-monshare="'+i+'" style="flex:1;border:1px solid #0b6b4f;background:#0b6b4f;color:#fff;border-radius:10px;padding:6px 8px;font:inherit;font-size:12px;font-weight:800">مشاركة / حفظ</button>'+
+    '</div>'+
+    (when?('<div style="font-size:10.5px;color:#8a9a92;margin-top:3px">'+esc(when)+'</div>'):'')+
+  '</div>';
+}
+/* معاينة الملف جوه التطبيق: صورة الصفحة اللي اتولّدت وقت إنشاء الـPDF.
+   WebView مش بيعرض PDF في iframe، فالمعاينة صورة بتتكبر وتتمرر، والمشاركة/الحفظ زرار منفصل. */
+function monPreviewFile(i){
+  var f=(MON_ROOM&&MON_ROOM.files||[])[Number(i)];
+  if (!f){ monNote('الملف ده مش موجود في الغرفة دلوقتي.'); return }
+  monClosePreview();
+  var ov=document.createElement('div');
+  ov.id='monPreviewOv';
+  ov.style.cssText='position:fixed;inset:0;z-index:90;background:rgba(8,20,15,.88);display:flex;flex-direction:column';
+  var head='<div style="display:flex;align-items:center;gap:8px;padding:10px 12px;color:#fff">'+
+    '<div style="flex:1;font-size:13px;font-weight:800;overflow-wrap:anywhere">'+esc(f.name)+'</div>'+
+    '<button type="button" id="monPrevShare" style="background:#0b6b4f;color:#fff;border:none;border-radius:10px;padding:7px 12px;font:inherit;font-size:12px;font-weight:800">مشاركة / حفظ</button>'+
+    '<button type="button" id="monPrevClose" aria-label="إغلاق" style="background:transparent;color:#fff;border:none;font-size:22px;line-height:1;padding:0 6px">\u2715</button>'+
+    '</div>';
+  var body = f.preview
+    ? '<div id="monPrevBody" style="flex:1;overflow:auto;-webkit-overflow-scrolling:touch;background:#f6f6f6;padding:8px"><img src="'+f.preview+'" style="display:block;width:100%;height:auto;border-radius:6px;background:#fff"></div>'
+    : '<div style="flex:1;display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px;padding:20px;text-align:center">المعاينة مش متاحة للملف ده — استخدم «مشاركة / حفظ».</div>';
+  ov.innerHTML=head+body;
+  document.body.appendChild(ov);
+  var cl=ov.querySelector('#monPrevClose'); if(cl) cl.onclick=monClosePreview;
+  var shAt=0;
+  var sh=ov.querySelector('#monPrevShare');
+  if(sh) sh.onclick=function(){ var now=Date.now(); if(now-shAt<900) return; shAt=now;
+    try{ shareFile(f.blob, f.name, 'application/pdf') }catch(e){} };
+}
+function monClosePreview(){
+  var ov=document.getElementById('monPreviewOv');
+  if (ov && ov.parentNode) ov.parentNode.removeChild(ov);
 }
 function monNoteBubble(n){
   return '<div class="mon-note" data-monid="note-'+((Number(n.ts)||0))+'" style="align-self:center;font-size:11.5px;color:#5d6f66;background:#eef3ef;border:1px solid #dbe6df;border-radius:10px;padding:4px 10px;max-width:90%;text-align:center">'+esc(n.t)+'</div>';
@@ -3072,7 +3114,7 @@ function sendMonitorText(){
   if (/^\s*(?:(?:فين|فىن)\s*(?:ال)?ملف|(?:ال)?ملف\s*(?:فين|فىن)|مفيش\s*ملف|مفيش\s*حاجه\s*وصلت)\s*[؟?!.\u061F]*\s*$/i.test(text.trim())){
     var last=m.lastExport;
     if (last) { monLocalConsume(input); monExportFile(last); return }
-    monNote('مفيش ملف جاهز دلوقتي. اطلب «هات سجل اليوم في ملف» وأنا أجهزه.');
+    monNote('مفيش ملف جاهز دلوقتي.');
     monLocalConsume(input);
     return;
   }
@@ -3258,7 +3300,8 @@ function monExportPdf(p){
           y+=ph; left-=ph;
         }
         kill();
-        return pdf.output('blob');
+        // المعاينة جوه التطبيق: صورة الصفحة (WebView مش بيعرض PDF في iframe)
+        return {blob:pdf.output('blob'), preview:data};
       },function(e){ kill(); throw e });
   });
 }
@@ -3273,17 +3316,18 @@ function monNote(text){
   if(!monPaint()) render();
 }
 function monExportFile(p, opts){
-  if (!p) { monNote('مفيش ملف جاهز. اطلب «هات سجل اليوم في ملف» وأنا أجهزه.'); return }
+  if (!p) { monNote('مفيش ملف جاهز دلوقتي.'); return }
   var label=monExportLabel(p);
   var rows=(p.totals&&p.totals.rows)||0;
   // أي طلب تصدير بيطلّع ملف فعلي — حتى لو مفيش ولا تسجيل. الجملة الصادقة بتيجي مع الملف، مش بدله.
   MON_ROOM.lastExport=p; MON_ROOM.lastExportEmpty=(rows===0);
   monNote(rows ? ('بجهّز ملف '+label+'…') : ('مفيش تسجيل في '+label+' — بجهّز ملف بالمجموعات وخانات فاضية…'));
-  monExportPdf(p).then(function(blob){
+  monExportPdf(p).then(function(out){
+    var blob=out&&out.blob, preview=(out&&out.preview)||'';
     var name='سجل-'+String(p.from||'')+((p.to&&p.to!==p.from)?('-'+p.to):'')+'.pdf';
-    // الملف بيظهر في الغرفة كفقاعة ملف، ومنها يفتحه أو يبعته — مش بيضيع لو المشاركة اتلغت
+    // الملف بيظهر في الغرفة كفقاعة ملف من ناحية المراقب، ومنها يفتحه أو يبعته
     try{
-      MON_ROOM.files=(MON_ROOM.files||[]).concat([{name:name, size:Math.round(blob.size/1024)+' كيلو', blob:blob, ts:Date.now()}]).slice(-5);
+      MON_ROOM.files=(MON_ROOM.files||[]).concat([{name:name, size:Math.round(blob.size/1024)+' كيلو', blob:blob, preview:preview, ts:Date.now()}]).slice(-5);
       if(!monPaint()) render();
     }catch(e){}
     return shareFile(blob, name, 'application/pdf').then(function(how){
@@ -4212,10 +4256,14 @@ document.addEventListener('click', function(e){
   if (t.id==='monOlder'){ monOlder(); return }
   if (t.id==='monMigrate'){ monMigrate(); return }
   if (t.dataset && t.dataset.monRetry){ monRetry(t.dataset.monRetry); return }
-  if (t.dataset && t.dataset.monfile!=null){
-    var mf=(MON_ROOM&&MON_ROOM.files||[])[Number(t.dataset.monfile)];
-    if (mf&&mf.blob){ try{ shareFile(mf.blob, mf.name, 'application/pdf') }catch(e){} }
+  if (t.dataset && t.dataset.monopen!=null){ monPreviewFile(Number(t.dataset.monopen)); return }
+  if (t.dataset && t.dataset.monshare!=null){
+    var ms=(MON_ROOM&&MON_ROOM.files||[])[Number(t.dataset.monshare)];
+    if (ms&&ms.blob){ try{ shareFile(ms.blob, ms.name, 'application/pdf') }catch(e){} }
     return;
+  }
+  if (t.dataset && t.dataset.monfile!=null){
+    monPreviewFile(Number(t.dataset.monfile)); return;
   }
   if (t.id==='openGroups'){ S.view='groups'; render(); return }
   if (t.id==='openTeam'){ S.view='team'; render(); return }

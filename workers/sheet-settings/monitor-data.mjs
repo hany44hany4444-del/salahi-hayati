@@ -314,7 +314,7 @@ export function buildFacts({groups, kidsByGroup, peopleByGroup, rowsByDay, days,
   }
   if (dayList.length > 3) {
     // مدى طويل: ملخص لكل طفل بدل تفصيل يوم بيوم (والتفصيل اليومي بيتقال إنه متاح لو حده)
-    lines.push('التفصيل اليومي مش معروض هنا عشان الفترة طويلة — اطلب يوم معيّن لو عايزه.');
+    lines.push('التفصيل اليومي مش معروض هنا عشان الفترة طويلة.');
     groups.forEach(g => {
       const kids = kidsByGroup[g.id] || [];
       if (!kids.length) { lines.push('  «' + g.name + '»: مفيش أطفال.'); return; }
@@ -502,7 +502,7 @@ export function renderReport({scope, kind}) {
     out.push('  الإجمالي: ' + rows + ' تسجيل من ' + Object.keys(seen).length + ' طفل' + (days.length > 1 ? (' في ' + days.length + ' يوم') : '') + '.');
   });
   const text = out.join('\n');
-  return text.length > 1900 ? (text.slice(0, 1900) + '\n… (التقرير طويل، اطلبه لمجموعة واحدة)') : text;
+  return text.length > 1900 ? (text.slice(0, 1900) + '\n… (التقرير أطول من الحد، وده الجزء الأول)') : text;
 }
 
 /* القراءة كلها: مجموعات المدير + أطفالها + سطور الأيام المطلوبة. */
@@ -699,7 +699,7 @@ export async function readAudit(db, uid) {
 }
 
 export function renderAudit(items) {
-  if (!items || !items.length) return 'مفيش إجراءات مسجلة من الغرفة لحد دلوقتي (تعديلات وإشعارات). لو قصدك سجل تسجيل الصلوات، قول «سجل اليوم» وأنا أعمله ملف.';
+  if (!items || !items.length) return 'مفيش إجراءات مسجلة من الغرفة لحد دلوقتي (تعديلات وإشعارات).';
   const lines = ['آخر اللي اتعمل من الغرفة:'];
   items.forEach(it => {
     const when = new Date(Number(it.at || 0)).toLocaleString('ar-EG', {timeZone: 'Africa/Cairo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false});
