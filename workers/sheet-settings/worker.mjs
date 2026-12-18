@@ -8,7 +8,7 @@ import {convertFile} from './fileconvert.mjs';
 import {compose,PRAYER_AR,PRAYER_KEYS} from './monitor-reply.mjs';
 import {chatReply as chatReplyDefault, MODEL} from './monitor-chat.mjs';
 import {cityFromText,isPrayerQuestion,isCitySaveRequest,isCityStatement,fetchTimes,geocode,renderTimes} from './monitor-prayer.mjs';
-import {planQuestion,loadScope,sanitizeNames,maskNames,restoreNames,scrubGroupLabels,guardGroupNames,eachDoc,scopeGroups,isReportRequest,renderReport,readPeople,isAuditQuestion,readAudit,renderAudit,isExportRequest,isExportFollowUp,buildExport} from './monitor-data.mjs';
+import {planQuestion,loadScope,sanitizeNames,maskNames,restoreNames,scrubGroupLabels,guardGroupNames,eachDoc,scopeGroups,isReportRequest,renderReport,readPeople,isAuditQuestion,readAudit,renderAudit,isExportRequest,isExportFollowUp,buildExport,isNamesQuestion,renderNames} from './monitor-data.mjs';
 import {buildChangeRequest,readChange,validateChange,applyChange,renderProposal,renderApplied,looksLikeChange,looksLikeNotify,isConfirm,isCancel,PENDING_TTL,logChange} from './monitor-write.mjs';
 import {parseRuleRequest,isRuleList,isRuleDelete,ruleDeleteTarget,checkRuleReply,renderRulesList,renderRuleProposal,renderRuleSaved,renderRuleDeleted,normPhrase,isRuleConfirm,matchRule,RULE_MAX_PER_GROUP} from './monitor-rules.mjs';
 import {speak,wantsVoice,voiceOff,TTS_MODEL} from './monitor-tts.mjs';
@@ -416,6 +416,9 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
         let dataFacts='', kids=[], wscopeGroups=[], plan=null;
         let kidsByGroupRef={}, rowsByDayRef={}, daysRef=[];
         try{ plan=planQuestion(String(row.text||''),cairo.day) }catch(_){ plan=null }
+        // سؤال أسماء: لازم نقرا الأعضاء حتى لو المصنّف ما شافش كلمة بيانات،
+        // وإلا الرد يطلع «مش عندي» وهو في الحقيقة في السجل
+        try{ if(isNamesQuestion(String(row.text||'')) && (!plan || plan.kind!=='data')) plan={kind:'data',days:[cairo.day],wantMembers:true,wantSettings:false} }catch(_){}
         try{
           // طلب ملف (PDF/إكسل/سجل): بيتعمل من السجلات نفسها، مش من الموديل
           if(isExportRequest(String(row.text||''))||isExportFollowUp(String(row.text||''))){
@@ -513,6 +516,10 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
             return response(await postMonitor('مفيش مجموعات مرتبطة بحسابك، فمفيش بيانات أرد منها.'));
           }
           if(scope.facts)dataFacts=String.fromCharCode(10)+scope.facts;
+          // الأسماء بتترد من السجل نفسه (مفيش موديل، ومفيش أسماء بتتبعت لأي خدمة)
+          if(isNamesQuestion(String(row.text||''))){
+            return response(await postMonitor(renderNames({scope:scope})));
+          }
           // التقرير بيتكتب هنا من البيانات نفسها (مفيش موديل، مفيش أرقام مخترعة)
           if(isReportRequest(String(row.text||''))){
             const kind=(plan.days&&plan.days.length>1)?'week':'day';

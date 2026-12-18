@@ -1172,14 +1172,14 @@ function render(){
   else if (S.view==='proom') app.innerHTML = viewPRoom();
   else if (S.view==='monitorRoom'){
     // لو المستخدم مفرّد لفوق، الرسم الكامل كان بيرميه لأول الشات — بنحفظ المسافة من الآخر ونرجّعها
-    var _ob=$('monScrollBox'), _off=0, _stick=(MON_ROOM&&MON_ROOM.stick!==false);
-    if (_ob && !_stick) _off=(_ob.scrollHeight||0)-(_ob.scrollTop||0);
+    var _ob=$('monScrollBox'), _stick=(MON_ROOM&&MON_ROOM.stick!==false);
+    var _anch=(_ob && !_stick) ? monAnchor(_ob) : null;
     app.innerHTML = viewMonitorRoom();
-    if (_ob && !_stick){ var _nb=$('monScrollBox'); if(_nb) _nb.scrollTop=Math.max(0,( _nb.scrollHeight||0)-_off); }
-    // الرسم بيعمل DOM جديد، فمكان التمرير بيرجع لفوق — بنرجّعه لآخر رسالة فورًا
-    // لو المستخدم كان في الآخر (أو لسه ما لمسش الشاشة).
-    setTimeout(monScrollTail, 0);
-    setTimeout(monScrollTail, 60);
+    // الرسم بيعمل DOM جديد (scrollTop=0). لو كنا في الآخر بنلزق فورًا وبعد ما الـlayout يستقر،
+    // ولو كنا مفرّدين لفوق بنرجّع نفس الرسالة لنفس المكان — من غير أي قفزة.
+    if (_stick) { try{ monPin() }catch(e){} }
+    else { try{ monRestore($('monScrollBox'), _anch) }catch(e){} }
+    try{ monWatch() }catch(e){}
   }
   else if (S.view==='adminHome') app.innerHTML = viewAdminHome();
   else if (S.view==='groups') app.innerHTML = viewGroups();
@@ -2642,6 +2642,7 @@ function monBubbleHtml(r, idx){
 // ---- حذف رسالة (عنده بس) ومسح الغرفة ----
 var MONPRESS={t:null,id:''};
 function monPressStart(ev){
+  monGesture();
   var el=ev.target; while(el && el!==document.body && !(el.getAttribute && el.getAttribute('data-monid'))) el=el.parentNode;
   if(!el || !el.getAttribute) return;
   var id=el.getAttribute('data-monid'); if(!id || /^mon_intro$/.test(id)) return;
@@ -2701,17 +2702,48 @@ function monListInner(m){
     older + empty + [monIntroRow()].concat(all).map(monBubbleHtml).join('') + files + notes;
 }
 // رسم الرسايل بس — الشريط وخانة الكتابة مايتبنوش من جديد، فالكتابة والكيبورد مايتقطعوش
+/* مرساة التمرير: بنمسك أول رسالة ظاهرة ومكانها، وبعد أي رسم بنرجّعها لنفس المكان.
+   كده اللي مفرّد لفوق ما بيتحركش لا لما توصل رسالة جديدة تحت، ولا لما نحمّل رسايل أقدم فوق. */
+function monAnchor(box){
+  var list=$('monChatList'); if(!box || !list) return null;
+  var top=box.getBoundingClientRect().top;
+  var kids=list.children;
+  for (var i=0;i<kids.length;i++){
+    var r=kids[i].getBoundingClientRect();
+    if (r.bottom>top+1){
+      return {id:kids[i].getAttribute('data-monid')||'', idx:i, off:Math.round(r.top-top)};
+    }
+  }
+  return null;
+}
+function monRestore(box, a){
+  if(!box || !a) return;
+  var list=$('monChatList'); if(!list) return;
+  var el=null;
+  if (a.id){
+    var cands=list.querySelectorAll('[data-monid]');
+    for (var i=0;i<cands.length;i++){ if(cands[i].getAttribute('data-monid')===a.id){ el=cands[i]; break } }
+  }
+  if (!el && a.idx!=null) el=list.children[a.idx];
+  if (!el) return;
+  var top=box.getBoundingClientRect().top;
+  var r=el.getBoundingClientRect();
+  monSetTop(box, Math.max(0,(box.scrollTop||0)+(r.top-top)-a.off));
+}
 function monPaint(){
   var m=MON_ROOM; if(!m || S.view!=='monitorRoom') return false;
   var list=$('monChatList'); if(!list) return false;
   var box=$('monScrollBox');
-  var atBottom = (m.stick!==false) && (!box || monNearBottom(box));
+  var pinned = (m.stick!==false);
+  // مش في الآخر؟ بنمسك مكان القراءة بالظبط قبل ما نلمس الـDOM
+  var anch = pinned ? null : monAnchor(box);
   list.innerHTML=monListInner(m);
   var st=$('monitorStatus'); if(st) st.textContent=(m.askErr||m.err||'');
   var th=$('monThinking'); if(th) th.style.display = m.thinking ? 'block' : 'none';
   try{ composerSync() }catch(e){}
-  if (atBottom && box) box.scrollTop = box.scrollHeight;
-  else if (box && m.stick!==false) box.scrollTop = box.scrollHeight;
+  if (pinned) monPin();
+  else monRestore(box, anch);
+  try{ monWatch() }catch(e){}
   try{ monJumpCheck() }catch(e){}
   return true;
 }
@@ -2727,14 +2759,61 @@ function monNearBottom(box){
 }
 function monScrollTail(){
   var m=MON_ROOM; if(!m || S.view!=='monitorRoom') return;
-  var box=$('monScrollBox'); if(!box) return;
   if (m.stick===false) { monJumpCheck(); return }
-  try{ box.scrollTop = box.scrollHeight }catch(e){}
-  monJumpCheck();
+  monPin();
+}
+/* ===== ملك التمرير في غرفة المراقب (v273) =====
+   المشكلة اللي كانت: أكتر من مكان بيحط scrollTop (monPaint، monScrollTail، رسم الشاشة كامل،
+   تصغير الكيبورد)، ومكان واحد بيقرر «ملزوق في الآخر» من أي إشارة scroll — حتى اللي بتيجي من
+   المتصفح نفسه لما الكيبورد يفتح أو الشاشة تترسم من جديد. أول إشارة زي دي كانت بتفك اللزق
+   (stick=false)، وبعدها مفيش حاجة بترجّع الشات لآخر رسالة، فيقف في نص المحادثة.
+   الحل: setter واحد (monSetTop) + لزق واحد (monPin) بيتكرر بعد ما الـlayout يستقر،
+   واللزق ما بيتفكّش غير بتمرير إيد حقيقي بعيد عن الآخر. */
+var monProgAt=0, monGestureAt=0, monLastH=0, MON_PIN_T=[], MON_RO=null, MON_ROWatched=null;
+function monSetTop(box, top){
+  if (!box) return;
+  try{ box.scrollTop = top }catch(e){}
+  monProgAt = Date.now();          // ده تمرير إحنا عملناه، مش المستخدم
+}
+function monGesture(){ monGestureAt = Date.now() }
+function monPinNow(){
+  var m=MON_ROOM; if(!m || S.view!=='monitorRoom' || m.stick===false) return;
+  var box=$('monScrollBox'); if(!box) return;
+  monLastH=box.clientHeight||0;
+  var max=Math.max(0,(box.scrollHeight||0)-(box.clientHeight||0));
+  if (Math.abs((box.scrollTop||0)-max)>1) monSetTop(box, max);
+  try{ monJumpCheck() }catch(e){}
+}
+function monPin(){
+  monPinNow();
+  MON_PIN_T.forEach(function(t){ clearTimeout(t) }); MON_PIN_T=[];
+  // الرسم بيغيّر الارتفاع بعدين (سطر «بيكتب…»، فقاعة جديدة، صورة): بنعيد اللزق على كام خطوة
+  [0,50,120,260].forEach(function(ms){ MON_PIN_T.push(setTimeout(monPinNow, ms)) });
+  try{ requestAnimationFrame(monPinNow) }catch(e){}
+}
+/* أي تغيّر في ارتفاع القايمة أو الصندوق (كيبورد، صورة، سطر بيكتب) بيعيد اللزق لو كنا في الآخر */
+function monWatch(){
+  if (typeof ResizeObserver==='undefined') return;
+  var list=$('monChatList'), box=$('monScrollBox');
+  if (!list || !box) return;
+  if (MON_RO && MON_ROWatched===list) return;
+  try{ if (MON_RO) MON_RO.disconnect() }catch(e){}
+  MON_ROWatched=list;
+  try{
+    MON_RO=new ResizeObserver(function(){ if (MON_ROOM && MON_ROOM.stick!==false) monPinNow() });
+    MON_RO.observe(list); MON_RO.observe(box);
+  }catch(e){ MON_RO=null }
 }
 // المستخدم بيمرّر بنفسه: لو بعد عن الآخر بنوقف اللزق ونظهر السهم
 function monUserScroll(){
   var m=MON_ROOM, box=$('monScrollBox'); if(!m||!box) return;
+  var now=Date.now();
+  // ١) ارتفاع الصندوق اتغيّر؟ ده كيبورد فتح/قفل أو رسم جديد، مش تمرير إيد: نلزق تاني ونطلع
+  var ch=box.clientHeight||0;
+  if (monLastH && ch!==monLastH){ monLastH=ch; if(m.stick!==false) monPinNow(); monJumpCheck(); return }
+  monLastH=ch;
+  // ٢) إشارة scroll جاية من تمرير إحنا عملناه مش من إيد المستخدم: ممنوع تفكّ اللزق
+  if (now-monProgAt<350 && now-monGestureAt>1500) { monJumpCheck(); return }
   m.stick = monNearBottom(box);
   monJumpCheck();
 }
@@ -2747,8 +2826,10 @@ function monJumpCheck(){
 function monJumpLatest(){
   var box=$('monScrollBox'); if(!box) return;
   if (MON_ROOM) MON_ROOM.stick=true;
-  try{ box.scrollTo({top:box.scrollHeight,behavior:'smooth'}) }catch(e){ box.scrollTop=box.scrollHeight }
-  setTimeout(monJumpCheck,320);
+  // تثبيت فوري: الأنيميشن الناعم كان بيتقطع (كيبورد/رسم جديد) ويقف في نص المحادثة
+  monSetTop(box, Math.max(0,(box.scrollHeight||0)-(box.clientHeight||0)));
+  monPin();
+  setTimeout(monJumpCheck,60);
 }
 function monIntroRow(){
   // نص الغرفة بيظهر كرسالة من المراقب في أول الثريد — مش كارت مثبّت فوق الشريط
@@ -2775,7 +2856,7 @@ function viewMonitorRoom(){
       '<div class="chathead"><button class="cback" id="backBtn" type="button" title="رجوع">\u2039</button>'+
         '<div class="ctitle">غرفة المراقب</div>'+
         '<button class="cback" id="monClearBtn" type="button" onclick="monAskClear()" title="مسح الغرفة" aria-label="مسح الغرفة" style="margin-inline-start:auto;font-size:15px">\u{1F5D1}</button></div>'+
-      '<div class="msgs" id="monScrollBox" onscroll="monUserScroll()" onpointerdown="monPressStart(event)" onpointerup="monPressEnd()" onpointercancel="monPressEnd()" onpointermove="monPressEnd()" style="overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column"><div id="monChatList" role="log" aria-live="polite" style="display:flex;flex-direction:column;gap:8px;margin-top:auto;padding-bottom:6px">'+monListInner(m)+'</div>'+
+      '<div class="msgs" id="monScrollBox" onscroll="monUserScroll()" onwheel="monGesture()" ontouchmove="monGesture()" onpointerdown="monPressStart(event)" onpointerup="monPressEnd()" onpointercancel="monPressEnd()" onpointermove="monPressEnd()" style="overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column"><div id="monChatList" role="log" aria-live="polite" style="display:flex;flex-direction:column;gap:8px;margin-top:auto;padding-bottom:6px">'+monListInner(m)+'</div>'+
         '<button id="monJump" type="button" onclick="monJumpLatest()" aria-label="آخر الرسايل" title="آخر الرسايل" style="display:none;position:sticky;bottom:6px;align-self:flex-start;width:38px;height:38px;border-radius:50%;background:#fff;border:1px solid #cfe0d6;box-shadow:0 2px 8px rgba(13,79,60,.22);align-items:center;justify-content:center;z-index:5;color:#0d6b4d;font-size:17px;padding:0">\u25BE</button>'+
       '</div>'+
       '<div class="chatfoot">'+status+migrate+composer+'</div>'+
@@ -3218,7 +3299,9 @@ function monErrAr(msg){
 function monAskMonitor(messageId){
   if (!messageId || !/^[A-Za-z0-9_-]{1,128}$/.test(String(messageId))) return;
   var m=MON_ROOM, token=liveTok(); if(!m) return;
-  m.thinking=true; render();
+  // مفيش رسم كامل للشاشة هنا: الرسم الكامل كان بيعيد بناء الشات (scrollTop=0) بعد كل إرسال.
+  // monPaint بيرسم الرسايل بس، فمكان التمرير ما بيتلمسش أصلاً.
+  m.thinking=true; if(!monPaint()) render();
   // المؤشر لازم يقف: لو الرد اتأخر أكتر من ٤٥ ثانية بنقول للمدير بدل ما يفضل «بيكتب» للأبد
   var settled=false;
   var guard=setTimeout(function(){

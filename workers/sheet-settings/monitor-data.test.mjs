@@ -1,5 +1,5 @@
 // اختبارات بيانات المراقب: قراءة ضيقة، أسماء تفضل هنا، ومجموعات المدير بس.
-import {planQuestion,shiftDay,makeLabels,buildFacts,sanitizeNames,restoreNames,scrubGroupLabels,guardGroupNames,BOGUS_REPLY,loadScope,scopeGroups,readKids,readDay,isReportRequest,renderReport,isExportRequest,isExportFollowUp,MAX_PAIRS,MAX_KIDS,FACTS_MAX} from './monitor-data.mjs';
+import {planQuestion,shiftDay,makeLabels,buildFacts,sanitizeNames,restoreNames,scrubGroupLabels,guardGroupNames,BOGUS_REPLY,loadScope,scopeGroups,readKids,readDay,isReportRequest,renderReport,isExportRequest,isExportFollowUp,isNamesQuestion,renderNames,MAX_PAIRS,MAX_KIDS,FACTS_MAX} from './monitor-data.mjs';
 import {createWorker} from './worker.mjs';
 let pass=0,fail=0;
 const ok=(n,c,x)=>{if(c){pass++;return}fail++;console.log('FAIL',n,x===undefined?'':JSON.stringify(x).slice(0,300))};
@@ -235,5 +235,18 @@ ok('جهّز ملف is an export request',isExportRequest('جهّز ملف ال�
 ok('اكتب تقرير في ملف is an export request',isExportRequest('اكتب تقرير في ملف'));
 ok('greeting is not an export request',!isExportRequest('السلام عليكم'));
 ok('فين الملف is a follow-up',isExportFollowUp('فين الملف'));
+// ---- أسئلة الأسماء: بتتقرا وبتترد من السجل محليًا (v273) ----
+ok('اسمائهم is a data question', planQuestion('اسمائهم','2026-12-18').kind==='data');
+ok('اسمائهم wants members', planQuestion('اسمائهم','2026-12-18').wantMembers===true);
+ok('اسمه ايه is a names question', isNamesQuestion('اسمه ايه'));
+ok('اسماء المشرفين is a names question', isNamesQuestion('قولي اسماء المشرفين'));
+ok('times question is not names', !isNamesQuestion('مواعيد الصلاة النهارده'));
+ok('file request is not names', !isNamesQuestion('هات سجل اليوم في ملف'));
+const namesScope={groups:[{id:'g1',name:'مجموعة النور'}],kidsByGroup:{g1:[{id:'k1',name:'يوسف'},{id:'k2',name:'مريم'}]},peopleByGroup:{g1:[{role:'supervisor',name:'أ. سامي'},{role:'manager',name:'هاني'}]},truncated:false};
+const namesTxt=renderNames({scope:namesScope});
+ok('names reply has kids', namesTxt.includes('يوسف')&&namesTxt.includes('مريم'), namesTxt);
+ok('names reply has supervisor', namesTxt.includes('أ. سامي'), namesTxt);
+ok('names reply has group', namesTxt.includes('مجموعة النور'), namesTxt);
+ok('no groups says so', /مفيش مجموعات/.test(renderNames({scope:{groups:[]}})));
 console.log(pass+' pass, '+fail+' fail');
 if(fail)process.exit(1);

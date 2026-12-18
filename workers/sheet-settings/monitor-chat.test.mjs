@@ -215,7 +215,7 @@ seedRow(es,'e1',{uid:'m1',role:'manager',kind:'text',text:'عاوز السجل �
 let eo=await callW(mk(es,{chat:async()=>({ok:true,text:'x'})}),{data:{messageId:'e1',ver:'269'}});
 ok('export request answers with a file payload',!!(eo.result&&eo.result.export),eo.result&&eo.result.text);
 const ex=eo.result&&eo.result.export;
-eq('export day',ex&&ex.from,'2026-12-17');
+eq('export day',ex&&ex.from,new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Cairo'}).format(new Date()));
 eq('export has the real group name',ex&&ex.groups[0].name,'جروب ١١ سنة');
 eq('export counts supervisors',ex&&ex.groups[0].counts.supervisors,1);
 eq('export carries the child row',ex&&ex.groups[0].kids[0].name,'أحمد');
@@ -386,5 +386,20 @@ eq('normal talk untouched',fileTalkGuard('عامل ايه يا مراقب','ال
 eq('file word absent means no guard',fileTalkGuard('عامل ايه','الملف جاهز عندك'),'الملف جاهز عندك');
 eq('honest file line kept',fileTalkGuard('عايز ملف','مفيش ملف جاهز دلوقتي.'),'مفيش ملف جاهز دلوقتي.');
 
+// ---- أسئلة الأسماء بتترد من السجل، مش من الموديل (v273) ----
+let chatCallsNames=0;
+store=mkStore({'members/m1':{role:'manager',groupIds:['g1']},
+  'groups/g1':{name:'مجموعة النور'},
+  'groups/g1/children/k1':{name:'يوسف',uid:'u1'},
+  'groups/g1/children/k2':{name:'مريم',uid:'u2'},
+  'groups/g1/people/s1':{role:'supervisor',name:'أ. سامي',uid:'s1'}});
+seedRow(store,'names1',{uid:'m1',role:'manager',kind:'text',text:'اسمائهم'});
+const namesWorker=createWorker({token:async()=>'t',connect:()=>store.db,uid:async()=>'m1',
+  chatFn:async()=>{chatCallsNames++;return {ok:true,text:'البيانات دي مش عندي',model:'m'}}}).fetch;
+const namesOut=await call(namesWorker,{data:{messageId:'names1'}});
+ok('names answered at all',namesOut.result && namesOut.result.ok, namesOut.result);
+ok('names come from the record',/يوسف/.test(namesOut.result.text)&&/مريم/.test(namesOut.result.text), namesOut.result&&namesOut.result.text);
+ok('supervisor name from the record',/أ\. سامي/.test(namesOut.result.text||''), namesOut.result&&namesOut.result.text);
+eq('model not called for names',chatCallsNames,0);
 console.log(`monitor chat worker: ${pass} passed, ${fail} failed`);
 if(fail)process.exitCode=1;

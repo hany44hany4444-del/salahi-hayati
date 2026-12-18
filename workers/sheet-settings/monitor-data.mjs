@@ -52,6 +52,7 @@ export function planQuestion(text, today) {
   const timesQ = /(مواعيد|ميعاد|وقت)\s*(ال)?(صلاه|صلوات)|(ال)?اذان/i.test(t);
   if (timesQ && !groupish.test(t)) return {kind: 'none', days: []};
   const want = groupish.test(t) || dataWords.test(t) || /ترتيب|تقرير|مجموع|شاطر|احسن|التزام|اعضاء/i.test(t)
+    || /اسم|اسماء|اسامي/i.test(t)
     || /(?:مين|كام|كم|عدد)[^\n]{0,20}(?:مشرف|مدير)/i.test(t);
   if (!want) return {kind: 'none', days: []};
   // المدى: السؤال بيحدد الفترة، ومفيش حاجة بتتفترض من غير ما تتقال.
@@ -84,7 +85,7 @@ export function planQuestion(text, today) {
     days.push(today);
   }
   if (days.length > MAX_DAYS) days.length = MAX_DAYS;
-  const wantMembers = /مين\s+في|الاعضاء|اعضاء|المشرفين|المشرفات|المنضمين|الفريق|كام\s+مشرف|عدد\s+الاطفال|عدد\s+المشرفين|عدد\s+المديرين/i.test(t);
+  const wantMembers = /مين\s+في|الاعضاء|اعضاء|المشرفين|المشرفات|المنضمين|الفريق|كام\s+مشرف|عدد\s+الاطفال|عدد\s+المشرفين|عدد\s+المديرين|اسم|اسماء|اسامي/i.test(t);
   // إعدادات المجموعة: بتتقرا مع أي سؤال عنها، وبتتحط في الحقائق دايمًا في سطر قصير
   const wantSettings = /اعداد|معايير|قالب|قوالب|الرد التلقائي|سماح|نقط|شاره|شارة|شيت|جدول|مواقيت|اذان/i.test(t);
   return {kind: 'data', days: days, wantMembers: wantMembers, wantSettings: wantSettings};
@@ -567,6 +568,41 @@ export async function loadScope({db, member, today, plan, log}) {
     rows: days.reduce((n, d) => n + (((rowsByDay[d] || {})[g.id] || []).length), 0)
   }));
   return {groups, kids: labels.list, labels, days, rowsByDay, kidsByGroup, peopleByGroup, facts, reads, truncated};
+}
+
+/* سؤال أسماء: «اسمائهم»، «اسمه ايه»، «قولي أسماء المشرفين» — ده بيتجاوب من السجل عندنا
+   على طول، مش من الموديل: الموديل بياخد علامات بدل أسماء الأطفال (قرار خصوصية)، فلو سألناه
+   عن الأسماء هيقول «مش عندي» وهو صادق. الرد هنا بيتكوّن من بيانات التطبيق نفسها للمدير صاحبها. */
+export function isNamesQuestion(text) {
+  const t = normAr(text);
+  if (!t) return false;
+  if (!/اسم|اسماء|اسامي/.test(t)) return false;
+  // أسئلة المواقيت والتقارير والتصدير مالهاش علاقة بالأسماء
+  if (/(مواعيد|ميعاد|وقت)\s*(ال)?(صلاه|صلوات)|(ال)?اذان/.test(t)) return false;
+  if (/(تقرير|ملف|فايل|بي\s*دي\s*اف|pdf|اكسل|excel|csv)/i.test(t)) return false;
+  return true;
+}
+
+/* أسماء الأطفال والمشرفين والمديرين من نطاق المدير نفسه.
+   الأسماء هنا حقيقية لأن الرد بيروح للمدير اللي عنده الأسماء أصلاً، ومش بيعدّي على موديل. */
+export function renderNames({scope}) {
+  const groups = (scope && scope.groups) || [];
+  if (!groups.length) return 'مفيش مجموعات مرتبطة بحسابك، فمفيش أسماء أرد منها.';
+  const out = [];
+  groups.forEach(g => {
+    const kids = ((scope.kidsByGroup || {})[g.id] || []).map(k => String((k && k.name) || '').trim()).filter(Boolean);
+    const ppl = (scope.peopleByGroup || {})[g.id] || [];
+    const pick = role => ppl.filter(p => p && p.role === role && p.name).map(p => String(p.name).trim());
+    const sup = pick('supervisor'), man = pick('manager'), own = pick('owner');
+    const bits = [];
+    bits.push('الأطفال: ' + (kids.length ? kids.join('، ') : 'مفيش'));
+    bits.push('المشرفين: ' + (sup.length ? sup.join('، ') : 'مفيش'));
+    if (man.length) bits.push('المديرين: ' + man.join('، '));
+    if (own.length) bits.push('المالك: ' + own.join('، '));
+    out.push('مجموعة «' + g.name + '» — ' + bits.join(' · ') + '.');
+  });
+  if (scope && scope.truncated) out.push('الأسماء معروضة لحد حد القراءة، فيه أسماء تانية مش ظاهرة هنا.');
+  return out.join('\n');
 }
 
 /* طلب ملف: «هات سجل اليوم في ملف بي دي اف» — ده طلب قراءة/تصدير، مش سؤال للموديل. */
