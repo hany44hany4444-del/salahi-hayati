@@ -269,7 +269,17 @@ seedRow(vs4,'vv3',{uid:'m1',role:'manager',kind:'text',text:'من دلوقتي �
 const w3=createWorker({token:async()=>'t',connect:()=>vs4.db,uid:async()=>'m1',
   chatFn:async()=>({ok:true,text:'تمام',model:'m'}),ttsFn:async()=>({ok:true,dataUrl:'data:audio/wav;base64,QUJD',sec:2})}).fetch;
 await w3(new Request('https://w.example'+PATH,{method:'POST',headers:{Origin:'https://localhost','content-type':'application/json'},body:JSON.stringify({data:{messageId:'vv3'}})}),envW);
-eq('voice pref switched on',(vs4.m.get('monitorVoicePref/m1')||{}).on,true);
+// الطلب الصريح للصوت بيرد صوت + نص، ومفيش تفضيل دايم يتخزن
+ok('explicit voice ask gets a voice row',[...vs4.m.entries()].filter(([k])=>k.startsWith('monitorChat/mon_')).some(([k,v])=>v.kind==='voice'), [...vs4.m.keys()]);
+ok('voice ask also keeps the text',[...vs4.m.entries()].some(([k,v])=>v.kind==='text'));
+eq('no sticky voice pref',(vs4.m.get('monitorVoicePref/m1')||{}).on,undefined);
+// رسالة فويس من غير طلب صوت = رد نصي بس
+const vsV=mkStore({'members/m1':{role:'manager',groupIds:['g1']},'groups/g1':{name:'جروب'}});
+seedRow(vsV,'vv5',{uid:'m1',role:'manager',kind:'voice',text:'سجل صلاة الفجر النهاردة',media:'data:audio/wav;base64,QUJD',dur:3});
+const wV=createWorker({token:async()=>'t',connect:()=>vsV.db,uid:async()=>'m1',
+  chatFn:async()=>({ok:true,text:'تم',model:'m'}),ttsFn:async()=>({ok:true,dataUrl:'data:audio/wav;base64,QUJD',sec:2})}).fetch;
+await wV(new Request('https://w.example'+PATH,{method:'POST',headers:{Origin:'https://localhost','content-type':'application/json'},body:JSON.stringify({data:{messageId:'vv5'}})}),envW);
+ok('voice message without a voice ask gets text only',![...vsV.m.entries()].filter(([k])=>k.startsWith('monitorChat/mon_')).some(([k,v])=>v.kind==='voice'), [...vsV.m.keys()]);
 
 // ---- v269: النص بيتكتب قبل الصوت، واللي بيروح لجوجل بالعلامات ----
 const vs5=mkStore({'members/m1':{role:'manager',groupIds:['g1']},'groups/g1':{name:'جروب',kids:[]},'monitorVoicePref/m1':{on:true}});

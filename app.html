@@ -3324,7 +3324,13 @@ function monExportFile(p, opts){
   monNote(rows ? ('بجهّز ملف '+label+'…') : ('مفيش تسجيل في '+label+' — بجهّز ملف بالمجموعات وخانات فاضية…'));
   monExportPdf(p).then(function(out){
     var blob=out&&out.blob, preview=(out&&out.preview)||'';
-    var name='سجل-'+String(p.from||'')+((p.to&&p.to!==p.from)?('-'+p.to):'')+'.pdf';
+    // اسم الملف: «سجل-الصلوات-...» دايمًا، والاسم ما يقولش إن الملف فاضي
+    var d=(p.days||[]).slice().sort(), nm='سجل-الصلوات-';
+    if (p.kind==='range' && d.length>=25) nm+='شهر-'+String(d[0]||p.from||'').slice(0,7)+'.pdf';
+    else if (p.kind==='range' && d.length>=5 && d.length<=10) nm+='أسبوع-'+String(d[0]||p.from||'')+'.pdf';
+    else if (p.kind==='range') nm+=String(p.from||'')+'_'+String(p.to||'')+'.pdf';
+    else nm+=String(p.from||'')+'.pdf';
+    var name=nm;
     // الملف بيظهر في الغرفة كفقاعة ملف من ناحية المراقب، ومنها يفتحه أو يبعته
     try{
       MON_ROOM.files=(MON_ROOM.files||[]).concat([{name:name, size:Math.round(blob.size/1024)+' كيلو', blob:blob, preview:preview, ts:Date.now()}]).slice(-5);

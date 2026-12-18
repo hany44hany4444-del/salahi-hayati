@@ -569,13 +569,12 @@ export function createWorker({token=googleToken,connect=firestoreRest,uid=verifi
         // وما يحصلش retry من التطبيق يطلع رد مكرر ويحرق سقف الصوت.
         const runVoice=async()=>{
           try{
-            const prefPath='monitorVoicePref/'+sub;
+            // الرد الصوتي بقى مربوط بالطلب نفسه: لو الرسالة دي فيها طلب صريح للصوت
+            // («فويس»/«رد بصوت»/«اسمعني») بنرد صوت + نص. غير كده نص عادي،
+            // حتى لو المستخدم هو اللي بعت فويس.
             const said=String(row.text||'');
-            if(wantsVoice(said)){ try{ await db.doc(prefPath).set({on:true,at:Date.now()}) }catch(_){} }
-            else if(voiceOff(said)){ try{ await db.doc(prefPath).set({on:false,at:Date.now()}) }catch(_){} }
-            let pref=null;
-            try{ const pd=await db.doc(prefPath).get(); pref=(pd&&pd.exists)?(pd.data()||{}):null }catch(_){}
-            if(!(pref&&pref.on===true)) return;
+            if(voiceOff(said)){ try{ await db.doc('monitorVoicePref/'+sub).set({on:false,at:Date.now()}) }catch(_){} }
+            if(!wantsVoice(said)) return;
             // النص اللي بيروح لجوجل: نسخة الرد قبل ما الأسماء الحقيقية ترجع —
             // يعني بالعلامات (#1، #2). وبنقنّع أسماء المجموعات كمان.
             let ttsText='';

@@ -559,25 +559,25 @@
 <div class="sheet" id="sheet"><div class="sheet-in" id="sheetIn"></div></div>
 <div class="toast" id="toast"></div>
 
-<meta name="app-source" content="sha256-13a289c3987a73faa2e5427b1dca6fd915b142a2a4ab88ecf59a4745776d3577">
+<meta name="app-source" content="sha256-e89a7e68598714f7ef757f358cc6ced3cda6b73bca8d4a2cfc567116e3accce9">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<meta name="app-version" content="277">
-<script>window.APP_VERSION="277";</script>
-<script src="fb-sdk-10.12.2.min.js?v=277"></script>
+<meta name="app-version" content="278">
+<script>window.APP_VERSION="278";</script>
+<script src="fb-sdk-10.12.2.min.js?v=278"></script>
 <script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyAKtW7pMiYJKAh1A-jzDHwqBBVZKS7hCis", "authDomain": "salahi-hayati-321e7.firebaseapp.com", "projectId": "salahi-hayati-321e7", "storageBucket": "salahi-hayati-321e7.firebasestorage.app", "messagingSenderId": "991413374146", "appId": "1:991413374146:web:5fa5d25ce6d5a91269bf5b"};</script>
-<script src="localdb.js?v=277"></script>
-<script src="sheet-file.js?v=277"></script>
-<script src="sheet-settings.js?v=277"></script>
-<script src="monitor-replies.js?v=277"></script>
-<script src="html2canvas.min.js?v=277"></script>
-<script src="jspdf.umd.min.js?v=277"></script>
+<script src="localdb.js?v=278"></script>
+<script src="sheet-file.js?v=278"></script>
+<script src="sheet-settings.js?v=278"></script>
+<script src="monitor-replies.js?v=278"></script>
+<script src="html2canvas.min.js?v=278"></script>
+<script src="jspdf.umd.min.js?v=278"></script>
 <script>window.ESA_FEED_URL="https://salahi-prayer-feed.hany44hany4444.workers.dev/esa-prayer-times.json";</script>
 <script>window.MONITOR_ROOM_ENDPOINT="https://salahi-monitor-room.hany44hany4444.workers.dev";</script>
 <script>window.SHEET_SETTINGS_ENDPOINT="https://salahi-sheet-settings.hany44hany4444.workers.dev";</script>
-<script src="cloud.js?v=277"></script>
-<script src="notify.js?v=277"></script>
+<script src="cloud.js?v=278"></script>
+<script src="notify.js?v=278"></script>
 <script>
 /* المعالج الوحيد لـ unhandledrejection تحت — كان فيه اتنين بيرسموا حاجتين مختلفين */
 
@@ -3343,7 +3343,13 @@ function monExportFile(p, opts){
   monNote(rows ? ('بجهّز ملف '+label+'…') : ('مفيش تسجيل في '+label+' — بجهّز ملف بالمجموعات وخانات فاضية…'));
   monExportPdf(p).then(function(out){
     var blob=out&&out.blob, preview=(out&&out.preview)||'';
-    var name='سجل-'+String(p.from||'')+((p.to&&p.to!==p.from)?('-'+p.to):'')+'.pdf';
+    // اسم الملف: «سجل-الصلوات-...» دايمًا، والاسم ما يقولش إن الملف فاضي
+    var d=(p.days||[]).slice().sort(), nm='سجل-الصلوات-';
+    if (p.kind==='range' && d.length>=25) nm+='شهر-'+String(d[0]||p.from||'').slice(0,7)+'.pdf';
+    else if (p.kind==='range' && d.length>=5 && d.length<=10) nm+='أسبوع-'+String(d[0]||p.from||'')+'.pdf';
+    else if (p.kind==='range') nm+=String(p.from||'')+'_'+String(p.to||'')+'.pdf';
+    else nm+=String(p.from||'')+'.pdf';
+    var name=nm;
     // الملف بيظهر في الغرفة كفقاعة ملف من ناحية المراقب، ومنها يفتحه أو يبعته
     try{
       MON_ROOM.files=(MON_ROOM.files||[]).concat([{name:name, size:Math.round(blob.size/1024)+' كيلو', blob:blob, preview:preview, ts:Date.now()}]).slice(-5);

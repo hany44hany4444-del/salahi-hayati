@@ -56,9 +56,11 @@ export function speechText(reply) {
 
 /* هل المدير طلب رد صوتي؟ */
 export function wantsVoice(text) {
-  const t = String(text || '');
+  // نشيل التشكيل قبل المطابقة: «عليّا» و«عليا» نفس الحاجة
+  const t = String(text || '').replace(/[\u064B-\u0652]/g, '');
   if (voiceOff(t) || /مش\s*عايز[^.]*صوت|ماتردش[^.]*صوت|مت\/?ردش[^.]*صوت/i.test(t)) return false;
-  return /رد\s*(عليا\s*)?ب(ال)?صوت|بالفويس|بصوتك|صوت\s*يا\s*مراقب|رد\s*صوتي/i.test(t);
+  // الطلب الصريح بس: «فويس» أو «رد بصوت» أو «اسمعني» — مش أي رسالة صوتية من المستخدم
+  return /رد\s*(عليا\s*)?ب(ال)?صوت|بالفويس|بصوتك|صوت\s*يا\s*مراقب|رد\s*صوتي|(^|[\s،.:؛!؟])فويس([\s،.:؛!؟]|$)|اسمعني|عايز\s*اسمع|خليك\s*بصوت/i.test(t);
 }
 export function voiceOff(text) {
   const t = String(text || '');
