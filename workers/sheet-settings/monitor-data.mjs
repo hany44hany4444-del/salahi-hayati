@@ -610,8 +610,18 @@ export function isExportRequest(text) {
   const t = normAr(text);
   if (!t) return false;
   const fileWord = /(ملف|فايل|بي\s*دي\s*اف|pdf|اكسل|excel|csv|شيت)/i.test(t);
+  const recWord = /(سجل|تقرير|بيان|كشف)/.test(t);
   const verb = /(هات|عاوز|عايز|ابعت|نزل|حمل|حمّل|اعمل|عمل|طلع|صدّر|صدر|شارك|جهّز|جهز|اكتب|اعرض|عرض|وريني|ورّيني|تنزيل|تحميل|download|export)/i.test(t);
-  return fileWord && (verb || /(سجل|تقرير|بيان|كشف)/.test(t));
+  // «سجل اليوم» / «سجل الأسبوع» / «تقرير الشهر» من غير كلمة «ملف» = طلب تصدير برضه
+  const period = /(اليوم|النهارده|النهاردة|امبارح|امس|الاسبوع|اسبوع|الشهر|شهر|السنه|السنة|فات|الماضي|السابق)/.test(t);
+  if (fileWord) return verb || recWord;
+  // سؤال زي «مين سجل النهاردة» أو «كام سجل» مش طلب ملف: ده سؤال بيتجاوب في الشات
+  const askWord = /(^|\s)(مين|كام|كم|هل|ايه|إيه|ليه|ليش|ازاي|إزاي|امتى|متى)(\s|$)/.test(t);
+  if (askWord && !verb) return false;
+  // «تقرير» لوحدها (من غير فعل ومن غير كلمة ملف) بتفضل تقرير في الشات زي ما كانت
+  const onlyReport = /تقرير|ريبورت|ملخص|summary/i.test(t) && !/(سجل|كشف|بيان)/.test(t);
+  if (onlyReport && !verb && !fileWord) return false;
+  return recWord && (verb || period);
 }
 
 /* متابعة طلب ملف: «فين الملف»، «الملف كما هو»، «ملف فاضي» — دي بتتعامل زي طلب التصدير

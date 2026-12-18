@@ -248,5 +248,13 @@ ok('names reply has kids', namesTxt.includes('يوسف')&&namesTxt.includes('م�
 ok('names reply has supervisor', namesTxt.includes('أ. سامي'), namesTxt);
 ok('names reply has group', namesTxt.includes('مجموعة النور'), namesTxt);
 ok('no groups says so', /مفيش مجموعات/.test(renderNames({scope:{groups:[]}})));
+// ---- أي صيغة طلب سجل بتطلع ملف، وسؤال «مين سجل» بيفضل سؤال (v276) ----
+ok('سجل اليوم is an export request', isExportRequest('سجل اليوم'));
+ok('سجل الاسبوع is an export request', isExportRequest('سجل الاسبوع'));
+ok('سجل الشهر is an export request', isExportRequest('سجل الشهر'));
+ok('هات سجل is an export request', isExportRequest('هات سجل'));
+ok('who recorded today stays a question', !isExportRequest('مين سجل النهاردة'));
+ok('how many recorded stays a question', !isExportRequest('كام سجل'));
+ok('plain report stays a chat report', !isExportRequest('تقرير صلوات النهاردة'));
 console.log(pass+' pass, '+fail+' fail');
 if(fail)process.exit(1);
