@@ -3055,7 +3055,7 @@ function sendMonitorText(){
   // «فين الملف» بعد طلب تصدير: بنعيد تجهيز نفس الملف، مش بنسأل الموديل عن حاجة مش عنده
   if (/^\s*(?:(?:فين|فىن)\s*(?:ال)?ملف|(?:ال)?ملف\s*(?:فين|فىن)|مفيش\s*ملف|مفيش\s*حاجه\s*وصلت)\s*[؟?!.\u061F]*\s*$/i.test(text.trim())){
     var last=m.lastExport;
-    if (last) { monLocalConsume(input); monExportFile(last); return }
+    if (last) { monLocalConsume(input); monExportFile(last, {empty:!!m.lastExportEmpty}); return }
     monNote('مفيش ملف جاهز دلوقتي. اطلب «هات سجل اليوم في ملف» وأنا أجهزه.');
     monLocalConsume(input);
     return;
@@ -3176,6 +3176,18 @@ function monExportHtml(p){
 /* ملف السجل: بيتعمل PDF حقيقي في الجهاز من الحمولة اللي رجعت من السجلات.
    html2canvas + jsPDF (الاتنين محليين جوه التطبيق) — من غير نت.
    مفيش ملف = مفيش كلام بيقول إن فيه ملف. */
+/* «ملف فاضي بالمجموعات»: طلب صريح لملف فيه المجموعات والأطفال وخانات الصلوات فاضية.
+   الطلب ده بيتنفّذ فعلاً (ملف)، مش يتقال عنه «مفيش تسجيل» — الجملة دي بقت وعد التطبيق بيفيه. */
+function monNormAsk(t){
+  return String(t==null?'':t).replace(/[\u0623\u0625\u0622]/g,'\u0627').replace(/\u0649/g,'\u064a')
+    .replace(/[\u064B-\u0652]/g,'').replace(/\s+/g,' ').trim();
+}
+function isEmptyFileAsk(text){
+  var t=monNormAsk(text);
+  if (!t) return false;
+  if (!/(ملف|فايل|بي\s*دي\s*اف|pdf)/i.test(t)) return false;
+  return /(فاضي|فاضى|بدون\s*تسجيل|من\s*غير\s*تسجيل|بالمجموعات|بالمجموعه)/.test(t);
+}
 function monExportLabel(p){
   if (!p) return '';
   return (p.kind==='range') ? ('من '+p.from+' إلى '+p.to) : ('يوم '+p.from);
@@ -3255,20 +3267,21 @@ function monNote(text){
   m.notes=(m.notes||[]).concat([{t:t, ts:now}]).slice(-4);
   if(!monPaint()) render();
 }
-function monExportFile(p){
+function monExportFile(p, opts){
   if (!p) { monNote('مفيش ملف جاهز. اطلب «هات سجل اليوم في ملف» وأنا أجهزه.'); return }
   var label=monExportLabel(p);
   var rows=(p.totals&&p.totals.rows)||0;
-  if (!rows){
-    // مفيش تسجيلات: مفيش ملف، والكلام بيقول الحقيقة
+  // ملف فاضي = طلب صريح: بنبنيه من نفس البيانات (مجموعات وأطفال وخانات فاضية)
+  if (!rows && !(opts&&opts.empty)){
+    // مفيش تسجيلات والطلب مش «ملف فاضي»: مفيش ملف، والكلام بيقول الحقيقة
     monNote('مفيش أي تسجيل في '+label+'، فمفيش ملف أعمله. لو عايز ملف فاضي بالمجموعات قول «ملف فاضي».');
     MON_ROOM.lastExport=p; MON_ROOM.lastExportEmpty=true;
     return;
   }
-  MON_ROOM.lastExport=p; MON_ROOM.lastExportEmpty=false;
-  monNote('بجهّز ملف '+label+'…');
+  MON_ROOM.lastExport=p; MON_ROOM.lastExportEmpty=(rows===0);
+  monNote(rows ? ('بجهّز ملف '+label+'…') : ('بجهّز ملف فاضي بالمجموعات — '+label+'…'));
   monExportPdf(p).then(function(blob){
-    var name='سجل-'+String(p.from||'')+((p.to&&p.to!==p.from)?('-'+p.to):'')+'.pdf';
+    var name=(rows? 'سجل-' : 'ملف-فاضي-')+String(p.from||'')+((p.to&&p.to!==p.from)?('-'+p.to):'')+'.pdf';
     // الملف بيظهر في الغرفة كفقاعة ملف، ومنها يفتحه أو يبعته — مش بيضيع لو المشاركة اتلغت
     try{
       MON_ROOM.files=(MON_ROOM.files||[]).concat([{name:name, size:Math.round(blob.size/1024)+' كيلو', blob:blob, ts:Date.now()}]).slice(-5);
@@ -3318,7 +3331,11 @@ function monAskMonitor(messageId){
     if (MON_ROOM!==m || S.view!=='monitorRoom' || token!==liveTok()) return;
     m.thinking=false;
     m.askErr=(!r || !r.ok) ? monErrAr(r&&r.error) : '';
-    if (r && r.ok && r.export) { try{ monExportFile(r.export) }catch(e){} }
+    if (r && r.ok && r.export) {
+      var askTxt='';
+      try{ (m.rows||[]).concat(m.pending||[]).forEach(function(x){ if(x && x.id===messageId) askTxt=String(x.text||'') }) }catch(e){}
+      try{ monExportFile(r.export, {empty: isEmptyFileAsk(askTxt)}) }catch(e){}
+    }
     render(); monLoad(false);
   }).catch(function(e){
     done();
