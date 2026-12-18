@@ -414,10 +414,11 @@ ok('names come from the record',/يوسف/.test(namesOut.result.text)&&/مريم
 ok('supervisor name from the record',/أ\. سامي/.test(namesOut.result.text||''), namesOut.result&&namesOut.result.text);
 eq('model not called for names',chatCallsNames,0);
 // ---- نبرة المراقب (v277): صاحب المكان مالك، ومفيش صيغة أمر للمستخدم ----
-ok('system says the owner is the boss', /المالك/.test(SYSTEM) && /تحت أمرك/.test(SYSTEM));
+ok('system names the owner and the team', /المالك/.test(SYSTEM) && /المشرفين/.test(SYSTEM));
+ok('servile phrases stay banned', /«تحت أمرك»/.test(SYSTEM.split('ممنوع تمامًا')[1]||'') && /«أمرك»/.test(SYSTEM.split('ممنوع تمامًا')[1]||''));
 ok('politeness is for everyone, not only the owner', /مع أي حد/.test(SYSTEM) && /المديرين/.test(SYSTEM) && /المشرفين/.test(SYSTEM) && /الأطفال/.test(SYSTEM));
 ok('no dry tone and no commands to anyone', /من غير جفاف ولا أوامر/.test(SYSTEM));
-ok('system keeps the old insults out', /«يا باشا»/.test(SYSTEM) && !/ممنوع تمامًا: «تحت أمرك»/.test(SYSTEM));
+ok('system keeps the old insults out', /«يا باشا»/.test(SYSTEM));
 ok('system forbids telling the user what to say', /ممنوع تملي على المدير كلام/.test(SYSTEM));
 ok('file safe line has no instruction', !/اطلب|قول «/.test(FILE_SAFE), FILE_SAFE);
 // ---- نفس الأدب مع طفل ومشرف ومدير، ومن غير صيغة أمر (v277) ----
